@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Mimvox · Сравнение русских голосов</title>
+<style>
+* {box-sizing:border-box}
+:root {--ink:#1c2929;--grey:#556460;--line:#d9dfdb;--paper:#fffefa;--teal:#00685d;--red:#ab4727}
+body {margin:0;background:#f1f3ef;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+button,select,a {font:inherit;color:inherit}
+button,select {cursor:pointer;border:1px solid var(--line);background:var(--paper);padding:9px 14px;border-radius:9px}
+button:hover:not(:disabled),select:hover {border-color:var(--grey)}
+button:disabled {cursor:default;opacity:.42}
+:focus-visible {outline:3px solid #009582;outline-offset:3px}
+[hidden] {display:none!important}
+main {width:min(100% - 40px,1080px);margin:auto}
+header,.row,.modes,.navigation,.brand,.actions,.choice,.player,.score {display:flex;align-items:center;gap:10px}
+header,.score,.row {justify-content:space-between}
+header {padding:26px 0;border-bottom:1px solid var(--line)}
+.brand {font-weight:750;letter-spacing:-.7px;font-size:23px}
+.brand svg {color:var(--teal)}
+.tools {display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+#save {font-size:14px;color:var(--teal);border-color:#b8cfc6;font-weight:600}
+header label {color:var(--grey);font-size:14px;display:flex;align-items:center;gap:8px;cursor:pointer}
+input[type=checkbox] {accent-color:var(--teal);height:17px;width:17px}
+.layout {display:grid;grid-template-columns:206px minmax(0,1fr);gap:32px;margin:30px 0}
+h1 {font-size:clamp(23px,3vw,31px);letter-spacing:-1px;line-height:1.18;margin:0}
+h2,.kicker {font-weight:650;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--grey);margin:4px 0 16px}
+nav {display:grid;gap:2px}
+nav button {background:transparent;display:flex;align-items:center;text-align:left;gap:12px;padding:8px 11px;border-color:transparent;font-size:15px}
+nav button[aria-current=true] {background:#d9e7df;color:#004a42;font-weight:600}
+nav small,.clock,.counter {font:13px ui-monospace,monospace;color:var(--grey)}
+nav i {font-style:normal;color:var(--teal);margin-left:auto}
+select {display:none}
+.panel {padding:clamp(17px,3.1vw,36px);border:1px solid var(--line);border-radius:20px;background:var(--paper)}
+.navigation button {font-size:20px;line-height:1;padding:8px 12px}
+.modes {gap:4px;background:#eff1ed;border-radius:10px;padding:4px;width:max-content;margin-top:24px}
+.modes button {background:transparent;border:none;font-size:14px;padding:7px 13px;color:var(--grey)}
+.modes button[aria-pressed=true] {background:white;box-shadow:0 1px 4px #1423201a;font-weight:600;color:var(--ink)}
+#phrase {font:clamp(24px,3vw,34px)/1.34 Georgia,"Times New Roman",serif;letter-spacing:-.4px;margin:24px 0;min-height:2.68em;text-wrap:pretty}
+mark {background:#f9e5a1;color:inherit;border-radius:4px}
+#source {color:var(--grey);font-size:14px}
+.player {--accent:var(--teal);--soft:#e4f3ee;gap:16px;padding:17px;margin-top:10px;background:var(--soft);border-radius:14px;color:var(--accent)}
+.player[data-side="1"] {--accent:var(--red);--soft:#fbebe1}
+.toggle {display:grid;place-items:center;flex:none;width:47px;height:47px;border-radius:50%;color:white;border:0;background:var(--accent);padding:0}
+.toggle:hover {filter:brightness(.85)}
+.clip {min-width:0;flex:1}
+.clip b {font-size:15px}
+.clock {color:var(--accent);font-size:12px}
+.wave {position:relative;margin-top:7px;height:40px;cursor:pointer;display:flex;align-items:center;gap:2px}
+.wave i {background:var(--accent);opacity:.4;flex:1;min-height:3px;border-radius:2px}
+.wave i.filled {opacity:1}
+.wave input {position:absolute;inset:0;margin:0;width:100%;opacity:0;cursor:pointer}
+.wave:focus-within {outline:2px solid var(--accent)}
+.player a {font-size:12px;font-weight:600;text-underline-offset:3px}
+.actions {margin:18px 0 24px;justify-content:space-between;flex-wrap:wrap}
+#both {background:var(--ink);color:white;font-weight:600;padding:12px 20px}
+.hint,.score,footer,details {font-size:14px;color:var(--grey)}
+.choice {border-top:1px solid var(--line);padding-top:22px;flex-wrap:wrap;font-size:14px}
+.choice strong {margin-right:auto}
+.choice button {padding:8px 15px}
+.choice button[aria-pressed=true] {background:var(--ink);color:white}
+.score {margin:18px 0;flex-wrap:wrap}
+.score button {font-size:13px}
+summary {cursor:pointer;font-weight:600}
+details {overflow-wrap:anywhere}
+details p {margin:10px 0}
+footer {border-top:1px solid var(--line);padding:18px 0 30px;font-size:13px}
+footer a {text-underline-offset:2px}
+#error {color:#982000}
+@media(max-width:830px) {
+  .layout {grid-template-columns:minmax(0,1fr);gap:14px;margin:18px 0}
+  nav,aside h2 {display:none}
+  select {display:block;width:100%}
+  header {padding:14px 0}
+  main {width:calc(100% - 26px)}
+  .hint {display:none}
+  .player {padding:12px;gap:10px}
+  .wave {gap:1px}
+  .toggle {width:40px;height:40px}
+}
+@media(max-width:510px) {
+  header {flex-wrap:wrap;gap:12px}
+  .tools {width:100%;justify-content:space-between;gap:8px}
+  #save {font-size:13px;padding:7px 9px}
+  .player a,.counter {display:none}
+  .choice strong {width:100%}
+  .modes {margin-top:16px}
+  .modes button {padding:7px 10px}
+  .choice {gap:6px}
+  .clip .row {gap:3px}
+  .clip b {font-size:13px}
+  .clock {font-size:11px}
+  #both {width:100%}
+  .brand {font-size:20px}
+  .navigation {gap:5px}
+  .navigation button {padding:8px 10px}
+}
+</style>
+<main>
+  <header>
+    <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3"><path d="M3 13v6m5-11v16m5-20v24m6-17v10m5-14v18m5-12v6"/></svg>Mimvox</div>
+    <div class="tools">
+      <label><input type="checkbox" id="blind"> Скрыть модели</label>
+      <button id="save">Скачать плеер с аудио</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside>
+      <h2>Фразы</h2>
+      <nav aria-label="Фразы"></nav>
+      <select aria-label="Выберите фразу"></select>
+    </aside>
+    <section>
+      <div class="panel">
+        <div class="row">
+          <h1>Сравнение голосов</h1>
+          <div class="navigation">
+            <span class="counter"></span>
+            <button id="prev" aria-label="Предыдущая фраза">←</button>
+            <button id="next" aria-label="Следующая фраза">→</button>
+          </div>
+        </div>
+        <div class="modes">
+          <button id="auto">Авто</button>
+          <button id="manual">С правками</button>
+        </div>
+        <p id="phrase" aria-live="polite"></p>
+        <p id="source" hidden></p>
+        <div id="players"></div>
+        <p id="error" role="alert" hidden></p>
+        <div class="actions">
+          <button id="both">Слушать A → B</button>
+          <span class="hint">1 и 2 — голоса · ← и → — фразы</span>
+        </div>
+        <div class="choice">
+          <strong>Какой вариант звучит лучше?</strong>
+          <button data-vote="0">A</button><button data-vote="1">B</button><button data-vote="tie">Одинаково</button>
+        </div>
+      </div>
+      <div class="score"><span id="count" aria-live="polite"></span><button id="export">Скачать оценки</button></div>
+      <details id="analysis">
+        <summary>Разметка и параметры записи</summary>
+        <div id="trace"></div>
+        <p>В режиме «Авто» каждый движок выбирает ударения сам. В режиме «С правками» выделены исправления. У Silero показан прогноз встроенной модели ударений, у Piper — фонемы eSpeak NG. Оценить произношение можно по звуку.</p>
+      </details>
+    </section>
+  </div>
+  <footer>Эксперимент с синтезированной речью ·
+    <a href="https://github.com/snakers4/silero-models">Silero v5.6</a> ·
+    <a href="https://github.com/OHF-Voice/piper1-gpl">Piper 1.9.1</a> ·
+    <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/ruslan/medium/MODEL_CARD">Ruslan</a> ·
+    Для личного некоммерческого прослушивания
+  </footer>
+</main>
+<template id="player-template">
+  <div class="player">
+    <button class="toggle"></button>
+    <div class="clip">
+      <div class="row"><b></b><span class="clock"></span></div>
+      <div class="wave"><input type="range" min="0" max="1000" value="0"></div>
+    </div>
+    <a>WAV ↓</a>
+  </div>
+</template>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+// Capture the original markup before any votes, sources or controls are populated.
+const standalone = "<!doctype html>\n" + document.documentElement.outerHTML;
+function download(file,content,type) {
+  const link = document.createElement("a");
+  link.download = file;
+  link.href = URL.createObjectURL(new Blob([content],{type}));
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+$("#save").hidden = location.protocol === "file:";
+$("#save").onclick = () => download("mimvox-ru.html",standalone,"text/html;charset=utf-8");
+const data = JSON.parse($("#data").textContent);
+const groups = [...new Set(data.cases.map(c => c.index))].map(index =>
+  data.cases.filter(c => c.index === index));
+const labels = ["A","B"];
+const engines = ["silero", "piper"];
+const pad = n => String(n).padStart(2,"0");
+const votes = {};
+const shuffled = groups.map(() => Math.random() < 0.5 ? engines : [...engines].reverse());
+const storageKey = "mimvox-ru-" + JSON.stringify([data.voices,data.cases.map(c=>[c.mode,c.text])]);
+try { Object.assign(votes, JSON.parse(localStorage.getItem(storageKey))); } catch {}
+let current = 0, preferred = "auto", row, order, active = -1, paired = false;
+const sound = new Audio();
+const key = sample => sample.index + "-" + sample.mode;
+const playIcon = '<svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>';
+const pauseIcon = '<svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>';
+const nav = groups.map(([sample],i) => {
+  const button = document.createElement("button");
+  const n = document.createElement("small");
+  n.textContent = pad(i+1);
+  button.append(n, sample.topic, document.createElement("i"));
+  button.onclick = () => show(i);
+  $("nav").append(button);
+  $("select").add(new Option(n.textContent+" · "+sample.topic, i));
+  return button;
+});
+const players = labels.map((label,i) => {
+  const el = $("#player-template").content.firstElementChild.cloneNode(true);
+  const toggle = el.querySelector("button");
+  const wave = el.querySelector(".wave");
+  const slider = el.querySelector("input");
+  const bars = Array.from({length:128}, () => wave.appendChild(document.createElement("i")));
+  toggle.onclick = () => listen(i);
+  slider.setAttribute("aria-label","Позиция записи " + label);
+  slider.oninput = () => {
+    if (active !== i) listen(i);
+    sound.currentTime = row.clips[order[i]].duration * slider.value / 1000;
+  };
+  el.dataset.side = i;
+  $("#players").append(el);
+  return {el,toggle,bars,slider,clock:el.querySelector(".clock")};
+});
+function progress() {
+  players.forEach(({toggle,slider,clock,bars},i) => {
+    const duration = row.clips[order[i]].duration;
+    const position = active === i ? sound.currentTime : 0;
+    const fraction = position/duration;
+    const playing = active === i && !sound.paused && !sound.ended;
+    if (toggle.dataset.playing !== String(playing)) {
+      toggle.dataset.playing = playing;
+      toggle.innerHTML = playing ? pauseIcon : playIcon;
+      toggle.setAttribute("aria-label", (playing ? "Пауза " : "Слушать ") + labels[i]);
+    }
+    slider.value = Math.round(fraction*1000);
+    clock.textContent = (active === i ? position.toFixed(1) + " / " : "") + duration.toFixed(1)+" с";
+    bars.forEach((bar,j) => bar.classList.toggle("filled",j/bars.length < fraction));
+  });
+  $("#both").textContent = paired ? "Остановить" : "Слушать A → B";
+}
+function stop() {
+  paired = false;
+  active = -1;
+  sound.pause();
+}
+function listen(i,chain=false) {
+  $("#error").hidden = true;
+  paired = chain;
+  if (!chain && i === active && !sound.paused) {
+    sound.pause();
+    return;
+  }
+  if (i !== active || chain) {
+    active = i;
+    sound.src = row.clips[order[i]].audio;
+  }
+  sound.play().catch(error => {
+    if (error.name === "AbortError") return;
+    stop();
+    $("#error").textContent = "Не удалось воспроизвести запись. Откройте скачанный HTML в браузере.";
+    $("#error").hidden = false;
+    progress();
+  });
+  progress();
+}
+sound.onplaying = sound.onpause = sound.ontimeupdate = progress;
+sound.onended = () => {
+  if (paired && active === 0) listen(1,true);
+  else { stop(); progress(); }
+};
+function score() {
+  const results = data.cases.map(sample => votes[key(sample)]).filter(Boolean);
+  $("#count").textContent = "Оценено " + results.length + " из " + data.cases.length +
+    ($("#blind").checked || !results.length ? "" : "   ·   Silero " + results.filter(v=>v==="silero").length +
+      "   ·   Piper " + results.filter(v=>v==="piper").length + "   ·   Поровну " + results.filter(v=>v==="tie").length);
+  $("#export").disabled = !results.length;
+  nav.forEach((btn,i) => {
+    const count = groups[i].filter(sample => votes[key(sample)]).length;
+    btn.querySelector("i").textContent = count === groups[i].length ? "✓" : count ? "·" : "";
+  });
+  document.querySelectorAll("[data-vote]").forEach(btn => {
+    const vote = order[btn.dataset.vote] || "tie";
+    btn.setAttribute("aria-pressed",votes[key(row)] === vote);
+    btn.onclick = () => {
+      if (votes[key(row)] === vote) delete votes[key(row)];
+      else votes[key(row)] = vote;
+      try { localStorage.setItem(storageKey,JSON.stringify(votes)); } catch {}
+      score();
+    };
+  });
+}
+function show(i) {
+  if (!groups[i]) return;
+  stop();
+  current = i;
+  row = groups[i].find(c=>c.mode === preferred) || groups[i][0];
+  const blind = $("#blind").checked;
+  order = blind ? shuffled[i] : engines;
+  $("#error").hidden = true;
+  $("#prev").disabled = i === 0;
+  $("#next").disabled = i === groups.length-1;
+  $(".counter").textContent = pad(i+1)+" / "+groups.length;
+  nav.forEach((btn,j)=>btn.setAttribute("aria-current",j===i));
+  $("select").value = i;
+  for (const mode of ["auto","manual"]) {
+    const button = $("#"+mode);
+    button.disabled = !groups[i].some(c=>c.mode===mode);
+    button.setAttribute("aria-pressed",row.mode===mode);
+    button.onclick = () => { preferred = mode; show(i); };
+  }
+  $("#phrase").replaceChildren();
+  const unmarked = groups[i].find(c=>c.mode==="auto")?.text.split(/(\s+)/);
+  row.text.split(/(\s+)/).forEach((token,j) => {
+    if (row.mode === "manual" && (token.includes("\u0301") || (unmarked && token !== unmarked[j]))) {
+      const mark = document.createElement("mark");
+      mark.textContent = token;
+      $("#phrase").append(mark);
+    } else $("#phrase").append(token);
+  });
+  $("#source").hidden = !row.source;
+  $("#source").textContent = "Числа раскрыты вручную. Оригинал — "+row.source;
+  $("#analysis").hidden = blind;
+  $("#trace").replaceChildren();
+  players.forEach(({el,bars},side) => {
+    const engine = order[side], clip = row.clips[engine];
+    el.querySelector("b").textContent = blind ? "Голос "+labels[side] : labels[side]+" · "+data.voices[engine];
+    const link = el.querySelector("a");
+    link.hidden = blind;
+    link.href = clip.audio;
+    link.download = clip.file;
+    link.setAttribute("aria-label","Скачать запись "+labels[side]);
+    const peak = Math.max(1,...clip.wave);
+    bars.forEach((bar,j)=>bar.style.height = (clip.wave[j]/peak * 100)+"%");
+    const title = document.createElement("strong"), trace = document.createElement("p");
+    title.textContent = data.voices[engine]+" · "+clip.rate+" Гц · "+clip.lufs+" LUFS";
+    trace.append(title,document.createElement("br"),clip.trace);
+    $("#trace").append(trace);
+  });
+  progress();
+  score();
+}
+$("#both").onclick = () => { if (paired) { stop(); progress(); } else listen(0,true); };
+$("#prev").onclick = () => show(current-1);
+$("#next").onclick = () => show(current+1);
+$("#blind").onchange = () => show(current);
+$("select").onchange = e => show(Number(e.target.value));
+$("#export").onclick = () => {
+  const results = data.cases.map(c => ({phrase:c.text, mode:c.mode, vote:votes[key(c)] || null}));
+  download("mimvox-votes.json",JSON.stringify({voices:data.voices,results},null,2),"application/json");
+};
+document.addEventListener("keydown",event=>{
+  if (event.metaKey || event.ctrlKey || event.altKey || event.target.matches("select,input")) return;
+  if (event.key==="1" || event.key==="2") listen(Number(event.key)-1);
+  else if (event.key==="ArrowLeft") show(current-1);
+  else if (event.key==="ArrowRight") show(current+1);
+  else return;
+  event.preventDefault();
+});
+show(0);
+</script>
+</html>

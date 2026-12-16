@@ -1,4 +1,4 @@
-# Russian speech with Silero and Seed-VC
+# Russian speech with Silero and Chatterbox's converter
 
 ## Intent
 
@@ -20,30 +20,54 @@ The development and initial listening tests run on a Linux CPU.
 ## User-visible behaviour
 
 On the Speak screen with Russian chosen, the existing Model menu offers
-**Silero + Seed-VC** when both parts are available. A voice with a recording is
-required. The flow is the same for trained and untrained voices. A person can
-choose Auto again to restore the existing route. A stored Silero selection must
-never silently produce stock Aidar or another model for an explicitly requested
-Russian job if the converter disappears. Show what needs installing or enabling.
+**Silero + Chatterbox** when both parts are available. Chatterbox here is only
+the voice converter that Native accent installs, not the Chatterbox speech
+model. A voice with a recording is required. The flow is the same for trained
+and untrained voices. A person can choose Auto again to restore the existing
+route. A stored Silero selection must never silently produce stock Aidar or
+another model for an explicitly requested Russian job if the converter
+disappears. Show what needs installing or enabling.
 
 Example for listening with an authorised voice
 
-    Speak   Русский   Silero + Seed-VC   [выбранный голос]
+    Speak   Русский   Silero + Chatterbox   [выбранный голос]
     На горе́ стоял за́мок, а на двери висел замо́к.
 
-The user's decisions are the choice of Silero with Seed-VC, Russian in Speak,
-the selected voice and leaving Auto alone. The remaining choices below are
-implementation proposals.
+The user's decisions are the choice of Silero with a voice converter, Russian
+in Speak, the selected voice and leaving Auto alone. The converter was Seed-VC
+until Mimvox 0.12.2 replaced it with Chatterbox's (#400), and the user chose to
+follow. The remaining choices below are implementation proposals.
+
+## The converter
+
+Chatterbox's converter (MIT) also keeps the Russian "р" that Seed-VC (GPL-3.0)
+smoothed away. Both ran through the engine's own converter code on the VPS's
+processor and converted the Silero Aidar sentence "Настоящая му́ка — печь
+пирог, когда закончилась мука́." with three reference clips. The measure is the
+dip in loudness at "р" in "пирог": the quietest 15 ms against the quieter
+neighbouring vowel. Silero Aidar itself has 13.5 dB.
+
+| Reference clip | Seed-VC, 12 steps | Chatterbox, 10 steps |
+| --- | --- | --- |
+| Piper Ruslan | 3.9 dB | 10.6 dB (6 steps: 9.0 dB) |
+| Silero Aidar, another sentence | 1.1 dB | 10.7 dB |
+| Silero Xenia | 0.3 dB | 9.7 dB |
+
+One sentence with synthetic voices shows that the sound survives, not that
+stress or naturalness do. On four EPYC cores Chatterbox took 15-43 s for the
+3.9 s sentence and Seed-VC 50-98 s.
 
 ## Proposed integration
 
 - Add an opt-in Silero download in the existing module installer. Leave it
-  unselected in fresh CLI defaults and desktop onboarding. Use the
-  existing Native accent installation of Seed-VC, shared with English. Make
-  both prerequisites discoverable from Speak or Modules. They can be installed,
-  disabled and removed separately. Removing Silero must leave Seed-VC alone.
-  Preserve existing component choices on upgrade and the requirement for a
-  general speech model. Follow the repository's runtime version policy.
+  unselected in fresh CLI defaults and desktop onboarding. Use the converter
+  that Native accent installs (`native_accent`: `s3gen.pt` in
+  `<runtime>/models/chatterbox`, shared with Native accent, Convert voice and
+  the Chatterbox speech model). Make both prerequisites discoverable from Speak
+  or Modules. They can be installed, disabled and removed separately. Removing
+  Silero must leave the converter alone. Preserve existing component choices on
+  upgrade and the requirement for a general speech model. Follow the
+  repository's runtime version policy.
 - Pin the same Silero v5_6_ru PyTorch package as the listening test, verify its
   SHA-256 before executing it and keep it in the local runtime. No weights,
   recordings or generated speech go into the repository. Use the existing
@@ -59,11 +83,11 @@ implementation proposals.
   processing, honour both `зам+ок` and `замо́к` and retain Mimvox number
   normalisation where applicable. Protect explicit marks throughout. No new
   accent model, user dictionary, training or speaker selector in this iteration.
-- Run the existing Seed-VC converter once per segment with the selected voice's
-  recording. Keep its normal device selection and Fast/Best settings (8/12
-  steps). Skip RVC even for trained voices. Fail clearly if a dependency or
-  the reference is missing or conversion fails. Never publish intermediate
-  speech as the result.
+- Run the existing converter (`zsvc`, hosted by the OmniVoice worker) once per
+  segment with the selected voice's recording. Keep its normal device selection
+  and Fast/Best settings (6/10 steps). Skip RVC even for trained voices. Fail
+  clearly if a dependency or the reference is missing or conversion fails.
+  Never publish intermediate speech as the result.
 - Keep speed, pauses, progress, cancellation, output watermark and export.
   Hide controls without an effect such as RVC voice match and expressiveness.
   Reuse existing UI patterns, localisation and engine error handling.
@@ -89,4 +113,4 @@ implementation proposals.
 Worker placement, internal helper and test structure, exact menu copy, speed
 implementation, cache layout inside the runtime and test fixtures can follow
 existing conventions. Keep heavy inference off the engine event loop and
-avoid an extra copy of Seed-VC.
+avoid a second copy of `s3gen.pt`.

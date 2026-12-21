@@ -16,8 +16,9 @@ people write it (`му́ка`) and let the user set, move or remove a **word**'s
   vowel, else the vowel just after the caret, else the one just before it in the same **word**. With no **target
   vowel** the button is greyed out. The text box keeps its caret and selection. The button has a tooltip that names
   its shortcut, as Undo's does, and a screen-reader label.
-- Ctrl+' (Cmd+' on macOS), on the physical apostrophe key (Э on Russian and Belarusian layouts, Є on Ukrainian), does
-  what the button does while the text box has the keyboard focus. Ctrl+click (Cmd+click on macOS) on a vowel performs
+- Ctrl+' (Cmd+' on macOS) does what the button does while the text box has the keyboard focus. It is matched by
+  where the key sits, the apostrophe key of a US keyboard (Э on Russian and Belarusian layouts, Є on Ukrainian),
+  whatever character the layout gives it. Ctrl+click (Cmd+click on macOS) on a vowel performs
   the **Stress action** on that vowel in one step and keeps the caret and selection. With no **target vowel**, or in
   another language, the shortcut does nothing and a modified click is an ordinary click.
 - One **main stress** per **word**:
@@ -28,8 +29,9 @@ people write it (`му́ка`) and let the user set, move or remove a **word**'s
     ignored only because of the removed mark is lowercased too, so removing a mark never moves the stress.
   - **Secondary stress marks** (graves) are never touched, except one on the **target vowel**, which the stress
     replaces. Hyphenated parts (`пла̀щ‑пала́тка`) are separate **words**.
-  - A vowel where the engine would not read a `+` (a **word** right after a digit or Latin letter, `2угол`) is never a
-    **target vowel**.
+  - A vowel from which the engine would read no stress after a `+` is never a **target vowel**: a vowel right after
+    a digit or Latin letter (the `у` of `2угол`, while its `о` can take one: `2уг+ол`), or the only letter of a
+    one-letter **word** written as a capital (`О`).
   - Which `+`, acute and capital count follows the engine's own rule, applied to the text box's text: a name such as
     `МінОборони` keeps its capital mid-sentence, and capitals in an all-caps **word** are never **stress marks**.
 - Editing works as with any accented letter. One **Stress action** is one undo step. Backspace after a vowel with a
@@ -80,10 +82,10 @@ people write it (`му́ка`) and let the user set, move or remove a **word**'s
   unit, so double-click on a stressed vowel needs a small **toolkit patch** in the vendored Rune, listed in
   `crates/desktop/vendor/README.md`; word-by-word motion is left as Rune does it. Rune's `on_input_press` already gives
   the modifiers and the glyph under a click.
-- Keyboard: Ctrl+' and Cmd+' are free in Rune's editor and the app. Rune already turns a chord on a key that types a
-  non-ASCII letter (Ctrl+Э, Ctrl+Є) into the US character of that physical key, so no patch is needed; it still has to
-  be checked on each system. On some non-US keyboards that key is not `'` (Ä on German), so the tooltip's key name is
-  only right for US-style keyboards.
+- Keyboard: Ctrl+' and Cmd+' are free in Rune's editor and the app. Rune tells a key handler where the key sits, so
+  the app matches the apostrophe key itself; no patch is needed. That matters on macOS, where Rune does not turn ⌘+Э
+  into ⌘+'. It still has to be checked on each system. On some non-US keyboards that key is not `'` (Ä on German), so
+  the tooltip's key name is only right for US-style keyboards.
 - Fonts: U+0301 must sit over Cyrillic vowels, capitals included, in the app's font on Windows, macOS and Linux.
 - Accessibility: what a screen reader reads for a **drawn accent**, and whether the result of an action is announced,
   are for design.

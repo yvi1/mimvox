@@ -7,11 +7,13 @@
 
 ADR review completed for this change. The user chose design decisions D2 and D8 as durable. D1 (keep `+` and draw it),
 D6 (Rune Patch 7) and the rest stay in `design.md` only: D1 keeps the existing text format, and the vendor README
-already records Rune patches.
+already records Rune patches. A review of the plan found that ADR 0001 misstated how the engine prepares text before
+reading marks. ADR 0003 supersedes it; ADR 0001 stays unchanged as a record.
 
 ## In-Force ADRs Reviewed
 
-- None. `adr/` did not exist before this change.
+- `adr/0001-mirror-the-engine-stress-rule-in-the-app.md` (accepted; superseded by ADR 0003 once 0003 is accepted).
+- `adr/0002-acceptance-tests-drive-a-headless-app.md` (accepted).
 
 ## New Durable ADRs Created
 
@@ -19,3 +21,5 @@ already records Rune patches.
   the engine's rule, pinned by shared cases (design D2).
 - `adr/0002-acceptance-tests-drive-a-headless-app.md` (accepted): fork acceptance tests drive the real Speak view
   through a headless app driver (design D8).
+- `adr/0003-mirror-the-engine-stress-rule-after-nfc.md` (proposed, supersedes ADR-0001): the same mirror, reading
+  marks after NFC as the engine does (design D2).

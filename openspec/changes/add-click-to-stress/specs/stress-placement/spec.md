@@ -33,8 +33,8 @@ Then the stored text is "співак+ом"
 
 ### Requirement: The Stress action acts on the target vowel
 The **stress button** (the а́ button in the text box head) and the **stress shortcut** SHALL act on the **target vowel**: a
-selection of exactly one vowel, a vowel with its accent counting as one; with no selection, the vowel just after the
-caret, else the vowel just before it in the same **word**.
+selection of exactly one vowel, a vowel with its accent counting as one; with an empty selection, the vowel just after
+the caret, else the vowel just before it in the same **word**. Any other selection SHALL give no **target vowel**.
 
 #### Scenario: The vowel after the caret
 
@@ -67,9 +67,10 @@ Then the stored text is "мука"
 ```
 
 ### Requirement: Without a target vowel nothing changes
-A vowel where the engine would not read a `+` before it (a **word** right after a digit or a Latin letter) SHALL never
-be a **target vowel**. With no **target vowel**, the **stress button** SHALL be greyed out and the **stress shortcut** SHALL
-change nothing.
+A vowel from which the engine would read no stress after a `+` SHALL never be a **target vowel**, for any of the three
+ways: a vowel right after a digit or a Latin letter (the `у` of `2угол`; its `о` can still take a stress), and the
+only letter of a one-letter **word** written as a capital (`О`). With no **target vowel**, the **stress button** SHALL
+be greyed out and the **stress shortcut** SHALL change nothing.
 
 #### Scenario Outline: No target vowel greys out the button
 
@@ -80,10 +81,21 @@ And <place>
 Then the stress button is greyed out
 
 Examples:
-  | text   | place                                    |
+  | text   | place                                        |
   | взгляд | the caret is just before the "г" of "взгляд" |
-  | мука   | the "му" of "мука" is selected           |
+  | мука   | the "му" of "мука" is selected               |
   | 2угол  | the caret is just before the "у" of "2угол"  |
+  | О      | the caret is just before the "О" of "О"      |
+```
+
+#### Scenario: A later vowel after a digit can take a stress
+
+```gherkin
+Given the Speak language is Russian
+And the text box holds "2угол"
+And the caret is just before the "о" of "2угол"
+When the user presses the stress button
+Then the stored text is "2уг+ол"
 ```
 
 #### Scenario: The shortcut changes nothing without a target vowel
@@ -169,9 +181,9 @@ Examples:
   | Russian   | ЗАМОК                   | А     | ЗАМОК       | З+АМОК                   |
 ```
 
-### Requirement: The stress button keeps the caret and selection
-Pressing the **stress button** SHALL perform the **Stress action** and SHALL leave the text box's caret and selection on
-the same letters.
+### Requirement: The Stress action keeps the caret and selection
+The **stress button**, the **stress shortcut** and the **stress-click** SHALL leave the text box's caret and selection on
+the same letters, also after Undo and Redo of the action.
 
 #### Scenario: The button keeps the selection on the same letters
 
@@ -184,15 +196,52 @@ Then the stored text is "м+ука"
 And the selection is the "у́" of "му́ка"
 ```
 
+#### Scenario: The shortcut keeps the selection on the same letters
+
+```gherkin
+Given the Speak language is Russian
+And the text box holds "мука"
+And the "у" of "мука" is selected
+When the user presses the stress shortcut
+Then the stored text is "м+ука"
+And the selection is the "у́" of "му́ка"
+```
+
+#### Scenario: A stress-click keeps a selection elsewhere
+
+```gherkin
+Given the Speak language is Russian
+And the text box holds "Настоящая мука."
+And the "Настоящая" of "Настоящая мука." is selected
+When the user stress-clicks the "у" of "мука"
+Then the stored text is "Настоящая м+ука."
+And the selection is the "Настоящая" of "Настоящая му́ка."
+```
+
+#### Scenario: Redo keeps the caret where it was
+
+```gherkin
+Given the Speak language is Russian
+And the text box holds "Настоящая мука."
+And the caret is at the end of the text
+When the user stress-clicks the "у" of "мука"
+And the user undoes once
+And the user redoes once
+Then the stored text is "Настоящая м+ука."
+And the caret ends up at the end of the text
+```
+
 ### Requirement: The stress shortcut
 Ctrl+' on Windows and Linux, and Cmd+' on macOS, SHALL perform the **Stress action** while the text box has the
-keyboard focus. The shortcut SHALL be matched by the physical apostrophe key, so that it also works on Ukrainian,
-Russian and Belarusian layouts.
+keyboard focus and the language is a **stress language**. The shortcut SHALL be matched by where the key sits (the
+apostrophe key of a US keyboard), whatever character the layout gives it, so it works on Ukrainian, Russian and
+Belarusian layouts on every system. Another key that types an apostrophe SHALL NOT be the shortcut.
 
 #### Scenario Outline: The shortcut works on each keyboard layout
 
 ```gherkin
 Given the Speak language is Russian
+And the app runs on <platform>
 And the keyboard layout is <layout>
 And the text box holds "мука"
 And the caret is just before the "у" of "мука"
@@ -200,11 +249,37 @@ When the user presses the stress shortcut
 Then the stored text is "м+ука"
 
 Examples:
-  | layout     |
-  | English US |
-  | Russian    |
-  | Ukrainian  |
-  | Belarusian |
+  | platform | layout     |
+  | Windows  | English US |
+  | Linux    | Russian    |
+  | Windows  | Ukrainian  |
+  | macOS    | English US |
+  | macOS    | Russian    |
+  | macOS    | Ukrainian  |
+  | macOS    | Belarusian |
+  | Linux    | German     |
+```
+
+#### Scenario: Another key that types an apostrophe is not the shortcut
+
+```gherkin
+Given the Speak language is Russian
+And the app runs on Windows
+And the keyboard layout is French
+And the text box holds "мука"
+And the caret is just before the "у" of "мука"
+When the user presses Ctrl with the key that types "'" on that layout
+Then the stored text is "мука"
+```
+
+#### Scenario: The shortcut does nothing in another language
+
+```gherkin
+Given the Speak language is English
+And the text box holds "мука"
+And the caret is just before the "у" of "мука"
+When the user presses the stress shortcut
+Then the stored text is "мука"
 ```
 
 #### Scenario: The shortcut needs the text box's focus
@@ -219,10 +294,10 @@ Then the stored text is "мука"
 ```
 
 ### Requirement: The stress-click
-A **stress-click** (Ctrl+click on Windows and Linux, Cmd+click on macOS) on a vowel of a **word** SHALL perform the
-**Stress action** on that vowel, give the text box the keyboard focus and keep its caret and selection. A **stress-click**
-anywhere else, or in a language that is not a **stress language**, SHALL act as an ordinary click. Plain clicks, drags,
-double-clicks and Shift+clicks SHALL work as before.
+A **stress-click** (Ctrl+click on Windows and Linux, Cmd+click on macOS) on a vowel that can be a **target vowel**
+SHALL perform the **Stress action** on that vowel, give the text box the keyboard focus and keep its caret and
+selection. A **stress-click** anywhere else, or in a language that is not a **stress language**, SHALL act as an
+ordinary click. Plain clicks, drags, double-clicks and Shift+clicks SHALL work as before.
 
 #### Scenario: A stress-click keeps the caret where it was
 
@@ -230,6 +305,7 @@ double-clicks and Shift+clicks SHALL work as before.
 Given the Speak language is Russian
 And the text box holds "Настоящая мука."
 And the caret is at the end of the text
+And the keyboard focus is outside the text box
 When the user stress-clicks the "у" of "мука"
 Then the stored text is "Настоящая м+ука."
 And the caret ends up at the end of the text
@@ -240,15 +316,16 @@ And the text box has the keyboard focus
 
 ```gherkin
 Given the Speak language is <language>
-And the text box holds "мука"
-When the user stress-clicks the "<letter>" of "мука"
-Then the stored text is "мука"
-And the caret ends up next to the "<letter>" of "мука"
+And the text box holds "<text>"
+When the user stress-clicks the "<letter>" of "<text>"
+Then the stored text is "<text>"
+And the caret ends up next to the "<letter>" of "<text>"
 
 Examples:
-  | language | letter |
-  | Russian  | м      |
-  | English  | у      |
+  | language | text  | letter |
+  | Russian  | мука  | м      |
+  | English  | мука  | у      |
+  | Russian  | 2угол | у      |
 ```
 
 #### Scenario: A plain click places the caret only
@@ -293,6 +370,17 @@ Examples:
   | Windows  | Ctrl+' |
   | Linux    | Ctrl+' |
   | macOS    | Cmd+'  |
+```
+
+#### Scenario: The stress button can be reached and pressed from the keyboard
+
+```gherkin
+Given the Speak language is Russian
+And the text box holds "мука"
+And the caret is just before the "у" of "мука"
+When the user reaches the stress button with Tab and presses Space
+Then the stored text is "м+ука"
+And the text box has the keyboard focus
 ```
 
 #### Scenario: A screen reader names the button

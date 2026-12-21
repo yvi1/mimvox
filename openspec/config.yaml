@@ -6,7 +6,7 @@ context: |
   We use Conventional Commits "type(scope): summary" as CONTRIBUTING.md "Commit messages" says; commits and pull request titles follow it
   Domain: local voice cloning and text-to-speech desktop app
   Unit tests: `cargo test --workspace` and `uv run --group test pytest`; linters: see CONTRIBUTING.md "Checks"
-  Fork only: openspec/, acceptance-tests/, glossary/, adr/, .agents/, .claude/, .codex/, .opencode/, .github/agents/, AGENTS.md, CLAUDE.md and opencode.json never go into a pull request to tarpetos/mimvox; code commits must not touch them, and a PR branch starts from upstream/master
+  Fork only: openspec/, acceptance-tests/, glossary/, adr/, docs/superpowers/, .agents/, .claude/, .codex/, .opencode/, .github/agents/, AGENTS.md, CLAUDE.md and opencode.json never go into a pull request to tarpetos/mimvox; code commits must not touch them, and a PR branch starts from upstream/master
 
   Use senior-dev sub-agent for all src related work and senior-qa for acceptance tests.
   Do not optimize the batch the tasks for senior-dev and senior-qa, call them as many times as necessary in smaller batches as dev and qa work may be interleaved.

@@ -10,8 +10,9 @@ The engine reads **stress marks** in `uk`, `ru` and `be` in `take_marks` and `_r
 (`engine/src/mimvox_engine/backends/omnivoice_stress.py`), after dropping graves. `_normalize`
 (`backends/omnivoice_text.py`) first applies Unicode NFC, then reads the marks, then spells out numbers, and finally
 hands each model the marks in its own form: a capital vowel, or U+0301 for Chatterbox, HolosTTS and Russian ZONOS3-Mini.
-Text over 2000 characters is first cut into pieces of whole sentences. Generate sends the **stored text** with its
-outer spaces trimmed, and nothing in the app reads marks today.
+Before `take_marks`, it also puts one private-use sign in place of each OmniVoice phoneme group (`[B EY1 S]`).
+Text over 2000 characters is first cut into pieces of whole sentences, each trimmed. Generate sends the **stored text**
+with its outer spaces trimmed, and nothing in the app reads marks today.
 
 What the vendored Rune (`crates/desktop/vendor/rune-patched`, rev `2c23e0a`) and its `rune-edit` crate already give:
 
@@ -29,8 +30,11 @@ What the vendored Rune (`crates/desktop/vendor/rune-patched`, rev `2c23e0a`) and
 - Off macOS, a window turns a command chord on a key that types a non-ASCII letter into the US character of that
   physical key (`remap_non_ascii_command` in `window/keys.rs`): Ctrl+Э and Ctrl+Є arrive as `Key::Command('\'')`. On
   macOS the remap is off, so ⌘+Э arrives as `Key::Command('э')`. Key handlers also see where the key sits:
-  `Tx::physical_key()`. Headless runs supply it with `Runtime::key_with`. Rune's editor binds only z, y, a, b, i, u,
-  c and x, and the app binds Ctrl/Cmd+Enter, so the apostrophe key is free.
+  `Tx::physical_key()`. Headless runs supply it with `Runtime::key_with`. A key can also arrive with no logical event
+  at all: on Windows' US-International layout, Ctrl+' is a dead key. `El::on_physical_input` on the focused element
+  sees every physical press first (`PhysicalInput::Key`), and returning `true` stops the logical routing. Headless runs
+  send such a press with `Runtime::physical_input`. Rune's editor binds only z, y, a, b, i, u, c and x, and the app
+  binds Ctrl/Cmd+Enter, so the apostrophe key is free.
 - `TextEdit::undo_group` makes several edits one undo step (`replace_text` uses it). `TextEdit::is_composing()` tells
   when an input method is composing.
 - The app's own UI tests run the whole view headless with `rune::runtime::Runtime::with_text` and the bundled Noto
@@ -179,6 +183,14 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
   `unicode-normalization` (MIT or Apache-2.0), which is already in `Cargo.lock` through `rmcp` in `crates/mcp` and new
   to the desktop crate. A combining grave on е or и becomes `ѐ` or `ѝ`, and a breve on у becomes `ў`. Neither is in
   the engine's vowel set, and `ѐ` and `ѝ` also end a **word**.
+- The text the engine reads. Before reading marks, `stress.rs` follows each step `generate` and `_normalize` take
+  before `take_marks`, and keeps byte offsets into the **stored text** throughout:
+  - the outer spaces that Generate trims are left out;
+  - text over 2000 characters is cut where `_pieces` cuts it, each piece trimmed;
+  - each match of `_PHONEMES` counts as one sign that is not a letter;
+  - letters are composed with their marks as above.
+
+  `_SENTENCE_START` looks back at most 20 characters of that text, as `take_marks` does.
 - `words(text)`: **words** split as `_RUN` splits them after graves are dropped. Cyrillic letters, apostrophes,
   marks and graves form a **word**; anything else ends one. Each **word** comes with its byte range.
 - `stressed(text, word)`: the stressed vowels and the marks that make them, by the rules of `_PLUS`, `_SPACING_ACUTE`
@@ -194,9 +206,11 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
 - `drawn(text, lang)` and `snap(edit, ranges)`: the replacements and the caret rule of D1.
 
 The **shared stress cases** live in `engine/tests/stress_cases.json`: each case is a text, a language and the
-expected **words** with their stressed vowels. They cover the list in `specs/stress-display`. A pytest reads them as
-`_normalize` does, through NFC and then `take_marks`. A Rust unit test in `stress.rs` reads them with `include_str!` and
-fails if it finds no cases. The engine owns the rule; the app follows it (ADR 0003).
+expected **words** with their stressed vowels. They cover the list in `specs/stress-display`. A pytest reads them
+through the same steps `_normalize` takes before `take_marks`. It also runs `normalize(text, lang, backend="holos")` on
+each case and checks that the acute lands on the expected vowels, so a later change to those steps fails the test. A
+Rust unit test in `stress.rs` reads the cases with `include_str!` and fails if it finds no cases. The engine owns the
+rule; the app follows it (ADR 0003).
 
 Alternatives:
 
@@ -206,9 +220,9 @@ Alternatives:
 - Normalizing the whole text to NFC before reading. Rejected: every byte offset would then need a map back to the
   **stored text**. Composing one letter at a time gives the same reading and keeps the offsets.
 
-Sentence starts agree. The engine reads marks before numbers are spelled out, and it cuts long text only after a
-sentence end (`.`, `!`, `?` or `…` followed by a space), so each piece starts where the text box's text also has a
-sentence start.
+Sentence starts agree because the app reads the same prepared text. The engine reads marks before numbers are spelled
+out, so numbers play no part. Phoneme groups, Generate's trim and the 20-character look-back do matter. For example,
+`[B EY1 S] МінОборони.` reads the capital О as the stress only because the group counts as one sign.
 
 ### D3. The Stress action is one replacement of the word
 
@@ -250,13 +264,17 @@ code. A word-sized replacement is already one undo step.
   order and Space or Enter presses it; a disabled one is not focusable, as for Undo. The press handler acts on
   `target(...)` from the edit's kept selection and then sets `focused = true`, as Undo does.
   `icons::STRESS` is a new `stroke_icon!`: a Cyrillic а with an acute, in the style of the other 16 px stroke icons.
-- **Stress shortcut.** `TextArea` gets `on_key`, which runs before its Ctrl/Cmd+Enter check. The handler acts when
-  `mods.cmd && !mods.shift && !mods.alt`, the language applies, the edit is not composing (`is_composing()`), and
-  `tx.physical_key() == Some(PhysicalKeyCode::Quote)`, whatever character the event carries. So the handler matches
-  `Command('\'')` on a US layout, `Command('\'')` after Rune's remap of Ctrl+Э off macOS, `Command('э')` on macOS and
-  `Command('ä')` on German. An apostrophe typed by another key (Digit4 on French) has another physical key and is not
-  the shortcut. When the event has no physical key (a script, `Runtime::key`), the handler falls back to
-  `Key::Command('\'')`. With no **target vowel** it returns `true` and changes nothing, so the key is not typed.
+- **Stress shortcut.** `TextArea` gets `on_physical`, wired to `El::on_physical_input` on the text input. The
+  handler acts on a press of `PhysicalKeyCode::Quote` with `mods.cmd && !mods.shift && !mods.alt`, when the language
+  applies and the edit is not composing (`is_composing()`). It returns `true` even with no **target vowel**, so
+  nothing is typed and no logical event follows. Matching the physical press covers every case:
+  - `Command('\'')` on a US layout, and after Rune's remap of Ctrl+Э off macOS;
+  - `Command('э')` on macOS, and `Command('ä')` on German;
+  - no logical event at all, as for the US-International dead key.
+
+  An apostrophe typed by another key (Digit4 on French) is not the shortcut. For input with no physical key (a script,
+  `Runtime::key`), `TextArea` also gets `on_key`, run before its Ctrl/Cmd+Enter check, which takes
+  `Key::Command('\'')` only when `tx.physical_key()` is `None`.
 - **Stress-click.** `TextArea` gets `on_press`, wired to `on_input_press`. The handler acts when `press.clicks() == 1`,
   `mods.cmd && !mods.shift && !mods.alt`, the language applies and `target_at(text, glyph_offset())` gives an eligible
   vowel. It then sets `focused = true` and returns `true`. Otherwise it returns `false`, and Rune handles the press as
@@ -279,17 +297,18 @@ Risks).
 In `runtime/selection/click.rs::unit_at`, the `Unit::Word` branch returns the replacement's range when the hit is on a
 replacement. The patch skips that early return when two things hold:
 - the replacement's display text is one letter followed only by combining marks;
-- that letter belongs to a longer word: the character just before or just after the replacement is a letter, or an
-  apostrophe (`'`, `’`, `ʼ`) with a letter on its other side.
+- that letter belongs to a longer word. Skipping combining marks, the nearest character before or after the
+  replacement is a letter, or an apostrophe (`'`, `’`, `ʼ`) with a letter beyond it (again skipping combining marks).
+  So `мо̀я́.` counts: before `я́` come U+0300 and then `о`.
 
 Selection then falls through to the existing word selection over the display text, which already treats `му́ка` as
 one word. The regression test for `п’є́.` shows whether that selection also joins letters across an apostrophe. If it
 does not, Patch 7 also extends the selection over the apostrophe and the letters beyond it.
 
 The patched lines carry `PATCH` comments, and `crates/desktop/vendor/README.md` gets a "Patch 7" section. The
-regression tests (`му́ка` and `Він п’є́.`) live in `crates/desktop` and use the headless runtime, because the vendored
-crate is outside the workspace and its own tests do not run in CI. The app uses no other replacements in text inputs
-today.
+regression tests (`му́ка`, `Він п’є́.` and `Это мо̀я́.`) live in `crates/desktop` and use the headless runtime,
+because the vendored crate is outside the workspace and its own tests do not run in CI. The app uses no other
+replacements in text inputs today.
 
 Alternatives:
 
@@ -329,18 +348,22 @@ the system three ways:
   - **Build.** A Rust program with its own empty `[workspace]`, so the root `Cargo.toml` stays as it is. It compiles
     the desktop app's sources through `#[path]` modules. It mirrors the crate-root modules, the `engine` alias, the
     assets and the direct dependencies of `crates/desktop/src/main.rs`, and the root manifest's patches (the vendored
-    Rune and winit). It runs the real view in `Runtime::with_text`, as the app's own UI tests do.
+    Rune and winit). It runs the real view in `Runtime::with_text`, as the app's own UI tests do. When the desktop
+    crate gains a direct dependency or a module (`unicode-normalization`, `stress.rs`), the driver's manifest and
+    modules follow in the same task group.
   - **Isolation.** Before it builds `AppState`, each driver process sets `MIMVOX_DATA` to a new absolute temporary
     folder. It gives the runtime its own `MemoryClipboard` (`Runtime::use_clipboard`). It is not a scripted run, so
     `speak::settle` saves as the app does, but never into the user's data folder.
   - **Engine.** The app's real `engine-client` transport talks to a recording fake engine process, based on
-    `examples/fake_engine.py`. The recorder behind `shell::request` exists only under `cfg(test)`.
+    `crates/desktop/examples/fake_engine.py`. Its speech model reads the mark `laugh`, so that item of **Marks** is
+    enabled. The recorder behind `shell::request` exists only under `cfg(test)`.
   - **Commands** (JSON on stdin):
     - set the language, mode, platform, keyboard layout and text;
     - place the caret or a selection by letters;
-    - press keys, each as a logical event plus a physical key (`Runtime::key_with`);
+    - press keys, each as a logical event plus a physical key (`Runtime::key_with`), or as a physical press alone
+      (`Runtime::physical_input`);
     - click, stress-click or double-click a letter, or Tab and press Space;
-    - press a button by its key, open **Marks** and insert a mark;
+    - press a button by its key, open **Marks** and insert a named mark;
     - paste, copy, generate, undo and redo.
   - **Observations** (JSON on stdout):
     - the **stored text**;
@@ -354,6 +377,7 @@ the system three ways:
   - **Keyboard layouts.** A table gives the logical event a window sends for the apostrophe key (`Quote`) under the
     primary modifier, for each platform and layout:
     - US: `Command('\'')`;
+    - US-International on Windows: a physical press alone, since Ctrl+' is a dead key there;
     - Russian, Belarusian and Ukrainian: `Command('\'')` off macOS (Rune's remap), `Command('э')` or `Command('є')`
       on macOS;
     - German: `Command('ä')` on macOS and `Command('\'')` elsewhere;
@@ -380,13 +404,18 @@ Alternatives:
 
 `engine/tests/test_stress_forms.py` checks, for `uk`, `ru` and `be` and each backend name `normalize` knows (`None`,
 `omnivoice`, `chatterbox`, `zonos`, `holos` and the others in `backends/`), that `+` and U+0301 give the same text for
-a stressed vowel without a grave. A second test reads `engine/tests/stress_cases.json` through NFC and `take_marks`, as
-`_normalize` does. Neither changes engine code.
+a stressed vowel without a grave. A second test reads `engine/tests/stress_cases.json` through the steps `_normalize`
+takes before `take_marks`, and checks each case against `normalize(..., backend="holos")` (D2). Neither changes engine
+code.
 
 ## Risks / Trade-offs
 
-- [The engine reads marks after NFC; the app reads the **stored text**] → `stress.rs` composes each letter with the
-  marks after it before it classifies the letter (D2). The shared cases include the decomposed `м+ѝр` and `+ў`.
+- [The engine reads marks in prepared text (trim, pieces, phoneme groups, NFC); the app reads the **stored text**] →
+  `stress.rs` follows each preparation step while keeping offsets (D2). The shared cases include the decomposed
+  `м+ѝр` and `+ў`, a phoneme group before a name, and a name after more than 20 leading spaces. The Python test also
+  checks every case through `normalize`.
+- [A dead key may stay pending in the system after the app takes Ctrl+' on Windows' US-International layout] → A
+  check by hand on that layout: the next letter typed after the shortcut must come out plain.
 - [Patch 7 may be refused upstream or conflict with a Rune bump] → It is a few lines in one function, marked
   `PATCH`, with its own README section. Without it, double-click on a stressed vowel selects that vowel only, and
   nothing else breaks.

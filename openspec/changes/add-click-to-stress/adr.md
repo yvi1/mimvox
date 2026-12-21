@@ -21,5 +21,5 @@ reading marks. ADR 0003 supersedes it; ADR 0001 stays unchanged as a record.
   the engine's rule, pinned by shared cases (design D2).
 - `adr/0002-acceptance-tests-drive-a-headless-app.md` (accepted): fork acceptance tests drive the real Speak view
   through a headless app driver (design D8).
-- `adr/0003-mirror-the-engine-stress-rule-after-nfc.md` (proposed, supersedes ADR-0001): the same mirror, reading
-  marks after NFC as the engine does (design D2).
+- `adr/0003-mirror-the-engine-stress-rule-and-text-preparation.md` (proposed, supersedes ADR-0001): the same
+  mirror, reading marks in the text as the engine prepares it before `take_marks` (design D2).

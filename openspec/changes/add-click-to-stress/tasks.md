@@ -13,10 +13,10 @@ it in the same task.
 - [ ] 1.4 [senior-qa] Copy the acceptance-test-authoring skill's `python` reference files verbatim into `acceptance-tests/`. See `references/python/SETUP.md` "Files to copy"; the destination filenames are load-bearing. The runner then extracts the Gherkin from every `spec.md` under `openspec/` into `acceptance-tests/.extracted/` and finds the extracted features, leaving out `openspec/changes/archive/`
 - [ ] 1.5 [senior-qa] Make the single test command always write an HTML report under `acceptance-tests/reports/`
 - [ ] 1.6 [senior-qa] Add the spec-lint command (extract, then `gherkin-lint .extracted`). Put `.extracted/`, `reports/` and `driver/target/` in `acceptance-tests/.gitignore`, never in the root `.gitignore`
-- [ ] 1.7 [senior-qa] Add the driver's fake engine: the app's real `engine-client` transport to a recording process based on `examples/fake_engine.py`, which keeps the text of each `tts.generate`
+- [ ] 1.7 [senior-qa] Add the driver's fake engine: the app's real `engine-client` transport to a recording process based on `crates/desktop/examples/fake_engine.py`. It keeps the text of each `tts.generate`, and its speech model reads the mark `laugh`
 - [ ] 1.8 [senior-qa] Add the Python client for the driver's JSON protocol, with the commands and observations of design D8. The drawn text comes from `Runtime::text_fits()`, never from the state's `TextEdit::display()`
 - [ ] 1.9 [senior-qa] Add the letter locator, which turns "the "у" of "мука"" into byte offsets with the word rules of design D2. It also accepts "first", "last" and "fourth vowel", fragments spanning several engine words (`пла̀щ‑пала́тка`) and a digit prefix (`2угол`). Cover it with unit tests
-- [ ] 1.10 [senior-qa] Add the keyboard-layout table of design D8: the logical event and the physical key for each platform and layout
+- [ ] 1.10 [senior-qa] Add the keyboard-layout table of design D8: for each platform and layout, the physical key `Quote` with the logical event the window sends, or no logical event (US-International on Windows)
 - [ ] 1.11 [senior-qa] Write `acceptance-tests/README.md`: how to run the suite and the lint, where the HTML report goes, how the driver is built and isolated, and that the folder is fork-only
 - [ ] 1.12 [senior-qa] Run `python run_acceptance.py --print-locations` and `--dry-run`. Done when all three features of this change are listed, nothing comes from `changes/archive/`, and every step is undefined
 - [ ] 1.13 Code review of group 1
@@ -37,14 +37,13 @@ it in the same task.
 
 ## 3. Mark reading in the app, pinned to the engine (ADR 0003, design D2, D9)
 
-- [ ] 3.1 stress-display: `Given the shared stress cases, which include` — [senior-qa] red: the step loads `engine/tests/stress_cases.json` and checks that every row of the table is in it, decomposed letters included; it fails because the file is missing → [senior-dev] green: add the file with the table's kinds and more, and `engine/tests/test_stress_cases.py`, which reads it through NFC and `take_marks` → commit
+- [ ] 3.1 stress-display: `Given the shared stress cases, which include` — [senior-qa] red: the step loads `engine/tests/stress_cases.json` and matches each row of the table by its kind, checking that the case's text contains the example; it fails because the file is missing → [senior-dev] green: add the file with the table's kinds and more, decomposed letters included. Add `engine/tests/test_stress_cases.py`, which reads each case through the steps `_normalize` takes before `take_marks` and also checks it against `normalize(..., backend="holos")` → commit
 - [ ] 3.2 stress-display: `When the app and the engine each read every case` — [senior-qa] red: run the Python and Rust shared-case tests and keep both results with their counts; the Rust test does not exist → [senior-dev] green: new `crates/desktop/src/ui/stress.rs` with `applies`, `words` and `stressed`, unit-tested first. Its test reads the cases with `include_str!` and fails on zero cases → commit
-- [ ] 3.3 stress-display: `Then both find the same words and the same stressed vowels in every case` — [senior-qa] red: both tests pass and each has checked every case → [senior-dev] green: cover the rest of the rule. That means the letter-by-letter NFC composition (`unicode-normalization`), capitals in mid-sentence and at a sentence start, all-caps words, `+О`, a `+` or acute winning over a capital, graves, the spacing acute, apostrophes, and `‑` (U+2011) between words → commit
-- [ ] 3.4 [senior-dev] `stress::eligible`, `target` and `target_at`, unit-tested first: `2угол` (`у` no, `о` yes), `О`, a selection of one vowel with its marks, any other selection, the vowel after the caret, else before it → commit
-- [ ] 3.5 stress-display: `Given the text's language is <…>` — [senior-qa] define it (no app code)
-- [ ] 3.6 stress-display: `When the engine prepares "…" and "…" for each speech model` — [senior-qa] call the engine's `normalize` with every backend name it knows → [senior-dev] add `engine/tests/test_stress_forms.py` (design D9) with no engine change → commit
-- [ ] 3.7 stress-display: `Then each speech model gets the same text for both` — [senior-qa] expected green at once, since the engine already does this. If it fails, stop and ask the user, because it would mean an engine change outside this change
-- [ ] 3.8 Code review of group 3
+- [ ] 3.3 stress-display: `Then both find the same words and the same stressed vowels in every case` — [senior-qa] red: both tests pass and each has checked every case; the driver's manifest gains `unicode-normalization` and the `stress` module as the desktop crate does → [senior-dev] green: cover the rest of the rule and its preparation (design D2, ADR 0003). That means Generate's trim, `_pieces`, phoneme groups as one sign, the 20-character look-back, the letter-by-letter NFC composition (`unicode-normalization`), capitals in mid-sentence and at a sentence start, all-caps words, `+О`, a `+` or acute winning over a capital, graves, the spacing acute, apostrophes, and `‑` (U+2011) between words → commit
+- [ ] 3.4 stress-display: `Given the text's language is <…>` — [senior-qa] define it (no app code)
+- [ ] 3.5 stress-display: `When the engine prepares "…" and "…" for each speech model` — [senior-qa] call the engine's `normalize` with every backend name it knows → [senior-dev] add `engine/tests/test_stress_forms.py` (design D9) with no engine change → commit
+- [ ] 3.6 stress-display: `Then each speech model gets the same text for both` — [senior-qa] expected green at once, since the engine already does this. If it fails, stop and ask the user, because it would mean an engine change outside this change
+- [ ] 3.7 Code review of group 3
 
 ## 4. Drawn accents and the stored text (stress-display, design D1)
 
@@ -69,15 +68,15 @@ it in the same task.
 
 - [ ] 5.1 `Given the caret is just before the "…" of "…"` — [senior-qa]
 - [ ] 5.2 `Given the caret is just after the "…" of "…"` — [senior-qa]
-- [ ] 5.3 stress-display: `Then the caret ends up just before the "…" of "…"` — [senior-qa] red: after a typed `+` the caret stays inside the new range → [senior-dev] green: `stress::snap` in `speak::settle`, outside the scripted check → commit
-- [ ] 5.4 stress-display: `When the user inserts a mark from Marks` — [senior-qa] the driver opens Marks and inserts the first mark shown
-- [ ] 5.5 stress-display: `Then the stored text ends with "…"` — [senior-qa] red without the snap of 5.3, green with it; show both runs
+- [ ] 5.3 stress-display: `Then the caret ends up just before the "…" of "…"` — [senior-qa] red or green, since Rune's own key handling may already move the caret → [senior-dev] if red, `stress::snap` (see 5.5) → commit
+- [ ] 5.4 stress-display: `Given the speech model reads the mark "…"` — [senior-qa] the fake engine's model lists that mark, so its item in Marks is enabled
+- [ ] 5.5 stress-display: `When the user inserts the mark "…" from Marks` — [senior-qa] the driver opens Marks and presses that enabled item; red: the stored text is `м+ [laugh] ука` → [senior-dev] green: `stress::snap` in `speak::settle`, outside the scripted check, gives `м [laugh] +ука` → commit
 - [ ] 5.6 stress-display: `When the user presses Backspace` — [senior-qa] expected green
 - [ ] 5.7 stress-display: `When the user presses Delete` — [senior-qa] rows `м+ука`, `м+у̀ка`, `м+у´ка` expected green after 4.4
 - [ ] 5.8 stress-display: `When the user moves the caret one character right` — [senior-qa] expected green
 - [ ] 5.9 stress-display: `Then the caret ends up just after the "…" of "…"` — [senior-qa]
 - [ ] 5.10 stress-display: `When the user double-clicks the "…" of "…"` — [senior-qa]
-- [ ] 5.11 stress-display: `Then the selection is the word "…"` — [senior-qa] red: only `у́` and `є́` are selected → [senior-dev] green: Patch 7 in vendored `runtime/selection/click.rs::unit_at` with `PATCH` comments. Its regression tests for `му́ка` and `Він п’є́.` go in `crates/desktop`, and a "Patch 7" section goes in `crates/desktop/vendor/README.md` → commit
+- [ ] 5.11 stress-display: `Then the selection is the word "…"` — [senior-qa] red: only `у́`, `є́` or `я́` is selected → [senior-dev] green: Patch 7 in vendored `runtime/selection/click.rs::unit_at` with `PATCH` comments, finding the neighbouring letter across combining marks and apostrophes. Its regression tests for `му́ка`, `Він п’є́.` and `Это мо̀я́.` go in `crates/desktop`, and a "Patch 7" section goes in `crates/desktop/vendor/README.md` → commit
 - [ ] 5.12 stress-display: `When the user moves the caret one word right` — [senior-qa] expected green, landing just after `у́`; if not, stop and ask, because rune-edit stays unpatched (design D6)
 - [ ] 5.13 Code review of group 5
 
@@ -88,8 +87,8 @@ it in the same task.
 - [ ] 6.3 `Given the caret is just before the last "…" of "…"` — [senior-qa]
 - [ ] 6.4 `Given the caret is at the end of the text` — [senior-qa]
 - [ ] 6.5 `Given the "…" of "…" is selected` — [senior-qa]
-- [ ] 6.6 stress-placement: `When the user presses the stress button` — [senior-qa] red: the stored text does not change → [senior-dev] green: `stress::action`; the handler applies the edit and restores the selection inside one `undo_group`, and sets `focused = true` → commit
-- [ ] 6.7 stress-placement: `Then the stress button is greyed out` — [senior-qa] red → [senior-dev] green: the button is enabled only when `target(...)` gives an eligible vowel → commit
+- [ ] 6.6 stress-placement: `When the user presses the stress button` — [senior-qa] red: the stored text does not change → [senior-dev] green: `stress::target` and `stress::action`, unit-tested first (the vowel after the caret, else before it; a selection of one vowel with its marks; any other selection gives none). The handler applies the edit and restores the selection inside one `undo_group`, and sets `focused = true` → commit
+- [ ] 6.7 stress-placement: `Then the stress button is greyed out` — [senior-qa] red → [senior-dev] green: `stress::eligible`, unit-tested first (`2угол`: `у` no, `о` yes; `О`), and the button is enabled only when `target(...)` gives an eligible vowel → commit
 - [ ] 6.8 stress-placement: Scenario `A later vowel after a digit can take a stress` — [senior-qa] check it is green for the right reason (`2уг+ол`)
 - [ ] 6.9 stress-placement: `Then the selection is the "…" of "…"` — [senior-qa] red if the caret or selection moves → [senior-dev] green → commit
 - [ ] 6.10 stress-placement: `When the user reaches the stress button with Tab and presses Space` — [senior-qa] red or green → [senior-dev] if red, the enabled button is in the Tab order and Space presses it → commit
@@ -100,11 +99,11 @@ it in the same task.
 
 - [ ] 7.1 `Given the app runs on <…>` (also `Windows`) — [senior-qa] the driver sets the platform value
 - [ ] 7.2 stress-placement: `Given the keyboard layout is <…>` (also `French`) — [senior-qa] uses the table of 1.10
-- [ ] 7.3 stress-placement: `When the user presses the stress shortcut` — [senior-qa] the driver sends the layout's logical event with the physical key `Quote` (`Runtime::key_with`); red → [senior-dev] green: `TextArea::on_key`, run before its Ctrl/Cmd+Enter check. It matches `Quote` with the primary modifier and no Shift or Alt, falls back to `Command('\'')` when there is no physical key, does nothing while composing, and returns `true` even with no target vowel. Unit tests cover the macOS events (`Command('э')`, `Command('є')`) and composition → commit
+- [ ] 7.3 stress-placement: `When the user presses the stress shortcut` — [senior-qa] the driver sends the physical press `Quote` with the primary modifier, with the layout's logical event or none (`Runtime::key_with`, `Runtime::physical_input`); red → [senior-dev] green: `TextArea::on_physical` wired to `El::on_physical_input`. It takes a `Quote` press with the primary modifier and no Shift or Alt, does nothing while composing, and returns `true` even with no target vowel. `TextArea::on_key` takes `Command('\'')` only when there is no physical key. Unit tests cover the macOS events (`Command('э')`, `Command('є')`), a physical press alone, and composition → commit
 - [ ] 7.4 stress-placement: `When the user presses Ctrl with the key that types "…" on that layout` — [senior-qa] French `Digit4` with `Command('\'')`; expected green after 7.3
 - [ ] 7.5 `Given the keyboard focus is outside the text box` — [senior-qa]
 - [ ] 7.6 stress-placement: Scenarios `The shortcut needs the text box's focus`, `The shortcut does nothing in another language` and `The shortcut keeps the selection on the same letters` — [senior-qa] check each red or green for the right reason → [senior-dev] fixes any red → commit
-- [ ] 7.7 stress-placement: `When the user stress-clicks the "…" of "…"` (and `the <…> of`, with "first" and "fourth vowel") — [senior-qa] the driver presses with the platform's primary modifier; red → [senior-dev] green: `TextArea::on_press` wired to `on_input_press`. It acts on a single click when `target_at` gives an eligible vowel, claims the press and sets `focused = true`; otherwise it returns `false` → commit
+- [ ] 7.7 stress-placement: `When the user stress-clicks the "…" of "…"` (and `the <…> of`, with "first" and "fourth vowel") — [senior-qa] the driver presses with the platform's primary modifier; red → [senior-dev] green: `stress::target_at`, unit-tested first (a vowel, or a `+` whose vowel is eligible), and `TextArea::on_press` wired to `on_input_press`. It acts on a single click when `target_at` gives an eligible vowel, claims the press and sets `focused = true`; otherwise it returns `false` → commit
 - [ ] 7.8 stress-placement: `Then the caret ends up at the end of the text` — [senior-qa]
 - [ ] 7.9 `When the user clicks the "…" of "…"` — [senior-qa]
 - [ ] 7.10 stress-placement: `Then the caret ends up next to the "…" of "…"` — [senior-qa]
@@ -114,9 +113,9 @@ it in the same task.
 
 ## 8. The rules of the Stress action (stress-placement, design D2, D3)
 
-- [ ] 8.1 stress-placement: Rule `A word keeps one main stress` — [senior-qa] its rows red for the right reason → [senior-dev] green: every other main stress mark in the word is removed and graves elsewhere are kept → commit
-- [ ] 8.2 stress-placement: Rule `Acting on a stressed vowel removes its mark` — [senior-qa] rows red → [senior-dev] green, including a capital that the removed mark was hiding → commit
-- [ ] 8.3 stress-placement: Rule `Capitals count only where the engine reads them` — [senior-qa] rows red → [senior-dev] green → commit
+- [ ] 8.1 stress-placement: Rule `A word keeps one main stress` — [senior-qa] record the rows already green after 6.6 and 7.7, and prove the rest red for the right reason → [senior-dev] green: every other main stress mark in the word is removed and graves elsewhere are kept → commit
+- [ ] 8.2 stress-placement: Rule `Acting on a stressed vowel removes its mark` — [senior-qa] record the rows already green after 6.6 and 7.7, and prove the rest red for the right reason → [senior-dev] green, including a capital that the removed mark was hiding → commit
+- [ ] 8.3 stress-placement: Rule `Capitals count only where the engine reads them` — [senior-qa] record the rows already green after 6.6 and 7.7, and prove the rest red for the right reason → [senior-dev] green → commit
 - [ ] 8.4 stress-placement: Rule `Without a target vowel nothing changes` — [senior-qa] all rows (`взгляд`, `му`, `2угол`, `О`) and the shortcut scenario green for the right reason
 - [ ] 8.5 stress-placement: `When the user undoes once` — [senior-qa] expected green from `undo_group`
 - [ ] 8.6 stress-placement: `When the user redoes once` — [senior-qa] the scenario `Redo keeps the caret where it was` is red if the selection is restored outside the undo group → [senior-dev] green → commit
@@ -164,6 +163,7 @@ it in the same task.
   - optionally, the `--inspect-socket` check
 - [ ] 12.3 Check by hand on Linux, or ask the user for Windows:
   - Ctrl+click, Ctrl+' and Ctrl+Э or Ctrl+Є;
+  - on Windows' US-International layout, Ctrl+' sets the stress and the next letter typed comes out plain;
   - Cut of a stressed word gives the `+`;
   - a click in mixed right-to-left and Cyrillic text;
   - the same accent screenshot.

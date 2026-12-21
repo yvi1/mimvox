@@ -62,7 +62,8 @@ Then the text box shows "м+ука"
 The **stored text** SHALL keep each **stress mark** exactly as it was typed, pasted or set by the **Stress action**.
 Copy and Cut SHALL put the **stored text** of the selection on the clipboard, `speak-text.txt` SHALL hold the
 **stored text**, and Generate SHALL send the engine the **stored text** with its outer spaces trimmed, all as before
-this change. A `+` typed before a vowel SHALL be drawn as an accent at once and kept as a `+`.
+this change. A `+` typed before a vowel SHALL be kept as a `+` and, where the engine reads a stressed vowel from it,
+drawn as an accent at once.
 
 #### Scenario: Copy gives the plus
 
@@ -122,11 +123,12 @@ vowel together with its `+` and every mark after it, so no `+` or mark is left w
 
 ```gherkin
 Given the Speak language is Russian
+And the speech model reads the mark "laugh"
 And the text box holds "мука"
 And the caret is just before the "у" of "мука"
 When the user types "+"
-And the user inserts a mark from Marks
-Then the stored text ends with "+ука"
+And the user inserts the mark "laugh" from Marks
+Then the stored text is "м [laugh] +ука"
 ```
 
 #### Scenario: Backspace removes the vowel with its mark
@@ -157,7 +159,8 @@ Examples:
 
 ### Requirement: Moving and selecting treat a drawn accent as part of its letter
 The caret SHALL step over a vowel with a **drawn accent** in one move. Double-click SHALL select the whole **word**,
-also on its stressed vowel, and also when that vowel ends the **word** after an apostrophe. Moving the caret word by
+also on its stressed vowel, and also when that vowel ends the **word** after an apostrophe or after a letter with a
+mark. Moving the caret word by
 word SHALL stop before and after a vowel with a **drawn accent**, as it stops at a typed `+` today.
 
 #### Scenario: The caret steps over a drawn accent in one move
@@ -179,13 +182,18 @@ When the user double-clicks the "у́" of "му́ка"
 Then the selection is the word "му́ка"
 ```
 
-#### Scenario: Double-click selects a word that ends in a stressed vowel after an apostrophe
+#### Scenario Outline: Double-click selects a word that ends in a stressed vowel
 
 ```gherkin
-Given the Speak language is Ukrainian
-And the text box holds "Він п’+є."
-When the user double-clicks the "є́" of "п’є́"
-Then the selection is the word "п’є́"
+Given the Speak language is <language>
+And the text box holds "<stored>"
+When the user double-clicks the "<vowel>" of "<word>"
+Then the selection is the word "<word>"
+
+Examples:
+  | language  | stored    | vowel | word |
+  | Ukrainian | Він п’+є. | є́     | п’є́  |
+  | Russian   | Это мо̀+я. | я́     | мо̀я́  |
 ```
 
 #### Scenario: Word-by-word motion steps over the stressed vowel as one unit
@@ -199,11 +207,10 @@ Then the caret ends up just after the "у́" of "му́ка"
 ```
 
 ### Requirement: The app reads marks by the engine's rule
-The app SHALL decide what a **word** is and which `+`, acutes (U+0301, `´`, `ˊ`) and capitals are **stress marks**
-by the rule the engine applies when it reads marks: Unicode NFC, then `take_marks` and `_read`. A letter followed by a
-mark that NFC joins into one letter (a grave on е or и, a breve on у) counts as that letter. Other graves are ignored,
-apostrophes join a **word**, and a hyphen, a digit or any other character ends it. The **shared stress cases** SHALL be
-read by both the app's tests and the engine's tests.
+The app SHALL decide what a **word** is and which `+`, acutes (U+0301, `´`, `ˊ`) and capitals are **stress marks** as
+the engine does for the text Generate sends: outer spaces trimmed, long text cut into pieces, a phoneme group such as
+`[B EY1 S]` counted as one sign, and Unicode NFC (a grave on е or и, or a breve on у, makes another letter), then
+`take_marks` and `_read`. The **shared stress cases** SHALL be read by both the app's tests and the engine's tests.
 
 #### Scenario: The app and the engine agree on the shared cases
 
@@ -229,6 +236,8 @@ Given the shared stress cases, which include
   | a stressed vowel ending a word after ’      | Він п’+є.               |
   | a plus before и with a combining grave      | м+ѝр                    |
   | a plus before у with a combining breve      | +ў                      |
+  | a phoneme group before a name               | [B EY1 S] МінОборони.   |
+  | a name after more than 20 leading spaces    | МінОборони повідомило.  |
 When the app and the engine each read every case
 Then both find the same words and the same stressed vowels in every case
 ```

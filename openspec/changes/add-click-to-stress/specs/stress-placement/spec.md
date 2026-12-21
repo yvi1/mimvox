@@ -234,7 +234,7 @@ And the caret ends up at the end of the text
 ### Requirement: The stress shortcut
 Ctrl+' on Windows and Linux, and Cmd+' on macOS, SHALL perform the **Stress action** while the text box has the
 keyboard focus and the language is a **stress language**. The shortcut SHALL be matched by where the key sits (the
-apostrophe key of a US keyboard), whatever character the layout gives it, so it works on Ukrainian, Russian and
+apostrophe key of a US keyboard), whatever character the layout gives it or none, so it works on Ukrainian, Russian and
 Belarusian layouts on every system. Another key that types an apostrophe SHALL NOT be the shortcut.
 
 #### Scenario Outline: The shortcut works on each keyboard layout
@@ -251,6 +251,7 @@ Then the stored text is "м+ука"
 Examples:
   | platform | layout     |
   | Windows  | English US |
+  | Windows  | English US International |
   | Linux    | Russian    |
   | Windows  | Ukrainian  |
   | macOS    | English US |

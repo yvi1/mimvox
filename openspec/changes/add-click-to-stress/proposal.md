@@ -37,7 +37,7 @@ people write it (`му́ка`) and let the user set, move or remove a **word**'s
 - Editing works as with any accented letter. One **Stress action** is one undo step. Backspace after a vowel with a
   **drawn accent** (or Delete before it) removes the vowel with its mark, so no stray `+` is left. The caret steps
   over a stressed vowel in one move, double-click selects the whole **word**, and word-by-word motion stops at a
-  stressed vowel, as it stops at a typed `+` today. A `+` typed before a vowel is drawn at once.
+  stressed vowel, as it stops at a typed `+` today. A `+` typed before a vowel is drawn at once wherever the engine reads it as a stress.
 - Every model: the action works the same with each one, HolosTTS (Exact Ukrainian stress) included, and what the engine
   hears does not change.
 - Texts:
@@ -76,8 +76,8 @@ people write it (`му́ка`) and let the user set, move or remove a **word**'s
 - App (Rust): `crates/desktop/src/ui/speak.rs` (text panel head and button, the text box, `language_row`, tests and
   screenshot scenes), `crates/desktop/src/ui/components.rs` (`TextArea` passes the new handlers through),
   `crates/desktop/src/ui/marks.rs` (the guide) and a new icon. The engine's mark-reading rule (what `take_marks` and
-  `_read` in `backends/omnivoice_stress.py` apply, graves stripped first) is mirrored in Rust and checked against
-  shared test cases.
+  `_read` in `backends/omnivoice_stress.py` apply, graves stripped first), with the steps that prepare the text before
+  it (trim, NFC, phoneme groups), is mirrored in Rust and checked against shared test cases.
 - UI toolkit: the accents are drawn as **display replacements** of Rune's editor. Rune treats each one as its own
   unit, so double-click on a stressed vowel needs a small **toolkit patch** in the vendored Rune, listed in
   `crates/desktop/vendor/README.md`; word-by-word motion is left as Rune does it. Rune's `on_input_press` already gives

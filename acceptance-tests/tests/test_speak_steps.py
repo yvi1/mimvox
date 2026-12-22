@@ -7,6 +7,11 @@ import pytest
 import pages.speak
 from pages.speak import SpeakScreen
 from steps.speak import (
+    caret_is_at_the_end,
+    caret_is_just_after,
+    caret_is_just_before,
+    exact_ukrainian_stress_is_on,
+    letters_are_selected,
     speak_language_is,
     stored_text_is,
     stress_button_is_hidden,
@@ -16,6 +21,7 @@ from steps.speak import (
 )
 from support.app_driver import AppDriver
 from support.driver_process import DriverProcess
+from support.letters import LocatorError
 
 
 @pytest.fixture
@@ -97,3 +103,117 @@ def test_shows_reads_the_screen_and_stored_text_reads_the_app(app):
     stored_text_is(context, "мука")
     with pytest.raises(AssertionError, match="no text box"):
         text_box_shows(context, "мука")
+
+
+def test_the_exact_stress_step_turns_it_on(app):
+    app.set_language("uk")
+    app.set_exact_stress(on=False)
+    context = context_of(app)
+    exact_ukrainian_stress_is_on(context)
+    assert context.speak.reads_with_exact_stress()
+
+
+def test_the_exact_stress_step_fails_when_the_app_keeps_it_off(app):
+    app.set_language("uk")
+    app.set_exact_stress(on=False)
+    app.set_exact_stress = lambda *, on: None
+    with pytest.raises(AssertionError, match="exact Ukrainian stress is not on"):
+        exact_ukrainian_stress_is_on(context_of(app))
+
+
+# The saved choice is on by default: what counts is that Speak reads with it, which it does only for Ukrainian.
+def test_the_exact_stress_step_fails_in_another_language(app):
+    app.set_language("ru")
+    with pytest.raises(AssertionError, match="exact Ukrainian stress is not on"):
+        exact_ukrainian_stress_is_on(context_of(app))
+
+
+# The expected place is the text before the caret, written out by hand, so it does not come from the locator.
+@pytest.mark.parametrize(
+    ("stored", "letter", "word", "before"),
+    [
+        ("мука", '"у"', "мука", "м"),
+        ("співаком", 'last "о"', "співаком", "співак"),
+        ("Фено́ме́н", 'first "е"', "Фено́ме́н", "Ф"),
+        ("а̀втомо̀того́нщих", "fourth vowel", "а̀втомо̀того́нщих", "а̀втомо̀т"),
+        ("пла̀щ‑пала́тка", '"а̀"', "пла̀щ‑пала́тка", "пл"),
+        ("мо́л++око", 'first "о"', "око", "мо́л++"),
+        ("м+ука", '"+"', "м+ука", "м"),
+        ("Лист від МінОборони.", '"і"', "МінОборони", "Лист від М"),
+    ],
+)
+def test_the_caret_is_put_just_before_the_letter(app, stored, letter, word, before):
+    context = context_of(app)
+    text_box_holds(context, stored)
+    caret_is_just_before(context, letter, word)
+    assert app.text_box().caret == len(before.encode())
+
+
+@pytest.mark.parametrize(
+    ("stored", "letter", "word", "before"),
+    [("мука", '"у"', "мука", "му"), ("му́ка", '"у́"', "му́ка", "му́")],
+)
+def test_the_caret_is_put_just_after_the_letter(app, stored, letter, word, before):
+    context = context_of(app)
+    text_box_holds(context, stored)
+    caret_is_just_after(context, letter, word)
+    assert app.text_box().caret == len(before.encode())
+
+
+def test_the_caret_is_put_at_the_end_of_the_text(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    app.set_selection(0, 0)
+    caret_is_at_the_end(context)
+    assert app.text_box().caret == len("мука".encode())
+
+
+@pytest.mark.parametrize(
+    ("stored", "letter", "word", "before", "selected"),
+    [
+        ("мука", '"у"', "мука", "м", "у"),
+        ("му́ка", '"у́"', "му́ка", "м", "у́"),
+        ("мука", '"му"', "мука", "", "му"),
+    ],
+)
+def test_the_letters_are_selected(app, stored, letter, word, before, selected):
+    context = context_of(app)
+    text_box_holds(context, stored)
+    letters_are_selected(context, letter, word)
+    start = len(before.encode())
+    assert app.text_box().selection == (start, start + len(selected.encode()))
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        lambda context: caret_is_just_before(context, '"у"', "мука"),
+        lambda context: caret_is_just_after(context, '"у"', "мука"),
+        caret_is_at_the_end,
+        lambda context: letters_are_selected(context, '"у"', "мука"),
+    ],
+    ids=["before", "after", "end", "selected"],
+)
+def test_the_selection_steps_fail_when_the_app_does_not_move(app, step):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    app.set_selection(0, 0)
+    app.set_selection = lambda _start, _end: None
+    with pytest.raises(AssertionError, match=r"the app has bytes 0\.\.0 selected"):
+        step(context)
+
+
+def test_the_selection_step_fails_when_the_app_keeps_only_a_caret(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    put = app.set_selection
+    app.set_selection = lambda _start, end: put(end, end)
+    with pytest.raises(AssertionError, match=r"bytes 4\.\.4 selected, not 2\.\.4"):
+        letters_are_selected(context, '"у"', "мука")
+
+
+def test_the_selection_steps_fail_on_a_letter_the_text_does_not_have(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    with pytest.raises(LocatorError, match='no "г" in "мука"'):
+        caret_is_just_before(context, '"г"', "мука")

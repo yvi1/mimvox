@@ -10,11 +10,47 @@ def speak_language_is(context, language):
     assert shown == language, f"Speak shows {shown}, not {language}"
 
 
+@given("exact Ukrainian stress is on")
+def exact_ukrainian_stress_is_on(context):
+    context.speak.turn_on_exact_stress()
+    assert context.speak.reads_with_exact_stress(), "exact Ukrainian stress is not on: Speak reads with another model"
+
+
 @given('the text box holds "{text}"')
 def text_box_holds(context, text):
     context.speak.write(text)
     stored = context.speak.stored_text()
     assert stored == text, f'the text box holds "{stored}", not "{text}"'
+
+
+def _select(context, start, end):
+    context.speak.select(start, end)
+    held = context.speak.selection()
+    assert held == (start, end), f"the app has bytes {held[0]}..{held[1]} selected, not {start}..{end}"
+
+
+@given('the caret is just before the {letter} of "{word}"')
+def caret_is_just_before(context, letter, word):
+    at = context.speak.find_letters(letter, word).start
+    _select(context, at, at)
+
+
+@given('the caret is just after the {letter} of "{word}"')
+def caret_is_just_after(context, letter, word):
+    at = context.speak.find_letters(letter, word).end
+    _select(context, at, at)
+
+
+@given("the caret is at the end of the text")
+def caret_is_at_the_end(context):
+    at = context.speak.end_of_text()
+    _select(context, at, at)
+
+
+@given('the {letter} of "{word}" is selected')
+def letters_are_selected(context, letter, word):
+    span = context.speak.find_letters(letter, word)
+    _select(context, span.start, span.end)
 
 
 # Two exact texts, not a `{state}`, which would also take "greyed out".

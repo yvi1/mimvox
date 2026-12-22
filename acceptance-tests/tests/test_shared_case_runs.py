@@ -1,6 +1,13 @@
 import pytest
 
-from support.shared_case_runs import ENGINE_CASE_TESTS, CaseRun, app_count, engine_count, unchecked
+from support.shared_case_runs import (
+    ENGINE_CASE_TESTS,
+    CaseRun,
+    app_count,
+    disagreements,
+    engine_count,
+    unchecked,
+)
 
 READS, HOLOS = ENGINE_CASE_TESTS
 
@@ -46,3 +53,25 @@ def test_runs_that_checked_every_case_pass_even_if_they_failed():
 def test_a_run_with_another_count_is_named_with_its_output(checked):
     problems = unchecked({"engine": CaseRun(2, True, ""), "app": CaseRun(checked, True, "running 0 tests\n")}, 2)
     assert problems == [f"the app checked {checked} of 2 shared cases:\nrunning 0 tests"]
+
+
+def test_runs_that_passed_on_every_case_agree():
+    assert disagreements({"engine": CaseRun(2, True, ""), "app": CaseRun(2, True, "")}, 2) == []
+
+
+@pytest.mark.parametrize("name", ["engine", "app"])
+def test_a_failed_run_is_named_with_its_output_even_if_it_checked_every_case(name):
+    runs = {"engine": CaseRun(2, True, ""), "app": CaseRun(2, True, "")}
+    runs[name] = CaseRun(2, False, "assertion failed\n")
+    assert disagreements(runs, 2) == [f"the {name}'s run failed:\nassertion failed"]
+
+
+@pytest.mark.parametrize("checked", [0, 1, 3])
+def test_a_passed_run_with_another_count_does_not_agree(checked):
+    runs = {"engine": CaseRun(2, True, ""), "app": CaseRun(checked, True, "running 0 tests\n")}
+    assert disagreements(runs, 2) == [f"the app checked {checked} of 2 shared cases:\nrunning 0 tests"]
+
+
+def test_runs_over_no_cases_do_not_agree():
+    runs = {"engine": CaseRun(0, True, ""), "app": CaseRun(0, True, "")}
+    assert disagreements(runs, 0) == ["there are no shared cases"]

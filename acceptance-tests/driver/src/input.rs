@@ -36,7 +36,7 @@ impl Driver {
                 self.rt.try_click(key).map_err(|e| format!("cannot press {key:?}: {e}"))?;
             }
             "hover" => {
-                // Rune draws a tooltip in the window, not in the element tree: what it says is the element's `help`.
+                // The tooltip is the window's, not a node of the element tree: `tooltip` reads it after the delay.
                 let key = command["key"].as_str().ok_or("hover needs \"key\"")?;
                 let (x, y) = self.rt.find(key).ok_or_else(|| format!("no element {key:?} to point at"))?;
                 self.rt.pointer_move(x, y);

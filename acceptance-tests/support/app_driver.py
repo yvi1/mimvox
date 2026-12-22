@@ -54,11 +54,6 @@ class Element:
         """A control that is greyed out is not focusable."""
         return self.focusable
 
-    @property
-    def tooltip(self) -> str | None:
-        """What Rune shows when the pointer rests on it; the tooltip is not a node of the element tree."""
-        return self.help
-
 
 @dataclass(frozen=True)
 class WindowKey:
@@ -156,6 +151,7 @@ class AppDriver:
         self._ask("press", key=key)
 
     def hover(self, key: str) -> None:
+        """Rests the pointer on the element with this key for longer than the tooltip's delay."""
         self._ask("hover", key=key)
 
     def tab(self) -> None:
@@ -234,6 +230,10 @@ class AppDriver:
         if key is None:
             return None
         return WindowKey(key["key"], frozenset(key["event_mods"]), frozenset(key["held_mods"]))
+
+    def tooltip(self) -> str | None:
+        """The tooltip the window shows now, or `None`. It is not an element of the tree, and it differs from `help`."""
+        return self._ask("tooltip")["text"]
 
     def clipboard(self) -> str | None:
         return self._ask("clipboard")["text"]

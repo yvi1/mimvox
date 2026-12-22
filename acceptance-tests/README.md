@@ -84,7 +84,7 @@ in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's re
 - The runner talks to it with one JSON object per line: commands on stdin, answers on stdout. A command answers once
   the app has settled. `support/app_driver.py` is the Python client; it names what a user does (set the language, place
   a caret, press keys, click, stress-click, paste, undo) and what a user sees (the stored text, the drawn text, the caret
-  and selection, the element tree with tooltips and captions, the clipboard, `speak-text.txt`, what the engine was asked
+  and selection, the element tree and captions, the tooltip on show, the clipboard, `speak-text.txt`, what the engine was asked
   to speak).
 - `support/letters.py` turns "the "у" of "мука"" into byte ranges of the stored text. `support/keyboards.py` holds the
   table of what a window sends for the apostrophe key on each platform and keyboard layout.

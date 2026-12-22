@@ -20,6 +20,7 @@ impl Driver {
                 let within = command["within"].as_str();
                 json!({ "ok": true, "elements": self.elements(within) })
             }
+            "tooltip" => json!({ "ok": true, "text": self.rt.help_tooltip().map(|(text, _)| text) }),
             "clipboard" => json!({ "ok": true, "text": self.clipboard.text().map(|t| t.to_string()) }),
             "window_key" => json!({ "ok": true, "window_key": crate::session::last_window_key().map(|k| json!({
                 "key": k.key, "event_mods": mod_names(k.event), "held_mods": mod_names(k.held),

@@ -145,11 +145,20 @@ def test_a_button_is_enabled_when_the_app_enables_it(app):
     assert app.element("speak-undo").enabled is True
 
 
-def test_a_tooltip_is_what_the_element_helps_with(app):
+def test_a_tooltip_is_shown_only_once_the_pointer_has_rested_on_the_element(app):
+    app.set_text("мука")
+    assert app.tooltip() is None
+    app.hover("speak-clear")
+    assert app.tooltip() == "Clear the text"
+
+
+def test_the_tooltip_follows_the_element_the_pointer_rests_on(app):
     app.set_text("мука")
     app.hover("speak-clear")
-    clear = app.element("speak-clear")
-    assert (clear.tooltip, clear.label) == ("Clear the text", "Clear the text")
+    clear = app.tooltip()
+    app.hover("speak-refresh")
+    assert clear == "Clear the text"
+    assert app.tooltip() == "Reload from the outputs folder (files added or removed on disk)"
 
 
 def test_an_element_that_is_not_there_is_none(app):

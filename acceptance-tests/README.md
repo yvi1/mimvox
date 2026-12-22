@@ -68,8 +68,10 @@ copies from the `acceptance-test-authoring` skill and are excluded from ruff.
 ## The HTML report
 
 Every run writes `reports/behave-report.html`, also a `--dry-run`, and also when the driver could not be built: a failed
-build then fails each scenario with the cargo error, so the report is never empty. `reports/` and `.extracted/` are
-generated: they are ignored (see `.gitignore` here) and never edited by hand.
+build then fails each scenario with the cargo error, so the report is never empty. The formatter is
+`support/html_report.py`: `behave-html-formatter` with totals that count the scenarios under Rules, and the reason under
+each scenario that ended in an error. `reports/` and `.extracted/` are generated: they are ignored (see `.gitignore`
+here) and never edited by hand.
 
 ## How the driver is built
 
@@ -121,7 +123,7 @@ fake engine) and removes a folder of that name and place.
 | `environment.py` | behave hooks: build the driver once, start and stop one per scenario. |
 | `behave.ini` | The report formatters and output files. |
 | `steps/`, `pages/` | Step definitions and page objects; steps hold no selectors, only intent (empty until the step tasks). |
-| `support/` | The driver process, the driver client, the letter locator, the keyboard table. |
+| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the HTML formatter. |
 | `driver/` | The headless app driver and its fake engine. |
 | `tests/` | pytest tests of the harness. |
 | `.gherkin-lintrc` | The pinned lint rules. |

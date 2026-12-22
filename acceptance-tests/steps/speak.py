@@ -77,6 +77,19 @@ def user_presses_the_stress_button(context):
     context.speak.press_stress_button()
 
 
+@when("the user reaches the stress button with Tab and presses Space")
+def user_presses_the_stress_button_from_the_keyboard(context):
+    context.speak.tab_to_stress_button()
+    # With the focus still in the text box, a later focus check would pass whatever the press does.
+    assert not context.speak.text_box_has_focus(), "Tab left the keyboard focus in the text box"
+    context.speak.press_space()
+
+
+@then("the text box has the keyboard focus")
+def text_box_has_the_keyboard_focus(context):
+    assert context.speak.text_box_has_focus(), f"the keyboard focus is on {context.speak.focus()}, not the text box"
+
+
 def _ends_up_on(context, start, end):
     """The app has these bytes selected, or its caret there, whichever end of a selection the caret is at."""
     held = tuple(sorted(context.speak.selection()))

@@ -23,11 +23,13 @@ from steps.speak import (
     stress_button_is_greyed_out,
     stress_button_is_hidden,
     stress_button_is_shown,
+    text_box_has_the_keyboard_focus,
     text_box_holds,
     text_box_shows,
     user_copies_all_the_text,
     user_generates_speech,
     user_presses_the_stress_button,
+    user_presses_the_stress_button_from_the_keyboard,
 )
 from support.app_driver import AppDriver
 from support.driver_process import DriverError, DriverProcess
@@ -113,6 +115,58 @@ def test_the_greyed_out_step_fails_when_there_is_no_stress_button(app):
     speak_language_is(context, "English")
     with pytest.raises(AssertionError, match="head has no stress button"):
         stress_button_is_greyed_out(context)
+
+
+def aimed_at_muka(app):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    text_box_holds(context, "мука")
+    caret_is_just_before(context, '"у"', "мука")
+    return context
+
+
+def test_the_keyboard_steps_pass_on_a_stress_put_with_tab_and_space(app):
+    context = aimed_at_muka(app)
+    user_presses_the_stress_button_from_the_keyboard(context)
+    stored_text_is(context, "му́ка")
+    text_box_has_the_keyboard_focus(context)
+
+
+def test_the_focus_step_fails_when_space_is_not_pressed_on_the_stress_button(app):
+    context = aimed_at_muka(app)
+    app.press_space = lambda: None
+    user_presses_the_stress_button_from_the_keyboard(context)
+    stored_text_is(context, "мука")
+    with pytest.raises(AssertionError, match=r"focus is on \['speak-stress'\], not the text box"):
+        text_box_has_the_keyboard_focus(context)
+
+
+# Marks, a button of the same head, keeps the focus off the text box when Space presses it.
+def test_the_focus_step_fails_when_the_press_does_not_give_the_focus_back(app, monkeypatch):
+    monkeypatch.setattr(pages.speak, "STRESS_BUTTON", "speak-marks")
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    user_presses_the_stress_button_from_the_keyboard(context)
+    assert app.element("speak-mark-laugh") is not None
+    with pytest.raises(AssertionError, match="not the text box"):
+        text_box_has_the_keyboard_focus(context)
+
+
+def test_the_keyboard_step_fails_on_a_stress_button_tab_does_not_reach(app):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    text_box_holds(context, "взгляд")
+    caret_is_just_before(context, '"г"', "взгляд")
+    with pytest.raises(DriverError, match="'speak-stress' is not in the focus order"):
+        user_presses_the_stress_button_from_the_keyboard(context)
+
+
+def test_the_keyboard_step_fails_when_tab_leaves_the_focus_in_the_text_box(app):
+    context = aimed_at_muka(app)
+    app.tab_to = lambda _key: None
+    with pytest.raises(AssertionError, match="left the keyboard focus in the text box"):
+        user_presses_the_stress_button_from_the_keyboard(context)
+    stored_text_is(context, "мука")
 
 
 # Redo has nothing to redo, so the app has it greyed out.

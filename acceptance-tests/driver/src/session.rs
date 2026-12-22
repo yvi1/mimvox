@@ -40,6 +40,9 @@ pub fn run() {
     crate::ui::speak::scene_idle(&mut state);
     let text = TextSystem::new(&[crate::NOTO_REGULAR, crate::NOTO_BOLD], ("Noto Sans", "Noto Sans"));
     let mut rt = Runtime::with_text(state, crate::ui::view, VIEWPORT, Env::new(true, 1.0), text);
+    // The window's own keys, which the desktop app hands the runtime as `AppSpec::on_key`. They act on the state only:
+    // no audio player is open here and Record's keys act on its own screen.
+    rt.on_key = Some(crate::ui::on_key);
     // Its own clipboard: a paste or copy never reaches the system's.
     let clipboard = rune::clipboard::memory();
     rt.use_clipboard(&clipboard);

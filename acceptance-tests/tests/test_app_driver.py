@@ -243,3 +243,11 @@ def test_a_keyboard_edit_is_in_the_file_the_driver_reads_right_after_it(app):
     app.key(named="Backspace", physical="Backspace")
     assert app.text_box().stored_text == "мук"
     assert app.speak_text_file() == "мук"
+
+
+@pytest.mark.parametrize("focused", [True, False])
+def test_the_windows_own_shortcut_acts_wherever_the_focus_is(app, focused):
+    app.set_text("мука")
+    app.set_focus(on=focused)
+    app.key(named="Enter", mods=[PRIMARY], physical="Enter")
+    assert app.asked_to_speak() == ["мука"]

@@ -16,6 +16,10 @@ const LETTER_PART: f32 = 0.3;
 /// Frames between the two clicks of a double-click stay inside the multi-click time.
 const CLICK_GAP: f64 = 0.05;
 const TOOLTIP_WAIT_FRAMES: usize = 15;
+/// What a run may press, with the items of Marks. The rest of the window is live: the version button asks GitHub for
+/// the releases, and other controls open the desktop's file dialogs and file manager.
+const IN_SCOPE: [&str; 8] =
+    [FIELD, "generate", "speak-clear", "speak-undo", "speak-redo", "speak-marks", "speak-marks-guide", "speak-stress"];
 
 impl Driver {
     pub fn input(&mut self, name: &str, command: &Value) -> Result<Option<Value>, String> {
@@ -25,7 +29,9 @@ impl Driver {
             "type" => {
                 let text = command["text"].as_str().ok_or("type needs \"text\"")?;
                 for c in text.chars() {
-                    let event = KeyEvent { key: Key::Text(c.to_string()), mods: Mods::default() };
+                    let key = Key::Text(c.to_string());
+                    self.allow_key(&key)?;
+                    let event = KeyEvent { key, mods: Mods::default() };
                     self.rt.key(event);
                     self.rt.frame(0.0);
                 }
@@ -33,6 +39,7 @@ impl Driver {
             "click" => self.click_letter(command)?,
             "press" => {
                 let key = command["key"].as_str().ok_or("press needs \"key\"")?;
+                allow(key)?;
                 self.rt.try_click(key).map_err(|e| format!("cannot press {key:?}: {e}"))?;
             }
             "hover" => {
@@ -96,6 +103,7 @@ impl Driver {
         } else {
             return Err("key needs \"text\", \"command\" or \"named\"".into());
         };
+        self.allow_key(&key)?;
         let event = KeyEvent { key: key.clone(), mods: chord.host() };
         match command["physical"].as_str() {
             Some(code) => {
@@ -119,6 +127,18 @@ impl Driver {
             None => self.rt.key(event),
         }
         Ok(())
+    }
+
+    /// A key acts on the focused element: Space and Return press it, and arrows press its neighbour in a group of tabs.
+    /// Only Tab and Escape go to an element outside the scope.
+    fn allow_key(&self, key: &Key) -> Result<(), String> {
+        if matches!(key, Key::Tab | Key::Escape) {
+            return Ok(());
+        }
+        match self.rt.elements().into_iter().find(|e| e.focused && !e.exiting) {
+            Some(focused) => allow(focused.key.as_deref().unwrap_or(&focused.path)),
+            None => Ok(()),
+        }
     }
 
     /// A physical press and its release with no logical event, as a dead key leaves it.
@@ -246,6 +266,14 @@ impl Chord {
             ctrl: self.ctrl || (self.primary && !mac),
             logo: self.logo || (self.primary && mac),
         }
+    }
+}
+
+fn allow(key: &str) -> Result<(), String> {
+    if IN_SCOPE.contains(&key) || key.starts_with("speak-mark-") {
+        Ok(())
+    } else {
+        Err(format!("{key:?} is outside the driver's scope, so it is not pressed"))
     }
 }
 

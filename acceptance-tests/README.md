@@ -104,6 +104,12 @@ A driver run never touches the user's draft, settings, clipboard or models. Befo
 - gives the runtime its own in-memory clipboard;
 - stops, with an error, if the app's own answer for its data folder is not the temporary one.
 
+The whole window is live, so the driver presses only the text box's own controls: Generate, Clear, Undo, Redo, the
+Stress button and Marks with its items (`driver/src/input.rs`). It refuses the rest, such as the version button, which
+asks GitHub for the releases, or a control that opens a file dialog or the file manager. With the focus on one of those,
+only Tab and Escape go through. A scenario that needs another control adds it to the list once it is known to stay
+inside the run. `MIMVOX_DRIVER_OFFLINE=1` is about the build only.
+
 The driver removes the folder when it quits. If it was killed, `DriverProcess.stop` ends its process group (with the
 fake engine) and removes a folder of that name and place.
 

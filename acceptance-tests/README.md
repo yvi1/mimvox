@@ -104,6 +104,13 @@ checked every case, the `Then` step unless each also passed:
 - the app: the one test `ui::stress::tests::shared_cases` of the desktop crate. It checks every case, prints
   `shared stress cases checked: <count>` and only then fails on any mismatch.
 
+## The forms each speech model gets
+
+The scenario on a `+` and an acute asks the engine itself: `support/engine_forms.py` runs `prepare_in_engine.py` from
+the repository root with the root project's Python, which calls `normalize` with every backend name of
+`backends.all_backends()`, and with none. An engine that cannot be imported or cannot prepare a text fails the `When`
+step.
+
 ## Isolation
 
 A driver run never touches the user's draft, settings, clipboard or models. Before it builds the app's state, the driver
@@ -134,7 +141,7 @@ fake engine) and removes a folder of that name and place.
 | `environment.py` | behave hooks: build the driver once, start and stop one per scenario. |
 | `behave.ini` | The report formatters and output files. |
 | `steps/`, `pages/` | Step definitions and page objects; steps hold no selectors, only intent. |
-| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the shared stress cases and their runs, the HTML formatter. |
+| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the shared stress cases and their runs, the engine's forms, the HTML formatter. |
 | `driver/` | The headless app driver and its fake engine. |
 | `tests/` | pytest tests of the harness. |
 | `.gherkin-lintrc` | The pinned lint rules. |

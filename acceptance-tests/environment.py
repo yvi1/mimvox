@@ -2,7 +2,7 @@
 
 import os
 
-from support.driver_process import DriverProcess, build_driver
+from support.driver_process import DriverError, DriverProcess, build_driver
 
 
 def before_all(context):
@@ -12,10 +12,17 @@ def before_all(context):
             "The wrapper extracts Gherkin from openspec/**/spec.md and composes the effective spec."
         )
 
-    context.driver_executable = build_driver()
+    # A failure here would leave the HTML report empty, so a failed build fails each scenario instead.
+    context.driver_build_error = None
+    try:
+        context.driver_executable = build_driver()
+    except DriverError as e:
+        context.driver_build_error = str(e)
 
 
 def before_scenario(context, scenario):
+    if context.driver_build_error:
+        raise DriverError(context.driver_build_error)
     context.driver = DriverProcess(context.driver_executable)
     context.add_cleanup(context.driver.stop)
     context.driver.start()

@@ -50,6 +50,10 @@ class Element:
     text: str | None
     focusable: bool
     focused: bool
+    # What a screen reader is told; `None` for an element the accessibility tree does not have.
+    disabled: bool | None
+    # How solid it is drawn: 1 unless it, or what holds it, is faded.
+    opacity: float
 
     @property
     def enabled(self) -> bool:
@@ -233,6 +237,8 @@ class AppDriver:
                 text=e["text"],
                 focusable=e["focusable"],
                 focused=e["focused"],
+                disabled=e["disabled"],
+                opacity=e["opacity"],
             )
             for e in self._ask("elements", **arguments)["elements"]
         ]

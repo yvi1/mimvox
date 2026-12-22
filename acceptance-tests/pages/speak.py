@@ -1,6 +1,6 @@
 """The Speak screen: its Style language, its text box and the head above it."""
 
-from support.app_driver import AppDriver
+from support.app_driver import AppDriver, Element
 from support.languages import LANGUAGE_CODES
 from support.letters import Span, locate
 
@@ -48,6 +48,12 @@ class SpeakScreen:
         buttons = self.head_buttons()
         assert buttons, "the screen has no text box head"
         return STRESS_BUTTON in buttons
+
+    def stress_button(self) -> Element:
+        """The stress button of the text box head, as the user has it."""
+        button = next((e for e in self.app.elements(within=HEAD) if e.key == STRESS_BUTTON), None)
+        assert button is not None, "the text box head has no stress button"
+        return button
 
     def press_stress_button(self) -> None:
         """Clicks the stress button where it is drawn; a greyed-out one takes the click and does nothing."""

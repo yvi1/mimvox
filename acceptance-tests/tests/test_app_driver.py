@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from support.app_driver import PRIMARY, SHIFT, AppDriver
@@ -251,3 +253,51 @@ def test_the_windows_own_shortcut_acts_wherever_the_focus_is(app, focused):
     app.set_focus(on=focused)
     app.key(named="Enter", mods=[PRIMARY], physical="Enter")
     assert app.asked_to_speak() == ["мука"]
+
+
+# What a window reports for the primary key on the machine the driver runs on, and on each platform a scenario names.
+HOST_PRIMARY = frozenset({"cmd", "logo"} if sys.platform == "darwin" else {"cmd", "ctrl"})
+PLATFORM_PRIMARY = {
+    "linux": frozenset({"cmd", "ctrl"}),
+    "windows": frozenset({"cmd", "ctrl"}),
+    "macos": frozenset({"cmd", "logo"}),
+}
+
+
+@pytest.mark.parametrize("platform", PLATFORM_PRIMARY)
+def test_the_primary_key_is_held_as_the_platform_holds_it(app, platform):
+    app.set_platform(platform)
+    app.set_focus(on=False)
+    app.key(command="x", mods=[PRIMARY], physical="KeyX")
+    seen = app.window_key()
+    assert seen is not None
+    assert seen.held_mods == PLATFORM_PRIMARY[platform]
+    # Rune's own editor commands follow the machine's key platform, so the logical event does as well.
+    assert seen.event_mods == HOST_PRIMARY
+
+
+def test_a_plain_key_after_a_chord_has_no_modifier_held(app):
+    app.set_focus(on=False)
+    app.key(command="x", mods=[PRIMARY, SHIFT], physical="KeyX")
+    app.key(text="x", physical="KeyX")
+    seen = app.window_key()
+    assert seen is not None
+    assert (seen.event_mods, seen.held_mods) == (frozenset(), frozenset())
+
+
+def test_a_click_after_a_chord_is_a_plain_click(app):
+    app.set_text("мука мука")
+    app.redo()
+    app.click(*span("мука мука", "у"))
+    assert app.text_box().selection == (2, 2)
+
+
+@pytest.mark.parametrize("platform", PLATFORM_PRIMARY)
+def test_the_editors_own_commands_work_on_every_platform_a_scenario_names(app, platform):
+    app.set_platform(platform)
+    app.set_text("м+ука")
+    app.select_all()
+    app.copy()
+    assert app.clipboard() == "м+ука"
+    app.paste("щи")
+    assert app.text_box().stored_text == "щи"

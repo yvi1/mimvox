@@ -68,6 +68,9 @@ impl Driver {
             }
             _ => return Ok(None),
         }
+        // The user's hands leave the keys when a gesture ends, so nothing is held for the next one.
+        self.frames();
+        self.rt.physical_input(PhysicalInput::Modifiers(Mods::default()));
         self.settle()?;
         Ok(Some(json!({ "ok": true })))
     }
@@ -83,7 +86,7 @@ impl Driver {
     }
 
     fn key(&mut self, command: &Value) -> Result<(), String> {
-        let mods = mods(command)?;
+        let chord = Chord::of(command)?;
         let key = if let Some(text) = command["text"].as_str() {
             Key::Text(text.to_owned())
         } else if let Some(c) = command["command"].as_str() {
@@ -93,7 +96,7 @@ impl Driver {
         } else {
             return Err("key needs \"text\", \"command\" or \"named\"".into());
         };
-        let event = KeyEvent { key: key.clone(), mods };
+        let event = KeyEvent { key: key.clone(), mods: chord.host() };
         match command["physical"].as_str() {
             Some(code) => {
                 // The character of the key with no modifier on the layout, as a window reports it.
@@ -103,7 +106,15 @@ impl Driver {
                     (None, Key::Text(t)) => t.chars().next(),
                     _ => None,
                 };
-                self.rt.key_with(event, physical_key(code)?, base);
+                let press = PhysicalInput::Key {
+                    key: physical_key(code)?,
+                    mods: chord.on(&self.platform),
+                    pressed: true,
+                    repeat: false,
+                    text: None,
+                    consumed_mods: Mods::default(),
+                };
+                self.rt.physical_key_input(press, event, base);
             }
             None => self.rt.key(event),
         }
@@ -112,7 +123,8 @@ impl Driver {
 
     /// A physical press and its release with no logical event, as a dead key leaves it.
     fn physical(&mut self, command: &Value) -> Result<(), String> {
-        let (key, mods) = (physical_key(command["key"].as_str().ok_or("physical needs \"key\"")?)?, mods(command)?);
+        let key = physical_key(command["key"].as_str().ok_or("physical needs \"key\"")?)?;
+        let mods = Chord::of(command)?.on(&self.platform);
         for pressed in [true, false] {
             self.rt.physical_input(PhysicalInput::Key {
                 key,
@@ -129,7 +141,7 @@ impl Driver {
     fn click_letter(&mut self, command: &Value) -> Result<(), String> {
         let (start, end) = (index(command, "start")?, index(command, "end")?);
         let clicks = command["clicks"].as_u64().unwrap_or(1);
-        let held = mods(command)?;
+        let held = Chord::of(command)?.on(&self.platform);
         // The text is laid out and the hit test reads the last frame.
         self.rt.frame(0.0);
         let (x, y) = self.letter_point(start, end)?;
@@ -188,21 +200,53 @@ impl Driver {
     }
 }
 
-/// The modifiers of a command. `primary` is the platform's shortcut modifier: the runtime's `cmd`, which is Ctrl off
-/// macOS and ⌘ on it; `ctrl` is the Control key itself.
-fn mods(command: &Value) -> Result<Mods, String> {
-    let mut mods = Mods::default();
-    for name in command["mods"].as_array().into_iter().flatten() {
-        match name.as_str() {
-            Some("primary") => mods.cmd = true,
-            Some("shift") => mods.shift = true,
-            Some("alt") => mods.alt = true,
-            Some("ctrl") => mods.ctrl = true,
-            Some("logo") => mods.logo = true,
-            other => return Err(format!("no modifier {other:?}")),
+/// The modifiers of a command, as names. `primary` is the platform's shortcut key; `ctrl` is the Control key itself.
+struct Chord {
+    primary: bool,
+    shift: bool,
+    alt: bool,
+    ctrl: bool,
+    logo: bool,
+}
+
+impl Chord {
+    fn of(command: &Value) -> Result<Self, String> {
+        let mut chord = Chord { primary: false, shift: false, alt: false, ctrl: false, logo: false };
+        for name in command["mods"].as_array().into_iter().flatten() {
+            match name.as_str() {
+                Some("primary") => chord.primary = true,
+                Some("shift") => chord.shift = true,
+                Some("alt") => chord.alt = true,
+                Some("ctrl") => chord.ctrl = true,
+                Some("logo") => chord.logo = true,
+                other => return Err(format!("no modifier {other:?}")),
+            }
+        }
+        Ok(chord)
+    }
+
+    /// The chord as a window of `platform` reports it: Cmd is the Logo key on macOS and Ctrl on the others, and `cmd`
+    /// is set along with it, as `Mods` has it. This is what a physical key or a held modifier carries, which the
+    /// app's own handlers read.
+    fn on(&self, platform: &str) -> Mods {
+        self.with(platform == "macos")
+    }
+
+    /// The chord as Rune's own key handling of this machine reads it: Rune's editor commands follow the key platform
+    /// of the host, whatever platform a scenario names.
+    fn host(&self) -> Mods {
+        self.with(cfg!(target_os = "macos"))
+    }
+
+    fn with(&self, mac: bool) -> Mods {
+        Mods {
+            cmd: self.primary,
+            shift: self.shift,
+            alt: self.alt,
+            ctrl: self.ctrl || (self.primary && !mac),
+            logo: self.logo || (self.primary && mac),
         }
     }
-    Ok(mods)
 }
 
 fn single(text: &str) -> Result<char, String> {

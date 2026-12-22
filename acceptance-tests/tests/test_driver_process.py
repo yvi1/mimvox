@@ -1,5 +1,6 @@
 import os
 import signal
+import subprocess
 import tempfile
 import time
 from pathlib import Path
@@ -71,6 +72,23 @@ def test_a_request_after_stop_is_an_error(driver_executable):
     driver.stop()
     with pytest.raises(DriverError, match="not running"):
         driver.request({"cmd": "set_text", "text": "a"})
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the interpreter that ends is a shell script")
+@pytest.mark.parametrize("interpreter", ["no-such-python", "ends-at-once"])
+def test_a_driver_whose_engine_does_not_start_removes_its_folder(driver_executable, tmp_path, interpreter):
+    ends_at_once = tmp_path / "ends-at-once"
+    ends_at_once.write_text("#!/bin/sh\nexit 3\n")
+    ends_at_once.chmod(0o755)
+    temporary = tmp_path / "tmp"
+    temporary.mkdir()
+    environment = {**os.environ, "TMPDIR": str(temporary), "MIMVOX_DRIVER_PYTHON": str(tmp_path / interpreter)}
+    done = subprocess.run(
+        [driver_executable], env=environment, capture_output=True, text=True, timeout=120, check=False
+    )
+    assert (done.returncode, done.stdout) == (2, "")
+    assert "driver: " in done.stderr
+    assert list(temporary.iterdir()) == []
 
 
 def test_a_driver_that_cannot_start_names_why(tmp_path):

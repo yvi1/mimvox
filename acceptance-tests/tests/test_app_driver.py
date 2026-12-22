@@ -124,13 +124,15 @@ def test_a_click_names_a_range_that_is_no_letter(app):
         app.click(5, 9)
 
 
-def test_a_logical_key_with_its_physical_key_reaches_the_window_with_both(app):
+# An apostrophe is on `Quote` on a US keyboard and on `Digit4` on a French one: only the physical code tells them apart.
+@pytest.mark.parametrize("physical", ["Quote", "Digit4"])
+def test_a_logical_key_with_its_physical_key_reaches_the_window_with_both(app, physical):
     app.set_focus(on=False)
     assert app.window_key() is None
-    app.key(command="'", mods=[PRIMARY], physical="Quote")
+    app.key(command="'", mods=[PRIMARY], physical=physical)
     seen = app.window_key()
     assert seen is not None
-    assert "'" in seen.key
+    assert (seen.key, seen.physical_key) == (r"Command('\'')", physical)
     assert seen.held_mods == HOST_PRIMARY
 
 

@@ -36,6 +36,8 @@ thread_local! {
 #[derive(Clone)]
 pub struct WindowKey {
     pub key: String,
+    /// The code of the physical key behind it, as `Tx::physical_key` gives it to a handler.
+    pub physical: Option<String>,
     /// The modifiers of the logical event.
     pub event: Mods,
     /// The modifiers held when the handler ran, as `Tx::mods` gives them to a handler.
@@ -44,7 +46,8 @@ pub struct WindowKey {
 
 /// The desktop app's `on_key`, noting the key on its way.
 fn window_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let key = WindowKey { key: format!("{:?}", ev.key), event: ev.mods, held: tx.mods() };
+    let physical = tx.physical_key().map(|code| format!("{code:?}"));
+    let key = WindowKey { key: format!("{:?}", ev.key), physical, event: ev.mods, held: tx.mods() };
     LAST_WINDOW_KEY.with(|last| *last.borrow_mut() = Some(key));
     crate::ui::on_key(s, ev, tx)
 }

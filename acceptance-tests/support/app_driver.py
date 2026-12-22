@@ -59,9 +59,11 @@ class Element:
 
 @dataclass(frozen=True)
 class WindowKey:
-    """The last key that reached the window's own key handler, and the modifiers the app saw with it."""
+    """The last key that reached the window's own key handler, and what the app saw with it: the physical key's code
+    (`None` for a key with no physical origin) and the modifiers."""
 
     key: str
+    physical_key: str | None
     event_mods: frozenset[str]
     held_mods: frozenset[str]
 
@@ -250,7 +252,7 @@ class AppDriver:
         key = self._ask("window_key")["window_key"]
         if key is None:
             return None
-        return WindowKey(key["key"], frozenset(key["event_mods"]), frozenset(key["held_mods"]))
+        return WindowKey(key["key"], key["physical_key"], frozenset(key["event_mods"]), frozenset(key["held_mods"]))
 
     def tooltip(self) -> str | None:
         """The tooltip the window shows now, or `None`. It is not an element of the tree, and it differs from `help`."""

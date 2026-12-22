@@ -240,13 +240,36 @@ def test_the_platform_is_taken_and_a_bad_mode_is_refused(app):
 def test_tab_leaves_the_text_box_and_space_presses_what_has_the_focus(app):
     app.key(named="Tab", mods=[SHIFT], physical="Tab")
     assert app.text_box().focused is False
-    focused = [e.key for e in app.elements() if e.focused]
-    assert focused
-    while focused != ["speak-marks"]:
-        app.key(named="Tab", mods=[SHIFT], physical="Tab")
-        focused = [e.key for e in app.elements() if e.focused]
+    app.tab_to("speak-marks", backwards=True)
     app.press_space()
     assert app.element("speak-mark-laugh") is not None
+
+
+def test_tab_to_an_element_outside_the_focus_order_fails_after_one_round(app):
+    with pytest.raises(DriverError, match="'speak-stress' is not in the focus order"):
+        app.tab_to("speak-stress")
+
+
+class EndlessFocus:
+    """A window whose focus moves to a new element at every Tab."""
+
+    def __init__(self):
+        self.presses = 0
+
+    def request(self, command):
+        if command["cmd"] == "key":
+            self.presses += 1
+            return {"ok": True}
+        element = dict.fromkeys(("key", "role", "label", "help", "text"))
+        element.update(path=f"root/{self.presses}", focusable=True, focused=True)
+        return {"ok": True, "elements": [element]}
+
+
+def test_tab_to_gives_up_after_a_bounded_number_of_presses():
+    window = EndlessFocus()
+    with pytest.raises(DriverError, match="after 100 presses of Tab"):
+        AppDriver(window).tab_to("speak-marks")
+    assert window.presses == 100
 
 
 def test_generate_asks_the_engine_and_the_text_is_saved(app):

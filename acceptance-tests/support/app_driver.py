@@ -20,6 +20,8 @@ PRIMARY = "primary"
 SHIFT = "shift"
 ALT = "alt"
 CTRL = "ctrl"
+# Well above the focusable elements of the window, so only a focus that never comes round gets there.
+TAB_LIMIT = 100
 
 
 @dataclass(frozen=True)
@@ -156,6 +158,25 @@ class AppDriver:
 
     def tab(self) -> None:
         self.key(named="Tab", physical="Tab")
+
+    def tab_to(self, key: str, *, backwards: bool = False) -> None:
+        """Presses Tab (Shift+Tab when `backwards`) until the element with this key has the focus.
+
+        Fails when the focus returns to where it has already been, or after `TAB_LIMIT` presses.
+        """
+        seen: set[tuple[str, ...]] = set()
+        focused = [e for e in self.elements() if e.focused]
+        while all(e.key != key for e in focused):
+            stop = tuple(e.path for e in focused)
+            if stop in seen:
+                msg = f"{key!r} is not in the focus order"
+                raise DriverError(msg)
+            if len(seen) == TAB_LIMIT:
+                msg = f"no focus on {key!r} after {TAB_LIMIT} presses of Tab"
+                raise DriverError(msg)
+            seen.add(stop)
+            self.key(named="Tab", mods=[SHIFT] if backwards else [], physical="Tab")
+            focused = [e for e in self.elements() if e.focused]
 
     def press_space(self) -> None:
         self.key(text=" ", physical="Space")

@@ -1,6 +1,7 @@
 //! What the user sees: the text box, the caret, the buttons and captions, the clipboard and the files and requests
 //! behind them.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use rune::ElementInfo;
@@ -61,6 +62,9 @@ impl Driver {
 
     /// The live elements at or under the one with key `within`, or all of them, as the user could see or reach them.
     fn elements(&self, within: Option<&str>) -> Vec<Value> {
+        // `ElementInfo` has no disabled state; the accessibility tree has what a screen reader is told.
+        let mut disabled = HashMap::new();
+        disabled_by_key(&self.rt.accessibility_json(), &mut disabled);
         self.rt
             .elements()
             .into_iter()
@@ -70,6 +74,7 @@ impl Driver {
                     "key": e.key, "path": e.path, "role": e.role, "label": e.label, "help": e.help, "text": e.text,
                     "focusable": e.focusable, "focused": e.focused, "inert": e.inert, "opacity": e.opacity,
                     "rect": e.rect, "visible": e.visible,
+                    "disabled": e.key.as_deref().and_then(|key| disabled.get(key)),
                 })
             })
             .collect()
@@ -88,6 +93,16 @@ impl Driver {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+}
+
+fn disabled_by_key(node: &Value, found: &mut HashMap<String, bool>) {
+    if let Some(key) = node["key"].as_str() {
+        let states = node["states"].as_array();
+        found.insert(key.to_owned(), states.is_some_and(|all| all.iter().any(|state| state == "disabled")));
+    }
+    for child in node["children"].as_array().into_iter().flatten() {
+        disabled_by_key(child, found);
     }
 }
 

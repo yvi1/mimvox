@@ -14,6 +14,7 @@ from steps.speak import (
     letters_are_selected,
     speak_language_is,
     stored_text_is,
+    stress_button_is_greyed_out,
     stress_button_is_hidden,
     stress_button_is_shown,
     text_box_holds,
@@ -87,6 +88,33 @@ def test_the_press_step_fails_when_there_is_no_stress_button(app):
     speak_language_is(context, "English")
     with pytest.raises(DriverError, match='cannot press "speak-stress"'):
         user_presses_the_stress_button(context)
+
+
+# Clear, a button of the same head that the app greys out for an empty box, stands in for the stress button.
+def test_the_greyed_out_step_passes_on_a_greyed_out_button_only(app, monkeypatch):
+    monkeypatch.setattr(pages.speak, "STRESS_BUTTON", "speak-clear")
+    context = context_of(app)
+    stress_button_is_greyed_out(context)
+    text_box_holds(context, "мука")
+    with pytest.raises(AssertionError, match="not greyed out: the app has it enabled"):
+        stress_button_is_greyed_out(context)
+
+
+def test_the_greyed_out_step_fails_when_there_is_no_stress_button(app):
+    context = context_of(app)
+    speak_language_is(context, "English")
+    with pytest.raises(AssertionError, match="head has no stress button"):
+        stress_button_is_greyed_out(context)
+
+
+# Redo has nothing to redo, so the app has it greyed out.
+def test_the_press_step_takes_a_greyed_out_button_and_changes_nothing(app, monkeypatch):
+    monkeypatch.setattr(pages.speak, "STRESS_BUTTON", "speak-redo")
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    stress_button_is_greyed_out(context)
+    user_presses_the_stress_button(context)
+    stored_text_is(context, "мука")
 
 
 @pytest.mark.parametrize("step", [stress_button_is_shown, stress_button_is_hidden])

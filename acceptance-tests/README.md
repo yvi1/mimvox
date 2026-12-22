@@ -20,7 +20,8 @@ several minutes. Later builds are incremental. Without network access, build fro
 MIMVOX_DRIVER_OFFLINE=1 uv run --offline python run_acceptance.py
 ```
 
-`MIMVOX_DRIVER_OFFLINE=1` adds `--offline` to the driver's `cargo build`; `--offline` is for uv.
+`MIMVOX_DRIVER_OFFLINE=1` adds `--offline` to the driver's `cargo build` and to the shared-case runs below;
+`--offline` is for uv.
 
 ## Run the suite
 
@@ -93,6 +94,16 @@ in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's re
 - The app's real engine client talks to a recording fake engine (`driver/fake_engine/`), run with the Python that runs
   the suite, so no model, no runtime folder and no network are needed.
 
+## The shared stress cases
+
+The scenario on `engine/tests/stress_cases.json` needs no driver. `support/shared_case_runs.py` runs, from the
+repository root, the engine's `pytest` in the root project and the app's `cargo test`, and fails unless each checked
+every case:
+
+- the engine: `engine/tests/test_stress_cases.py`, counted from pytest's JUnit report;
+- the app: the one test `ui::stress::tests::shared_cases` of the desktop crate. It checks every case, prints
+  `shared stress cases checked: <count>` and only then fails on any mismatch.
+
 ## Isolation
 
 A driver run never touches the user's draft, settings, clipboard or models. Before it builds the app's state, the driver
@@ -110,7 +121,7 @@ The whole window is live, so the driver presses only the text box's own controls
 Stress button and Marks with its items (`driver/src/input.rs`). It refuses the rest, such as the version button, which
 asks GitHub for the releases, or a control that opens a file dialog or the file manager. With the focus on one of those,
 only Tab and Escape go through. A scenario that needs another control adds it to the list once it is known to stay
-inside the run. `MIMVOX_DRIVER_OFFLINE=1` is about the build only.
+inside the run. `MIMVOX_DRIVER_OFFLINE=1` is about cargo and uv only, not about what a run may reach.
 
 The driver removes the folder when it quits. If it was killed, `DriverProcess.stop` ends its process group (with the
 fake engine) and removes a folder of that name and place.
@@ -123,7 +134,7 @@ fake engine) and removes a folder of that name and place.
 | `environment.py` | behave hooks: build the driver once, start and stop one per scenario. |
 | `behave.ini` | The report formatters and output files. |
 | `steps/`, `pages/` | Step definitions and page objects; steps hold no selectors, only intent. |
-| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the shared stress cases, the HTML formatter. |
+| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the shared stress cases and their runs, the HTML formatter. |
 | `driver/` | The headless app driver and its fake engine. |
 | `tests/` | pytest tests of the harness. |
 | `.gherkin-lintrc` | The pinned lint rules. |

@@ -1,6 +1,6 @@
 # 0003. The app reads stress marks with a Rust mirror of the engine's rule and text preparation, pinned by shared cases
 
-- Status: proposed, supersedes ADR-0001
+- Status: accepted, supersedes ADR-0001
 - Date: 2026-12-21
 - Supersedes: ADR-0001
 - Change: add-click-to-stress

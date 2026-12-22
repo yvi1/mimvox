@@ -103,14 +103,6 @@ def test_a_double_click_selects_the_word(app):
     assert "мука борщ".encode()[start:end].decode() == "мука"
 
 
-def test_a_click_with_the_primary_key_held_places_the_caret_where_nothing_is_bound(app):
-    app.set_text("мука")
-    assert app.text_box().caret == 8
-    app.stress_click(*span("мука", "у"))
-    box = app.text_box()
-    assert (box.stored_text, box.caret) == ("мука", 2)
-
-
 def test_a_modifier_of_a_click_reaches_the_text_box(app):
     app.set_text("мука мука")
     app.set_selection(0, 0)

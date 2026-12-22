@@ -77,6 +77,30 @@ def user_presses_the_stress_button(context):
     context.speak.press_stress_button()
 
 
+def _ends_up_on(context, start, end):
+    """The app has these bytes selected, or its caret there, whichever end of a selection the caret is at."""
+    held = tuple(sorted(context.speak.selection()))
+    assert held == (start, end), f"the app has bytes {held[0]}..{held[1]} selected, not {start}..{end}"
+
+
+@then('the selection is the {letter} of "{word}"')
+def selection_is(context, letter, word):
+    span = context.speak.find_letters(letter, word)
+    _ends_up_on(context, span.start, span.end)
+
+
+@then('the caret ends up just before the {letter} of "{word}"')
+def caret_ends_up_just_before(context, letter, word):
+    at = context.speak.find_letters(letter, word).start
+    _ends_up_on(context, at, at)
+
+
+@then('the caret ends up just after the {letter} of "{word}"')
+def caret_ends_up_just_after(context, letter, word):
+    at = context.speak.find_letters(letter, word).end
+    _ends_up_on(context, at, at)
+
+
 @then('the text box shows "{text}"')
 def text_box_shows(context, text):
     shown = context.speak.shown_text()

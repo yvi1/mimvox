@@ -98,7 +98,9 @@ Then both find the same words and the same stressed vowels in every case
 For a **stress language**, the engine SHALL give each speech model the same text for a **word** marked with a `+` it reads as
 a mark as for the same **word** marked with an acute after the vowel, when the stressed vowel has no grave. This pins the
 engine's current behaviour; the engine does not change. A vowel that NFC joins with its grave into one letter (`ѝ`)
-is outside this rule: the engine reads no `+` before it, as the **shared stress cases** show.
+is outside this rule: the engine reads no `+` before it, as the **shared stress cases** show. Also outside it are a
+vowel carrying another combining mark below it, such as a dot below, and a text longer than 2000 characters, which the
+two forms can cut differently.
 
 #### Scenario Outline: Both forms give each model the same text
 

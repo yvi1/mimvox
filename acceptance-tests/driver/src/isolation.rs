@@ -12,6 +12,14 @@ impl Isolated {
     pub fn data_dir(&self) -> &Path {
         &self.data
     }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn engine_record(&self) -> PathBuf {
+        self.root.join("engine-requests.jsonl")
+    }
 }
 
 impl Drop for Isolated {
@@ -40,6 +48,8 @@ pub fn isolate() -> Result<Isolated, String> {
         std::env::set_var("XDG_STATE_HOME", isolated.root.join("xdg/state"));
         // The screens are English, whatever the machine's language is.
         std::env::set_var("MIMVOX_LANG", "en");
+        // Where the fake engine writes every request it gets.
+        std::env::set_var("MIMVOX_FAKE_ENGINE_RECORD", isolated.engine_record());
     }
     // The app's own answer must be the new folder, or the run stops before it can write anywhere.
     match crate::engine::default_data_dir() {

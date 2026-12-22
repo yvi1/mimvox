@@ -6,7 +6,7 @@ A drawn accent (`у́`) stands for its whole stored form: `+у`, `у́`, `+у́`
 
 Which `+` the engine reads as a stress follows `take_marks` and `_read` after NFC, removing U+E000 and dropping graves.
 Trim, pieces, phoneme groups and sentence starts cannot change that, so they are left out. A starter followed by a
-starter that NFC would join (Hangul) is not joined.
+starter that NFC would join (Hangul) is not joined. Where a word ends and what a vowel is follow the same preparation.
 """
 
 from __future__ import annotations
@@ -145,8 +145,29 @@ def draw(stored: str, *, stress_language: bool = True) -> Drawn:
     return Drawn(stored, "".join(out), tuple(spans))
 
 
-def _is_word_character(c: str) -> bool:
-    return c.isalnum() or c in _WORD_EXTRAS or unicodedata.category(c).startswith("M")
+def _prepared(cluster: str) -> str:
+    """What the engine reads of a cluster: its NFC, with no U+E000 and no grave left."""
+    return "".join(c for c in unicodedata.normalize("NFC", cluster) if c not in (HELD, GRAVE))
+
+
+def _word_kinds(text: str) -> list[str | None]:
+    """For each character of `text`, the kind of word it belongs to once prepared, or `None` for what is no word.
+
+    The engine's words are runs of Cyrillic letters (`_RUN`), so a Latin letter or a digit beside one is another word's
+    and ends it; a character of a combining mark is of its cluster's.
+    """
+    kinds: list[str | None] = []
+    for _, cluster in _clusters(text):
+        prepared = _prepared(cluster)
+        first = prepared[:1] or cluster[0]
+        if first in _WORD_EXTRAS or re.match(r"[" + _CYR + r"]", first):
+            kind = "engine"
+        elif first.isalnum():
+            kind = "other"
+        else:
+            kind = None
+        kinds += [kind] * len(cluster)
+    return kinds
 
 
 def _occurrences(text: str, part: str) -> list[int]:
@@ -160,14 +181,15 @@ def _occurrences(text: str, part: str) -> list[int]:
 def _context(drawn: Drawn, context: str) -> tuple[int, int]:
     """Where `context` stands in the drawn text: whole words at its ends, once."""
     text = drawn.text
+    kinds = _word_kinds(text)
     found = [
         at
         for at in _occurrences(text, context)
-        if not (_is_word_character(context[0]) and at > 0 and _is_word_character(text[at - 1]))
+        if not (kinds[at] and at > 0 and kinds[at - 1] == kinds[at])
         and not (
-            _is_word_character(context[-1])
+            kinds[at + len(context) - 1]
             and at + len(context) < len(text)
-            and _is_word_character(text[at + len(context)])
+            and kinds[at + len(context)] == kinds[at + len(context) - 1]
         )
     ]
     if not found:
@@ -194,14 +216,15 @@ def _pick(found: list[tuple[int, int]], ordinal: int | None, what: str, context:
 
 
 def _vowels(context: str) -> list[tuple[int, int]]:
-    """Each vowel of the text with the marks that follow it: an accented vowel counts as one."""
+    """Each vowel the engine reads in the text, with the marks that follow it: an accented vowel counts as one."""
     found = []
-    for i, c in enumerate(context):
-        if c in VOWELS:
-            end = i + 1
+    for start, cluster in _clusters(context):
+        prepared = _prepared(cluster)
+        if prepared and prepared[0] in VOWELS:
+            end = start + len(cluster)
             while end < len(context) and (unicodedata.category(context[end]).startswith("M") or context[end] in "´ˊ"):
                 end += 1
-            found.append((i, end))
+            found.append((start, end))
     return found
 
 

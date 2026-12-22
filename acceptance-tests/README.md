@@ -109,7 +109,7 @@ checked every case, the `Then` step unless each also passed:
 The scenario on a `+` and an acute asks the engine itself: `support/engine_forms.py` runs `prepare_in_engine.py` from
 the repository root with the root project's Python, which calls `normalize` with every backend name of
 `backends.all_backends()`, and with none. An engine that cannot be imported or cannot prepare a text fails the `When`
-step.
+step. The `Then` step fails for every backend, by name, whose two texts differ or are empty.
 
 ## Isolation
 

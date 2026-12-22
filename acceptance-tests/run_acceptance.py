@@ -2,11 +2,13 @@
 """Acceptance suite entry point for the Python stack."""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+GHERKIN_LINT = "gherkin-lint@4.2.4"
 
 from extract_gherkin import ExtractionError, extract_all  # noqa: E402
 from openspec_effective_spec import CompositionError, effective_locations, source_of_truth_locations  # noqa: E402
@@ -28,7 +30,7 @@ def main(argv):
     sys.stderr.write("[extract-gherkin] %d spec.md file(s) extracted to %s\n" % (len(written), out_dir))
 
     if lint:
-        return subprocess.call(["npx", "gherkin-lint", ".extracted"])
+        return subprocess.call([shutil.which("npx") or "npx", "--yes", GHERKIN_LINT, ".extracted"])
 
     try:
         locations = source_of_truth_locations() if specs_only else effective_locations()

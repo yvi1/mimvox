@@ -17,6 +17,17 @@ def text_box_holds(context, text):
     assert stored == text, f'the text box holds "{stored}", not "{text}"'
 
 
+# Two exact texts, not a `{state}`, which would also take "greyed out".
+@then("the stress button is shown")
+def stress_button_is_shown(context):
+    assert context.speak.has_stress_button(), "the text box head has no stress button"
+
+
+@then("the stress button is hidden")
+def stress_button_is_hidden(context):
+    assert not context.speak.has_stress_button(), "the text box head shows the stress button"
+
+
 @then('the text box shows "{text}"')
 def text_box_shows(context, text):
     shown = context.speak.shown_text()

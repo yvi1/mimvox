@@ -185,9 +185,11 @@ def test_tab_and_escape_still_work_on_an_element_outside_the_scope(app):
 
 def test_a_button_is_enabled_when_the_app_enables_it(app):
     undo = app.element("speak-undo")
-    assert undo.enabled is False
+    assert (undo.enabled, undo.disabled) == (False, True)
+    assert undo.opacity < 1
     app.type_text("м")
-    assert app.element("speak-undo").enabled is True
+    undo = app.element("speak-undo")
+    assert (undo.enabled, undo.disabled, undo.opacity) == (True, False, 1)
 
 
 def test_a_tooltip_is_shown_only_once_the_pointer_has_rested_on_the_element(app):
@@ -320,7 +322,7 @@ class EndlessFocus:
         if command["cmd"] == "key":
             self.presses += 1
             return {"ok": True}
-        element = dict.fromkeys(("key", "role", "label", "help", "text"))
+        element = dict.fromkeys(("key", "role", "label", "help", "text", "disabled", "opacity"))
         element.update(path=f"root/{self.presses}", focusable=True, focused=True)
         return {"ok": True, "elements": [element]}
 

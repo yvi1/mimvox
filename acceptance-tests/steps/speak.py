@@ -53,7 +53,7 @@ def letters_are_selected(context, letter, word):
     _select(context, span.start, span.end)
 
 
-# Two exact texts, not a `{state}`, which would also take "greyed out".
+# Exact texts, not a `{state}`, which would take all three.
 @then("the stress button is shown")
 def stress_button_is_shown(context):
     assert context.speak.has_stress_button(), "the text box head has no stress button"
@@ -62,6 +62,14 @@ def stress_button_is_shown(context):
 @then("the stress button is hidden")
 def stress_button_is_hidden(context):
     assert not context.speak.has_stress_button(), "the text box head shows the stress button"
+
+
+@then("the stress button is greyed out")
+def stress_button_is_greyed_out(context):
+    button = context.speak.stress_button()
+    assert button.disabled, "the stress button is not greyed out: the app has it enabled"
+    assert not button.focusable, "the greyed-out stress button still takes the focus with Tab"
+    assert button.opacity < 1, "the stress button is disabled but drawn like an enabled one"
 
 
 @when("the user presses the stress button")

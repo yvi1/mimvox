@@ -7,11 +7,14 @@ import pytest
 import pages.speak
 from pages.speak import SpeakScreen
 from steps.speak import (
+    caret_ends_up_just_after,
+    caret_ends_up_just_before,
     caret_is_at_the_end,
     caret_is_just_after,
     caret_is_just_before,
     exact_ukrainian_stress_is_on,
     letters_are_selected,
+    selection_is,
     speak_language_is,
     stored_text_is,
     stress_button_is_greyed_out,
@@ -262,3 +265,50 @@ def test_the_selection_steps_fail_on_a_letter_the_text_does_not_have(app):
     text_box_holds(context, "мука")
     with pytest.raises(LocatorError, match='no "г" in "мука"'):
         caret_is_just_before(context, '"г"', "мука")
+
+
+# "му́ка" in bytes: м 0..2, у 2..4, its acute 4..6, к 6..8, а 8..10.
+def holding(app, start, end):
+    context = context_of(app)
+    text_box_holds(context, "му́ка")
+    app.set_selection(start, end)
+    return context
+
+
+@pytest.mark.parametrize(("start", "end"), [(2, 6), (6, 2)], ids=["forwards", "backwards"])
+def test_the_selection_is_passes_on_the_letters_whichever_way_they_were_selected(app, start, end):
+    selection_is(holding(app, start, end), '"у́"', "му́ка")
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [(2, 4), (4, 6), (6, 8), (0, 6), (6, 6)],
+    ids=["without the accent", "the accent alone", "the next letter", "one letter more", "only a caret"],
+)
+def test_the_selection_is_fails_on_any_other_selection(app, start, end):
+    context = holding(app, start, end)
+    with pytest.raises(AssertionError, match=rf"bytes {start}\.\.{end} selected, not 2\.\.6"):
+        selection_is(context, '"у́"', "му́ка")
+
+
+@pytest.mark.parametrize(("step", "at"), [(caret_ends_up_just_before, 2), (caret_ends_up_just_after, 6)])
+def test_the_caret_ends_up_steps_pass_on_a_caret_there(app, step, at):
+    step(holding(app, at, at), '"у́"', "му́ка")
+
+
+# Byte 4 is between the vowel and its accent; 2..6 starts and ends where the two carets belong, but is no caret.
+@pytest.mark.parametrize(("step", "at"), [(caret_ends_up_just_before, 2), (caret_ends_up_just_after, 6)])
+@pytest.mark.parametrize(("start", "end"), [(0, 0), (4, 4), (8, 8), (2, 6), (6, 2)])
+def test_the_caret_ends_up_steps_fail_anywhere_else(app, step, at, start, end):
+    context = holding(app, start, end)
+    held = rf"bytes {min(start, end)}\.\.{max(start, end)} selected, not {at}\.\.{at}"
+    with pytest.raises(AssertionError, match=held):
+        step(context, '"у́"', "му́ка")
+
+
+@pytest.mark.parametrize("step", [selection_is, caret_ends_up_just_before, caret_ends_up_just_after])
+def test_the_end_state_steps_fail_when_the_text_has_no_such_letter(app, step):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    with pytest.raises(LocatorError, match='no "у́" in "мука"'):
+        step(context, '"у́"', "мука")

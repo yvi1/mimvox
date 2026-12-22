@@ -5,6 +5,8 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_normalization::char::{canonical_combining_class, compose, decompose_canonical};
 use unicode_normalization::{IsNormalized, is_nfc_quick};
 
+use crate::state::Platform;
+
 const ACUTE: char = '\u{301}';
 const GRAVE: char = '\u{300}';
 /// Stands for a `+` that is a stress mark.
@@ -18,6 +20,14 @@ const PIECE: usize = 2000;
 
 pub fn applies(lang: &str) -> bool {
     matches!(lang, "uk" | "ru" | "be")
+}
+
+/// The stress shortcut as the tooltip names it.
+pub fn stress_keys(platform: Platform) -> &'static str {
+    match platform {
+        Platform::MacOs => "Cmd+'",
+        Platform::Other => "Ctrl+'",
+    }
 }
 
 /// A character as the engine sees it, with the bytes of the text it stands for.
@@ -369,6 +379,16 @@ mod tests {
         for lang in ["en", "pl", "bg", ""] {
             assert!(!applies(lang), "{lang:?}");
         }
+    }
+
+    #[test]
+    fn the_stress_shortcut_is_named_with_ctrl_off_macos() {
+        assert_eq!(stress_keys(Platform::Other), "Ctrl+'");
+    }
+
+    #[test]
+    fn the_stress_shortcut_is_named_with_cmd_on_macos() {
+        assert_eq!(stress_keys(Platform::MacOs), "Cmd+'");
     }
 
     #[test]

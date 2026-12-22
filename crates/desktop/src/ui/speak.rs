@@ -9,6 +9,7 @@ use super::lang;
 use super::licence::{self, Item};
 use super::playbar;
 use super::shell::{self, EngineStatus, VoiceInfo};
+use super::stress;
 use super::theme::{self, Palette, motion, ty};
 use super::trash;
 use crate::engine::EngineMsg;
@@ -891,14 +892,22 @@ fn text_panel(s: &AppState, p: Palette, cx: &mut Cx<AppState>) -> El {
         icon_button_if(p, "speak-clear", &icons::TRASH, &t("speak.clear"), !s.speak.text.text.is_empty(), |s| {
             replace_text(&mut s.speak.text, "")
         });
+    let lang = language(s);
+    // Pressing it does nothing yet.
+    let stress = stress::applies(&lang).then(|| {
+        let help = tf("speak.stress_button", &[("keys", &stress::stress_keys(s.platform))]);
+        icon_button(p, "speak-stress", &icons::STRESS, &help, |_| {})
+    });
     let head = row()
         .key("speak-head")
         .pin(None, Some(14.5), Some(22.0), None)
-        .gap(20.0)
+        // With the stress button, 20 pushes the Text/Book switch out of the head by up to 23 px (Polish, 1040 wide).
+        .gap(if stress.is_some() { 12.0 } else { 20.0 })
         .center_y()
         .instant_changes()
         .child(row().gap(8.0).center_y().child(undo).child(redo))
         .child(row().gap(8.0).center_y().child(clear).child(open))
+        .children(stress)
         .child(super::marks::button(p))
         .child(super::book::mode_switch(s, p));
     // The head is pinned over the panel's top edge: in a narrow window it stops short of the title.
@@ -909,7 +918,7 @@ fn text_panel(s: &AppState, p: Palette, cx: &mut Cx<AppState>) -> El {
         _ => head,
     };
     let editor = TextArea::new("speak-text", &s.speak.text, |s| &mut s.speak.text)
-        .placeholder(tf("speak.placeholder", &[("lang", &lang::name(&language(s)))]))
+        .placeholder(tf("speak.placeholder", &[("lang", &lang::name(&lang))]))
         .on_submit(generate)
         .spans(super::marks::spans(s, p))
         .build(p);

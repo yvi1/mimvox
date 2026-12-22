@@ -73,6 +73,12 @@ pub mod icons {
     stroke_icon!(ARROW_RIGHT, "arrow-right", r#"<path d="M3 8H13M9 4L13 8L9 12"/>"#);
     stroke_icon!(ARROW_LEFT, "arrow-left", r#"<path d="M13 8H3M7 4L3 8L7 12"/>"#);
     stroke_icon!(PLUS, "plus", r#"<path d="M8 3V13M3 8H13"/>"#);
+    // The Cyrillic а with an acute.
+    stroke_icon!(
+        STRESS,
+        "stress",
+        r#"<path d="M5.2 7.3C5.8 6.5 6.7 6.1 7.8 6.1C9.6 6.1 10.6 7.1 10.6 8.8V13.6M10.6 9.6H8C6.2 9.6 5 10.4 5 11.7C5 12.9 6 13.8 7.6 13.8C9.4 13.8 10.6 12.6 10.6 11M7.6 3.8L9.8 1.8"/>"#
+    );
     stroke_icon!(
         VIDEO,
         "video",

@@ -411,6 +411,7 @@
   "speak.switch_language": "Trocar",
   "speak.stress_exact": "Um + antes de uma vogal muda o acento tônico de uma palavra: співак+ом.",
   "speak.stress_hint": "Acento tônico errado? Digite + antes da vogal tônica: {word}.",
+  "speak.stress_button": "Acentuar esta vogal ({keys})",
   "speak.exact_stress": "Acento tônico exato do ucraniano",
   "speak.recorded_in_has_ref": "Voz gravada em {recorded}. Seu clipe de referência em {lang} define o sotaque.",
   "speak.recorded_in_no_ref": "Voz gravada em {recorded}: timbre mantido, um clipe de referência em {lang} melhora o sotaque.",

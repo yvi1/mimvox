@@ -411,6 +411,7 @@
   "speak.switch_language": "Switch",
   "speak.stress_exact": "A + before a vowel changes a word's stress: співак+ом.",
   "speak.stress_hint": "Wrong stress? Type + before the stressed vowel: {word}.",
+  "speak.stress_button": "Stress this vowel ({keys})",
   "speak.exact_stress": "Exact Ukrainian stress",
   "speak.recorded_in_has_ref": "Voice recorded in {recorded}. Your {lang} reference clip sets the accent.",
   "speak.recorded_in_no_ref": "Voice recorded in {recorded}: timbre kept, a {lang} reference clip improves the accent.",

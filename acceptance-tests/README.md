@@ -122,8 +122,8 @@ fake engine) and removes a folder of that name and place.
 | `run_acceptance.py`, `extract_gherkin.py`, `openspec_effective_spec.py` | The runner: extraction and composition. |
 | `environment.py` | behave hooks: build the driver once, start and stop one per scenario. |
 | `behave.ini` | The report formatters and output files. |
-| `steps/`, `pages/` | Step definitions and page objects; steps hold no selectors, only intent (empty until the step tasks). |
-| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the HTML formatter. |
+| `steps/`, `pages/` | Step definitions and page objects; steps hold no selectors, only intent. |
+| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the shared stress cases, the HTML formatter. |
 | `driver/` | The headless app driver and its fake engine. |
 | `tests/` | pytest tests of the harness. |
 | `.gherkin-lintrc` | The pinned lint rules. |

@@ -28,13 +28,14 @@ And exact Ukrainian stress is on
 And the text box holds "співаком"
 And the caret is just before the last "о" of "співаком"
 When the user presses the stress button
-Then the stored text is "співак+ом"
+Then the stored text is "співако́м"
 ```
 
 ### Requirement: The Stress action acts on the target vowel
 The **stress button** (the а́ button in the text box head) and the **stress shortcut** SHALL act on the **target vowel**: a
-selection of exactly one vowel, a vowel with its accent counting as one; with an empty selection, the vowel just after
-the caret, else the vowel just before it in the same **word**. Any other selection SHALL give no **target vowel**.
+selection of exactly one vowel; with an empty selection, the vowel just after the caret, else the vowel just before it in
+the same **word**. A `+` right before a vowel and the marks after it count as part of that vowel, for the caret and for
+a selection. Any other selection SHALL give no **target vowel**.
 
 #### Scenario: The vowel after the caret
 
@@ -43,7 +44,7 @@ Given the Speak language is Russian
 And the text box holds "мука"
 And the caret is just before the "у" of "мука"
 When the user presses the stress button
-Then the stored text is "м+ука"
+Then the stored text is "му́ка"
 ```
 
 #### Scenario: The vowel before the caret at the end of a word
@@ -53,24 +54,34 @@ Given the Speak language is Russian
 And the text box holds "мука"
 And the caret is at the end of the text
 When the user presses the stress button
-Then the stored text is "мук+а"
+Then the stored text is "мука́"
 ```
 
 #### Scenario: A selected vowel with its accent counts as one vowel
 
 ```gherkin
 Given the Speak language is Russian
-And the text box holds "м+ука"
+And the text box holds "му́ка"
 And the "у́" of "му́ка" is selected
 When the user presses the stress button
 Then the stored text is "мука"
 ```
 
+#### Scenario: A typed plus belongs to its vowel
+
+```gherkin
+Given the Speak language is Russian
+And the text box holds "м+ука"
+And the caret is just before the "+" of "м+ука"
+When the user presses the stress button
+Then the stored text is "му́ка"
+```
+
 ### Requirement: Without a target vowel nothing changes
-A vowel from which the engine would read no stress after a `+` SHALL never be a **target vowel**, for any of the three
-ways: a vowel right after a digit or a Latin letter (the `у` of `2угол`; its `о` can still take a stress), and the
-only letter of a one-letter **word** written as a capital (`О`). With no **target vowel**, the **stress button** SHALL
-be greyed out and the **stress shortcut** SHALL change nothing.
+A vowel from which the engine would read no stress after an acute SHALL never be a **target vowel**: the only letter of
+a one-letter **word** written as a capital (`О`). A vowel right after a digit or a Latin letter can be a **target
+vowel**, as the engine reads its acute. With no **target vowel**, the **stress button** SHALL be greyed out and the
+**stress shortcut** SHALL change nothing.
 
 #### Scenario Outline: No target vowel greys out the button
 
@@ -84,18 +95,17 @@ Examples:
   | text   | place                                        |
   | взгляд | the caret is just before the "г" of "взгляд" |
   | мука   | the "му" of "мука" is selected               |
-  | 2угол  | the caret is just before the "у" of "2угол"  |
   | О      | the caret is just before the "О" of "О"      |
 ```
 
-#### Scenario: A later vowel after a digit can take a stress
+#### Scenario: A vowel after a digit can take a stress
 
 ```gherkin
 Given the Speak language is Russian
 And the text box holds "2угол"
-And the caret is just before the "о" of "2угол"
+And the caret is just before the "у" of "2угол"
 When the user presses the stress button
-Then the stored text is "2уг+ол"
+Then the stored text is "2у́гол"
 ```
 
 #### Scenario: The shortcut changes nothing without a target vowel
@@ -109,81 +119,85 @@ Then the stored text is "взгляд"
 ```
 
 ### Requirement: A word keeps one main stress
-On a **target vowel** without a **stress mark**, the **Stress action** SHALL remove the **word**'s other **stress
-marks** and put a `+` before the **target vowel**. A capital that the engine reads as the **word**'s stress counts as
-a **stress mark** and SHALL be lowercased when it is removed. **Secondary stress marks** SHALL be left as they are,
-except a grave on the **target vowel**, which the stress SHALL replace. The parts of a hyphenated **word** are separate
-**words**.
+On a **target vowel** with no acute and no capital the engine reads as the stress, the **Stress action** SHALL put a
+**stress accent** after it and remove the **word**'s other **stress marks**: acutes, `+` signs, and a capital the
+engine reads as the stress, lowercased. A `+` right before the **target vowel** SHALL be replaced by the accent.
+**Secondary stress marks** SHALL be left as they are, except a grave on the **target vowel**, which the stress SHALL
+replace. The parts of a hyphenated **word** are separate **words**.
 
 #### Scenario Outline: Setting or moving the stress
 
 ```gherkin
 Given the Speak language is <language>
 And the text box holds "<before>"
-When the user stress-clicks the <vowel> of "<word>"
+And the caret is just before the <vowel> of "<word>"
+When the user presses the stress button
 Then the stored text is "<after>"
 
 Examples:
-  | language  | before            | vowel        | word              | after              |
-  | Russian   | мука              | "у"          | мука              | м+ука              |
-  | Russian   | м+ука             | "а"          | му́ка              | мук+а              |
-  | Russian   | му́ка              | "а"          | му́ка              | мук+а              |
-  | Russian   | замОк             | "а"          | замОк             | з+амок             |
-  | Russian   | Фено́ме́н           | first "е"    | Фено́ме́н           | Ф+еномен           |
-  | Ukrainian | співако´м         | "і"          | співако´м         | сп+іваком          |
-  | Russian   | а̀втомо̀того́нщих     | fourth vowel | а̀втомо̀того́нщих     | а̀втомо̀т+огонщих     |
-  | Russian   | а̀втомо̀того́нщих     | "а̀"          | а̀втомо̀того́нщих     | +автомо̀тогонщих     |
-  | Russian   | пла̀щ‑пала́тка       | "а̀"          | пла̀щ‑пала́тка       | пл+ащ‑пала́тка       |
+  | language  | before            | vowel        | word              | after             |
+  | Russian   | мука              | "у"          | мука              | му́ка             |
+  | Russian   | м+ука             | "а"          | м+ука             | мука́             |
+  | Russian   | му́ка             | "а"          | му́ка             | мука́             |
+  | Russian   | м+ука             | "у"          | м+ука             | му́ка             |
+  | Russian   | замОк             | "а"          | замОк             | за́мок            |
+  | Russian   | з+амОк            | "а"          | з+амОк            | за́мок            |
+  | Russian   | Фено́ме́н         | first "е"    | Фено́ме́н         | Фе́номен          |
+  | Ukrainian | співако´м         | "і"          | співако´м         | спі́ваком         |
+  | Russian   | а̀втомо̀того́нщих | fourth vowel | а̀втомо̀того́нщих | а̀втомо̀то́гонщих |
+  | Russian   | а̀втомо̀того́нщих | "а̀"         | а̀втомо̀того́нщих | а́втомо̀тогонщих  |
+  | Russian   | пла̀щ‑пала́тка    | "а̀"         | пла̀щ‑пала́тка    | пла́щ‑пала́тка    |
 ```
 
 ### Requirement: Acting on a stressed vowel removes its mark
-On a **target vowel** that has a **stress mark**, the **Stress action** SHALL remove that vowel's marks (a `+`, an
-acute, or a capital the engine reads as the stress, lowercased) and SHALL leave the **word**'s other **stress marks**.
-A capital that the engine ignored only because of the removed mark SHALL be lowercased too, so that removing a mark
-never makes the engine read a stress the **word** did not have.
+On a **target vowel** that has an acute or a capital the engine reads as the stress, the **Stress action** SHALL remove
+that vowel's marks (the acute, any `+` before it, the capital lowercased) and SHALL leave the **word**'s other **stress
+marks**. A capital that the engine ignored only because of the removed mark SHALL be lowercased too, so that removing
+a mark never makes the engine read a stress the **word** did not have.
 
 #### Scenario Outline: Removing a stress
 
 ```gherkin
-Given the Speak language is Russian
+Given the Speak language is <language>
 And the text box holds "<before>"
-When the user stress-clicks the "<vowel>" of "<word>"
+And the caret is just before the <vowel> of "<word>"
+When the user presses the stress button
 Then the stored text is "<after>"
 
 Examples:
-  | before   | vowel | word     | after    |
-  | м+ука    | у́     | му́ка     | мука     |
-  | му́ка     | у́     | му́ка     | мука     |
-  | м+у́ка    | у́     | му́ка     | мука     |
-  | замОк    | О     | замОк    | замок    |
-  | Фено́ме́н  | о́     | Фено́ме́н  | Феноме́н  |
-  | з+амОк   | а́     | за́мОк    | замок    |
+  | language  | before    | vowel | word      | after    |
+  | Russian   | му́ка     | "у́"  | му́ка     | мука     |
+  | Russian   | м+у́ка    | "у́"  | м+у́ка    | мука     |
+  | Russian   | замОк     | "О"   | замОк     | замок    |
+  | Russian   | Фено́ме́н | "о́"  | Фено́ме́н | Феноме́н |
+  | Russian   | за́мОк    | "а́"  | за́мОк    | замок    |
+  | Ukrainian | співако´м | "о´"  | співако´м | співаком |
 ```
 
 ### Requirement: Capitals count only where the engine reads them
-Whether a capital vowel is a **stress mark** SHALL follow the engine's rule. The **Stress action** SHALL NOT change
-the case of a capital the engine does not read as a stress: a name such as `МінОборони` in mid-sentence, or any letter
-of an all-caps **word**. At a sentence start the engine reads such a capital as the stress, and the action treats it
-so.
+Whether a capital vowel is a **stress mark** SHALL follow the engine's rule. The **Stress action** SHALL NOT change the
+case of a capital the engine does not read as a stress: a name such as `МінОборони` in mid-sentence, or any letter of an
+all-caps **word**. At a sentence start the engine reads such a capital as the stress, and the action treats it so.
 
 #### Scenario Outline: Capitals in names and all-caps words
 
 ```gherkin
 Given the Speak language is <language>
 And the text box holds "<before>"
-When the user stress-clicks the "<vowel>" of "<word>"
+And the caret is just before the <vowel> of "<word>"
+When the user presses the stress button
 Then the stored text is "<after>"
 
 Examples:
-  | language  | before                  | vowel | word        | after                    |
-  | Ukrainian | Лист від МінОборони.    | і     | МінОборони  | Лист від М+інОборони.    |
-  | Ukrainian | МінОборони повідомило.  | і     | МінОборони  | М+іноборони повідомило.  |
-  | Russian   | ЗАМОК                   | А     | ЗАМОК       | З+АМОК                   |
+  | language  | before                 | vowel | word       | after                   |
+  | Ukrainian | Лист від МінОборони.   | "і"   | МінОборони | Лист від Мі́нОборони.   |
+  | Ukrainian | МінОборони повідомило. | "і"   | МінОборони | Мі́ноборони повідомило. |
+  | Russian   | ЗАМОК                  | "А"   | ЗАМОК      | ЗА́МОК                  |
 ```
 
 ### Requirement: The Stress action keeps the caret and selection
-The **stress button**, the **stress shortcut** and the **stress-click** SHALL leave the text box's caret and selection on
-the same letters, also after Undo and Redo of the action.
+The **stress button** and the **stress shortcut** SHALL leave the text box's caret and selection on the same letters, also
+after Undo and Redo of the action. The caret SHALL never end between a vowel and its **stress accent**.
 
 #### Scenario: The button keeps the selection on the same letters
 
@@ -192,7 +206,7 @@ Given the Speak language is Russian
 And the text box holds "мука"
 And the "у" of "мука" is selected
 When the user presses the stress button
-Then the stored text is "м+ука"
+Then the stored text is "му́ка"
 And the selection is the "у́" of "му́ка"
 ```
 
@@ -203,32 +217,32 @@ Given the Speak language is Russian
 And the text box holds "мука"
 And the "у" of "мука" is selected
 When the user presses the stress shortcut
-Then the stored text is "м+ука"
+Then the stored text is "му́ка"
 And the selection is the "у́" of "му́ка"
 ```
 
-#### Scenario: A stress-click keeps a selection elsewhere
+#### Scenario: A caret after the vowel ends after its accent
 
 ```gherkin
 Given the Speak language is Russian
-And the text box holds "Настоящая мука."
-And the "Настоящая" of "Настоящая мука." is selected
-When the user stress-clicks the "у" of "мука"
-Then the stored text is "Настоящая м+ука."
-And the selection is the "Настоящая" of "Настоящая му́ка."
+And the text box holds "мука"
+And the caret is just after the "у" of "мука"
+When the user presses the stress button
+Then the stored text is "му́ка"
+And the caret ends up just after the "у́" of "му́ка"
 ```
 
 #### Scenario: Redo keeps the caret where it was
 
 ```gherkin
 Given the Speak language is Russian
-And the text box holds "Настоящая мука."
-And the caret is at the end of the text
-When the user stress-clicks the "у" of "мука"
+And the text box holds "мука"
+And the caret is just before the "у" of "мука"
+When the user presses the stress button
 And the user undoes once
 And the user redoes once
-Then the stored text is "Настоящая м+ука."
-And the caret ends up at the end of the text
+Then the stored text is "му́ка"
+And the caret ends up just before the "у́" of "му́ка"
 ```
 
 ### Requirement: The stress shortcut
@@ -246,7 +260,7 @@ And the keyboard layout is <layout>
 And the text box holds "мука"
 And the caret is just before the "у" of "мука"
 When the user presses the stress shortcut
-Then the stored text is "м+ука"
+Then the stored text is "му́ка"
 
 Examples:
   | platform | layout     |
@@ -294,51 +308,6 @@ When the user presses the stress shortcut
 Then the stored text is "мука"
 ```
 
-### Requirement: The stress-click
-A **stress-click** (Ctrl+click on Windows and Linux, Cmd+click on macOS) on a vowel that can be a **target vowel**
-SHALL perform the **Stress action** on that vowel, give the text box the keyboard focus and keep its caret and
-selection. A **stress-click** anywhere else, or in a language that is not a **stress language**, SHALL act as an
-ordinary click. Plain clicks, drags, double-clicks and Shift+clicks SHALL work as before.
-
-#### Scenario: A stress-click keeps the caret where it was
-
-```gherkin
-Given the Speak language is Russian
-And the text box holds "Настоящая мука."
-And the caret is at the end of the text
-And the keyboard focus is outside the text box
-When the user stress-clicks the "у" of "мука"
-Then the stored text is "Настоящая м+ука."
-And the caret ends up at the end of the text
-And the text box has the keyboard focus
-```
-
-#### Scenario Outline: A stress-click that is an ordinary click
-
-```gherkin
-Given the Speak language is <language>
-And the text box holds "<text>"
-When the user stress-clicks the "<letter>" of "<text>"
-Then the stored text is "<text>"
-And the caret ends up next to the "<letter>" of "<text>"
-
-Examples:
-  | language | text  | letter |
-  | Russian  | мука  | м      |
-  | English  | мука  | у      |
-  | Russian  | 2угол | у      |
-```
-
-#### Scenario: A plain click places the caret only
-
-```gherkin
-Given the Speak language is Russian
-And the text box holds "мука"
-When the user clicks the "у" of "мука"
-Then the stored text is "мука"
-And the caret ends up next to the "у" of "мука"
-```
-
 ### Requirement: One Stress action is one undo step
 Each **Stress action** SHALL be one step for Undo and Redo, whatever marks it adds, removes or lowercases.
 
@@ -347,11 +316,12 @@ Each **Stress action** SHALL be one step for Undo and Redo, whatever marks it ad
 ```gherkin
 Given the Speak language is Russian
 And the text box holds "замОк"
-When the user stress-clicks the "а" of "замОк"
+And the caret is just before the "а" of "замОк"
+When the user presses the stress button
 And the user undoes once
 Then the stored text is "замОк"
 When the user redoes once
-Then the stored text is "з+амок"
+Then the stored text is "за́мок"
 ```
 
 ### Requirement: The stress button can be found and named
@@ -380,7 +350,7 @@ Given the Speak language is Russian
 And the text box holds "мука"
 And the caret is just before the "у" of "мука"
 When the user reaches the stress button with Tab and presses Space
-Then the stored text is "м+ука"
+Then the stored text is "му́ка"
 And the text box has the keyboard focus
 ```
 

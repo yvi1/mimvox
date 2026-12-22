@@ -1,0 +1,121 @@
+# Acceptance tests
+
+This folder exists only in the fork `yvi1/mimvox`. It is never part of a pull request to `tarpetos/mimvox`: keep it
+out of every branch that goes upstream, together with `openspec/` and the agent folders.
+
+The suite runs the Gherkin specs of `openspec/` as executable acceptance tests with
+[behave](https://behave.readthedocs.io), against a headless build of the app's Speak screen. Stack: Python
+(`stack: python` in `openspec/config.yaml`).
+
+## What you need
+
+- [uv](https://docs.astral.sh/uv/), which installs the Python packages of `pyproject.toml` (Python 3.12 or newer).
+- The Rust toolchain (`cargo` on `PATH`): the suite builds the driver on every run.
+- Node.js with `npx`, for the spec lint only.
+
+The first build of the driver downloads and compiles the app's dependencies (Rune, winit and the rest), which takes
+several minutes. Later builds are incremental. Without network access, build from the local cache:
+
+```sh
+MIMVOX_DRIVER_OFFLINE=1 uv run --offline python run_acceptance.py
+```
+
+`MIMVOX_DRIVER_OFFLINE=1` adds `--offline` to the driver's `cargo build`; `--offline` is for uv.
+
+## Run the suite
+
+From this folder:
+
+```sh
+uv run python run_acceptance.py
+```
+
+The script extracts the Gherkin from every `openspec/**/spec.md` into `.extracted/`, composes the effective spec (every
+source-of-truth spec with every active change applied, nothing from `openspec/changes/archive/`) and runs behave on it.
+Plain `behave` refuses to start; always use the script. Arguments the script does not know go to behave:
+
+| Command | What it does |
+| --- | --- |
+| `uv run python run_acceptance.py` | Runs the effective spec. |
+| `uv run python run_acceptance.py --specs` | Runs only `openspec/specs/`, as it is, without active changes (regression run). |
+| `uv run python run_acceptance.py --print-locations` | Extracts, then prints the `.feature` files that would run. |
+| `uv run python run_acceptance.py --dry-run` | Checks every step against the step definitions without running them; undefined steps are listed with snippets. |
+| `uv run python run_acceptance.py --name "<scenario name>"` | Runs the scenarios whose name matches. |
+
+A run is green when every scenario passes with no pending and no undefined step.
+
+## Lint the specs
+
+```sh
+uv run python run_acceptance.py --lint
+```
+
+This extracts the specs and runs the pinned `gherkin-lint@4.2.4` over `.extracted/` with `.gherkin-lintrc`. The line
+numbers it prints are valid in the source `spec.md` files. No output and exit code 0 mean no findings.
+
+## The harness tests
+
+The helpers and the driver have their own pytest tests in `tests/`:
+
+```sh
+uv run pytest
+```
+
+Lint and format the Python code with the version CONTRIBUTING.md names: `uvx ruff@0.17.5 format --check . && uvx
+ruff@0.17.5 check .`. The runner files `extract_gherkin.py`, `openspec_effective_spec.py` and `run_acceptance.py` are
+copies from the `acceptance-test-authoring` skill and are excluded from ruff.
+
+## The HTML report
+
+Every run writes `reports/behave-report.html`, also a `--dry-run`, and also when the driver could not be built: a failed
+build then fails each scenario with the cargo error, so the report is never empty. `reports/` and `.extracted/` are
+generated: they are ignored (see `.gitignore` here) and never edited by hand.
+
+## How the driver is built
+
+Specs are the source, so the step definitions never touch the window. They talk to the **headless app driver**
+in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's real Speak view without a window or a GPU.
+
+- It has its own empty `[workspace]`, so the root `Cargo.toml` stays as it is. It compiles the desktop app's sources
+  through `#[path]` modules, with the app's dependencies and the root manifest's patches (the vendored Rune and winit).
+  When `crates/desktop` gains a direct dependency or a module, `driver/Cargo.toml` and its modules follow.
+- `environment.py` builds it once (`cargo build`, in `support/driver_process.py`) and starts one driver process per
+  scenario, so no scenario sees the state of another.
+- The runner talks to it with one JSON object per line: commands on stdin, answers on stdout. A command answers once
+  the app has settled. `support/app_driver.py` is the Python client; it names what a user does (set the language, place
+  a caret, press keys, click, stress-click, paste, undo) and what a user sees (the stored text, the drawn text, the caret
+  and selection, the element tree with tooltips and captions, the clipboard, `speak-text.txt`, what the engine was asked
+  to speak).
+- `support/letters.py` turns "the "у" of "мука"" into byte ranges of the stored text. `support/keyboards.py` holds the
+  table of what a window sends for the apostrophe key on each platform and keyboard layout.
+- The app's real engine client talks to a recording fake engine (`driver/fake_engine/`), run with the Python that runs
+  the suite, so no model, no runtime folder and no network are needed.
+
+## Isolation
+
+A driver run never touches the user's draft, settings, clipboard or models. Before it builds the app's state, the driver
+(`driver/src/isolation.rs`):
+
+- makes a new folder `mimvox-driver-<pid>-<time>` in the system temporary folder and sets `MIMVOX_DATA` to its `data`
+  subfolder;
+- points `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` inside the same folder, so the
+  pointer file, caches and desktop entries stay there too;
+- sets `MIMVOX_LANG=en`, so the screens are English whatever the language of the machine;
+- gives the runtime its own in-memory clipboard;
+- stops, with an error, if the app's own answer for its data folder is not the temporary one.
+
+The driver removes the folder when it quits. If it was killed, `DriverProcess.stop` ends its process group (with the
+fake engine) and removes a folder of that name and place.
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `run_acceptance.py`, `extract_gherkin.py`, `openspec_effective_spec.py` | The runner: extraction and composition. |
+| `environment.py` | behave hooks: build the driver once, start and stop one per scenario. |
+| `behave.ini` | The report formatters and output files. |
+| `steps/`, `pages/` | Step definitions and page objects; steps hold no selectors, only intent (empty until the step tasks). |
+| `support/` | The driver process, the driver client, the letter locator, the keyboard table. |
+| `driver/` | The headless app driver and its fake engine. |
+| `tests/` | pytest tests of the harness. |
+| `.gherkin-lintrc` | The pinned lint rules. |

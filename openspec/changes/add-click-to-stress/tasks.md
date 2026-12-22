@@ -19,7 +19,7 @@ it in the same task.
 - [x] 1.10 [senior-qa] Add the keyboard-layout table of design D8: for each platform and layout, the physical key `Quote` with the logical event the window sends, or no logical event (US-International on Windows)
 - [x] 1.11 [senior-qa] Write `acceptance-tests/README.md`: how to run the suite and the lint, where the HTML report goes, how the driver is built and isolated, and that the folder is fork-only
 - [x] 1.12 [senior-qa] Run `python run_acceptance.py --print-locations` and `--dry-run`. Done when all three features of this change are listed, nothing comes from `changes/archive/`, and every step is undefined
-- [ ] 1.13 Code review of group 1
+- [x] 1.13 Code review of group 1
 
 ## 2. Agreement with the owner, before any upstream PR
 

@@ -177,8 +177,10 @@ def test_marks_inserts_an_enabled_mark_at_the_caret_and_refuses_a_greyed_out_one
 
 def test_the_guide_opens_under_marks(app):
     app.set_language("ru")
+    assert app.element("speak-guide-menu-panel") is None
     app.open_guide()
-    assert any("stress" in text.lower() for text in app.texts())
+    assert app.element("speak-guide-menu-panel") is not None
+    assert "Word stress" in app.texts(within="speak-guide-menu-panel")
 
 
 def test_the_speak_language_changes_the_stress_caption(app):

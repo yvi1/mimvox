@@ -178,7 +178,8 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
   `+` that `_PLUS` takes but `_read` drops (`+О`, the only letter of a capital **word**) is reported as no stress.
 - `target(text, selection)`: the **target vowel** for the button and the shortcut, or none. A `+` that `_PLUS` takes before a
   vowel and the marks after the vowel count as part of it. It must be eligible: the engine must read a stress from an acute
-  after it, which rules out only the lone letter of a one-letter capital **word**.
+  after it. That rules out the lone letter of a one-letter capital **word**, and a vowel with a mark that NFC moves
+  ahead of the acute, such as a dot below.
 - `capital_mark(text, word)`: the capital that `_read` takes as the stress once every `+` and acute is left out of the
   **word**, or none. It covers a capital read today and one that another mark hides.
 - `action(text, vowel) -> Edit { range, word, map }`: the new **word** and a map from old to new letter positions.

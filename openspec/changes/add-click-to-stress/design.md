@@ -376,6 +376,13 @@ text (D2). Neither changes engine code.
   `put_marks` no longer finds `угол`, so no model gets that stress] → A known engine gap, outside this change. The
   user chose to keep the `о` of `2угол` a **target vowel**, as `take_marks` reads it. The case's HolosTTS text pins
   today's loss, so an engine fix shows up as a change to that case. A separate engine change can keep the stress.
+- [Accepted known gap: a `+` and an acute do not always reach the models alike. A text over 2000 characters can be cut
+  differently, because a piece starts only before a letter, and an acute can then keep a stress the `+` form loses.
+  NFC moves a dot below ahead of an acute, so `она̣́` loses its accent while `он+ạ` keeps a stress] → The user accepted
+  it; the engine does not change. The spec's rule leaves both out.
+- [Accepted known gap: a NUL at the very end of a text makes `take_marks` return a vowel index past the word, and
+  `normalize` raises `IndexError`, when the last word has a capital stress, as `замОк`] → An engine bug that exists
+  without this change. The user accepted it; the app reads the capital as the stress and does not crash.
 - [A dead key may stay pending in the system after the app takes Ctrl+' on Windows' US-International layout] → A
   check by hand on that layout: the next letter typed after the shortcut must come out plain.
 - [Tooltip key name on non-US keyboards (Ä on German, ù on French)] → The shortcut follows the key's place, and the

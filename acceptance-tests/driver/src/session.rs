@@ -53,14 +53,9 @@ pub fn last_window_key() -> Option<WindowKey> {
     LAST_WINDOW_KEY.with(|last| last.borrow().clone())
 }
 
-pub fn run() {
-    let isolated = match isolate() {
-        Ok(isolated) => isolated,
-        Err(e) => {
-            eprintln!("driver: {e}");
-            std::process::exit(2);
-        }
-    };
+/// Errors return through here rather than end the process, so that dropping `Isolated` removes the run's folder.
+pub fn run() -> Result<(), String> {
+    let isolated = isolate()?;
     crate::i18n::use_saved();
     let mut state = AppState::default();
     crate::ui::speak::scene_idle(&mut state);
@@ -72,21 +67,12 @@ pub fn run() {
     // Its own clipboard: a paste or copy never reaches the system's.
     let clipboard = rune::clipboard::memory();
     rt.use_clipboard(&clipboard);
-    let engine = match engine_host::start(&mut rt, &isolated) {
-        Ok(engine) => engine,
-        Err(e) => {
-            eprintln!("driver: {e}");
-            std::process::exit(2);
-        }
-    };
+    let engine = engine_host::start(&mut rt, &isolated)?;
     let mut driver = Driver { rt, engine, clipboard, isolated, platform: std::env::consts::OS.to_owned() };
     // The model that the fake engine lists is the chosen one, so its marks are the ones that are read.
     driver.rt.update(|s, _| s.speak.model = engine_host::MODEL.into());
     // The app's first settle reads the saved text; later ones write it.
-    if let Err(e) = driver.settle() {
-        eprintln!("driver: {e}");
-        std::process::exit(2);
-    }
+    driver.settle()?;
     driver.reply(json!({ "ready": true, "data_dir": driver.isolated.data_dir() }));
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -100,6 +86,7 @@ pub fn run() {
         };
         driver.reply(answer.unwrap_or_else(|error| json!({ "ok": false, "error": error })));
     }
+    Ok(())
 }
 
 impl Driver {

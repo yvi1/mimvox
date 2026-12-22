@@ -6,6 +6,7 @@ from support.letters import Span, locate
 
 HEAD = "speak-head"
 STRESS_BUTTON = "speak-stress"
+TEXT_BOX = "speak-text"
 MODEL_NAME = "speak-model-chip-name"
 # The model that reads with exact Ukrainian stress; its name is not translated.
 EXACT_STRESS_MODEL = "HolosTTS"
@@ -58,6 +59,21 @@ class SpeakScreen:
     def press_stress_button(self) -> None:
         """Clicks the stress button where it is drawn; a greyed-out one takes the click and does nothing."""
         self.app.press_button(STRESS_BUTTON)
+
+    def tab_to_stress_button(self) -> None:
+        """Presses Tab from where the focus is until the stress button has it; a greyed-out one never gets it."""
+        self.app.tab_to(STRESS_BUTTON)
+
+    def press_space(self) -> None:
+        """Presses the Space key on what has the focus."""
+        self.app.press_space()
+
+    def focus(self) -> list[str]:
+        """What has the keyboard focus, by key or else by place; empty when nothing has it."""
+        return [e.key or e.path for e in self.app.elements() if e.focused]
+
+    def text_box_has_focus(self) -> bool:
+        return TEXT_BOX in self.focus()
 
     def stored_text(self) -> str:
         """The text the app holds for the text box."""

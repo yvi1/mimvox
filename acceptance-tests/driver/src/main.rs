@@ -40,6 +40,12 @@ mod isolation;
 mod observe;
 mod session;
 
-fn main() {
-    session::run();
+fn main() -> std::process::ExitCode {
+    match session::run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("driver: {e}");
+            std::process::ExitCode::from(2)
+        }
+    }
 }

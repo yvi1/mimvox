@@ -1,0 +1,88 @@
+//! What the user sees: the text box, the caret, the buttons and captions, the clipboard and the files and requests
+//! behind them.
+
+use std::time::{Duration, Instant};
+
+use rune::ElementInfo;
+use serde_json::{Value, json};
+
+use crate::input::FIELD;
+use crate::session::Driver;
+
+/// How long the background write of `speak-text.txt` may take.
+const FILE_WAIT: Duration = Duration::from_secs(5);
+
+impl Driver {
+    pub fn observe(&mut self, name: &str, command: &Value) -> Result<Option<Value>, String> {
+        Ok(Some(match name {
+            "observe" => self.text_box(),
+            "elements" => {
+                let within = command["within"].as_str();
+                json!({ "ok": true, "elements": self.elements(within) })
+            }
+            "clipboard" => json!({ "ok": true, "text": self.clipboard.text().map(|t| t.to_string()) }),
+            "speak_text_file" => self.speak_text_file()?,
+            "engine_requests" => {
+                self.engine.sync(&mut self.rt)?;
+                json!({ "ok": true, "requests": self.engine.requests() })
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    /// The text box as the user has it. The drawn text is the runtime's text fit, never `TextEdit::display()`.
+    fn text_box(&self) -> Value {
+        let text = &self.rt.state.speak.text;
+        let field = self.element(FIELD);
+        let (start, end) = match field.as_ref().and_then(|f| f.edit_range) {
+            Some([anchor, focus]) => (anchor, focus),
+            None => {
+                let (start, end) = text.range();
+                (start, end)
+            }
+        };
+        json!({
+            "ok": true,
+            "stored_text": text.text,
+            "drawn_text": self.drawn_text(),
+            "selection": { "start": start, "end": end },
+            "focused": field.is_some_and(|f| f.focused),
+        })
+    }
+
+    /// The live element with this key.
+    pub fn element(&self, key: &str) -> Option<ElementInfo> {
+        self.rt.elements().into_iter().find(|e| !e.exiting && e.key.as_deref() == Some(key))
+    }
+
+    /// The live elements at or under the one with key `within`, or all of them, as the user could see or reach them.
+    fn elements(&self, within: Option<&str>) -> Vec<Value> {
+        self.rt
+            .elements()
+            .into_iter()
+            .filter(|e| !e.exiting && within.is_none_or(|key| e.path.split('/').any(|part| part == key)))
+            .map(|e| {
+                json!({
+                    "key": e.key, "path": e.path, "role": e.role, "label": e.label, "help": e.help, "text": e.text,
+                    "focusable": e.focusable, "focused": e.focused, "inert": e.inert, "opacity": e.opacity,
+                    "rect": e.rect, "visible": e.visible,
+                })
+            })
+            .collect()
+    }
+
+    /// `speak-text.txt` once the app has written what the text box holds, or what it holds after a bounded wait.
+    fn speak_text_file(&mut self) -> Result<Value, String> {
+        let path = self.isolated.data_dir().join("speak-text.txt");
+        let wanted = self.rt.state.speak.text.text.clone();
+        let deadline = Instant::now() + FILE_WAIT;
+        loop {
+            let found = std::fs::read_to_string(&path).ok();
+            let done = found.as_deref().unwrap_or("") == wanted;
+            if done || Instant::now() > deadline {
+                return Ok(json!({ "ok": true, "text": found, "settled": done }));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}

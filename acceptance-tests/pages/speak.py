@@ -81,3 +81,23 @@ class SpeakScreen:
     def selection(self) -> tuple[int, int]:
         """The bytes the app has selected in the text box."""
         return self.app.text_box().selection
+
+    def copy_all(self) -> None:
+        """Goes into the text box, selects all of it and copies it."""
+        self.app.set_focus(on=True)
+        self.app.select_all()
+        self.app.copy()
+
+    def clipboard(self) -> str | None:
+        return self.app.clipboard()
+
+    def generate(self) -> None:
+        self.app.generate()
+
+    def asked_to_speak(self) -> list[str]:
+        """The texts the engine has been asked to speak, oldest first."""
+        return self.app.asked_to_speak()
+
+    def saved_text(self) -> str | None:
+        """What `speak-text.txt` holds, or `None` when there is no such file."""
+        return self.app.speak_text_file()

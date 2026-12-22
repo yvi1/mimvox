@@ -1,4 +1,4 @@
-"""Steps on the Speak screen's language and text box."""
+"""Steps on the Speak screen: its language, its text box and what the text reaches."""
 
 from behave import given, then, when
 
@@ -99,6 +99,39 @@ def caret_ends_up_just_before(context, letter, word):
 def caret_ends_up_just_after(context, letter, word):
     at = context.speak.find_letters(letter, word).end
     _ends_up_on(context, at, at)
+
+
+@when("the user selects all the text and copies it")
+def user_copies_all_the_text(context):
+    context.speak.copy_all()
+    _ends_up_on(context, 0, context.speak.end_of_text())
+
+
+@then('the clipboard holds "{text}"')
+def clipboard_holds(context, text):
+    held = context.speak.clipboard()
+    assert held is not None, "the clipboard is empty"
+    assert held == text, f'the clipboard holds "{held}", not "{text}"'
+
+
+@when("the user generates speech")
+def user_generates_speech(context):
+    before = len(context.speak.asked_to_speak())
+    context.speak.generate()
+    assert len(context.speak.asked_to_speak()) > before, "Generate asked the engine to speak nothing"
+
+
+@then('the engine is asked to speak "{text}"')
+def engine_is_asked_to_speak(context, text):
+    asked = context.speak.asked_to_speak()
+    assert asked == [text], f"the engine was asked to speak {asked}, not {[text]}"
+
+
+@then('speak-text.txt holds "{text}"')
+def speak_text_file_holds(context, text):
+    saved = context.speak.saved_text()
+    assert saved is not None, "there is no speak-text.txt"
+    assert saved == text, f'speak-text.txt holds "{saved}", not "{text}"'
 
 
 @then('the text box shows "{text}"')

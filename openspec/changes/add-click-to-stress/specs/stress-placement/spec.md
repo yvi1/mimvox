@@ -34,8 +34,8 @@ Then the stored text is "співако́м"
 ### Requirement: The Stress action acts on the target vowel
 The **stress button** (the а́ button in the text box head) and the **stress shortcut** SHALL act on the **target vowel**: a
 selection of exactly one vowel; with an empty selection, the vowel just after the caret, else the vowel just before it in
-the same **word**. A `+` right before a vowel and the marks after it count as part of that vowel, for the caret and for
-a selection. Any other selection SHALL give no **target vowel**.
+the same **word**. A `+` that the engine reads as a mark of that vowel, and the marks after it, count as part of the vowel, for the caret and
+for a selection. Any other selection SHALL give no **target vowel**.
 
 #### Scenario: The vowel after the caret
 
@@ -119,9 +119,11 @@ Then the stored text is "взгляд"
 ```
 
 ### Requirement: A word keeps one main stress
-On a **target vowel** with no acute and no capital the engine reads as the stress, the **Stress action** SHALL put a
-**stress accent** after it and remove the **word**'s other **stress marks**: acutes, `+` signs, and a capital the
-engine reads as the stress, lowercased. A `+` right before the **target vowel** SHALL be replaced by the accent.
+On a **target vowel** with no acute and no **capital mark**, the **Stress action** SHALL put a **stress accent** after it
+and remove the **word**'s other **stress marks**: acutes, the `+` signs the engine reads as marks, and a **capital
+mark**, lowercased. A **capital mark** is a capital vowel that the engine reads as the stress once every `+` and acute is
+taken out of its **word**. A `+` before the **target vowel** that the engine reads as a mark SHALL be replaced by the
+accent. A `+` the engine does not read as a mark (`a+угол`, the second of `++`) SHALL be left where it is.
 **Secondary stress marks** SHALL be left as they are, except a grave on the **target vowel**, which the stress SHALL
 replace. The parts of a hyphenated **word** are separate **words**.
 
@@ -147,13 +149,14 @@ Examples:
   | Russian   | а̀втомо̀того́нщих | fourth vowel | а̀втомо̀того́нщих | а̀втомо̀то́гонщих |
   | Russian   | а̀втомо̀того́нщих | "а̀"         | а̀втомо̀того́нщих | а́втомо̀тогонщих  |
   | Russian   | пла̀щ‑пала́тка    | "а̀"         | пла̀щ‑пала́тка    | пла́щ‑пала́тка    |
+  | Russian   | мо́л++око         | first "о"    | око               | мо́л++о́ко        |
 ```
 
 ### Requirement: Acting on a stressed vowel removes its mark
-On a **target vowel** that has an acute or a capital the engine reads as the stress, the **Stress action** SHALL remove
-that vowel's marks (the acute, any `+` before it, the capital lowercased) and SHALL leave the **word**'s other **stress
-marks**. A capital that the engine ignored only because of the removed mark SHALL be lowercased too, so that removing
-a mark never makes the engine read a stress the **word** did not have.
+On a **target vowel** that has an acute or is a **capital mark** the engine reads, the **Stress action** SHALL remove
+that vowel's acutes and any `+` the engine reads as its mark, and SHALL leave the **word**'s other **stress marks**.
+When no other mark remains, a **capital mark** of the **word** SHALL be lowercased, so that removing a mark never makes
+the engine read a stress the **word** did not have. Every other letter SHALL keep its case.
 
 #### Scenario Outline: Removing a stress
 
@@ -172,10 +175,12 @@ Examples:
   | Russian   | Фено́ме́н | "о́"  | Фено́ме́н | Феноме́н |
   | Russian   | за́мОк    | "а́"  | за́мОк    | замок    |
   | Ukrainian | співако´м | "о´"  | співако´м | співаком |
+  | Russian   | А́О       | "А́"  | А́О       | АО       |
+  | Russian   | ЗА́МОК    | "А́"  | ЗА́МОК    | ЗАМОК    |
 ```
 
 ### Requirement: Capitals count only where the engine reads them
-Whether a capital vowel is a **stress mark** SHALL follow the engine's rule. The **Stress action** SHALL NOT change the
+Whether a capital vowel is a **capital mark** SHALL follow the engine's rule. The **Stress action** SHALL NOT change the
 case of a capital the engine does not read as a stress: a name such as `МінОборони` in mid-sentence, or any letter of an
 all-caps **word**. At a sentence start the engine reads such a capital as the stress, and the action treats it so.
 

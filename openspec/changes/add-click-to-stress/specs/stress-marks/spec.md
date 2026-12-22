@@ -95,8 +95,8 @@ Then both find the same words and the same stressed vowels in every case
 ```
 
 ### Requirement: A plus and an acute reach every model the same way
-For a **stress language**, the engine SHALL give each speech model the same text for a **word** marked with `+` as
-for the same **word** marked with an acute after the vowel, when the stressed vowel has no grave. This pins the
+For a **stress language**, the engine SHALL give each speech model the same text for a **word** marked with a `+` it reads as
+a mark as for the same **word** marked with an acute after the vowel, when the stressed vowel has no grave. This pins the
 engine's current behaviour; the engine does not change. A vowel that NFC joins with its grave into one letter (`ѝ`)
 is outside this rule: the engine reads no `+` before it, as the **shared stress cases** show.
 

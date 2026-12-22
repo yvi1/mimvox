@@ -12,3 +12,4 @@
 | secondary stress mark | `glossary/business.md` | Graves left alone, except on the target vowel. |
 | main stress | `glossary/business.md` | One per word after the action. |
 | word | `glossary/business.md` | The unit of one main stress; hyphenated parts are separate. |
+| capital mark | `glossary/business.md` | Which capital the action lowercases. |

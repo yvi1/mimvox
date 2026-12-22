@@ -46,7 +46,7 @@ constrain this design.
 - Add the **Stress action** through the **stress button** and the **stress shortcut**: a real **stress accent** (U+0301)
   in the **stored text**, one **main stress** per **word**, one undo step, the caret and selection kept.
 - Read marks in the app exactly as the engine does, and pin it with the **shared stress cases**.
-- Add the **action line**, the Belarusian **stress hint** and the guide texts, in 16 locales.
+- Add the **action line**, the Belarusian **stress hint** and the guide's shortcut line, in 16 locales.
 - Executable acceptance tests for all three specs, kept in the fork.
 
 **Non-Goals:**
@@ -168,13 +168,15 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
 
   `_SENTENCE_START` looks back at most 20 characters of that text, as `take_marks` does.
 - `words(text)`: **words** split as `_RUN` splits them after graves are dropped. Cyrillic letters, apostrophes,
-  marks and graves form a **word**; anything else ends one. Each **word** comes with its byte range.
+  acutes, graves and each `+` that `_PLUS` takes form a **word**; anything else, another `+` included, ends one. Each **word** comes with its byte range.
 - `stressed(text, word)`: the stressed vowels and the marks that make them, by the rules of `_PLUS`, `_SPACING_ACUTE`
   and `_read`, including `_SENTENCE_START` for capitals. A capital that a `+` or acute hides is reported as hidden. A
   `+` that `_PLUS` takes but `_read` drops (`+О`, the only letter of a capital **word**) is reported as no stress.
-- `target(text, selection)`: the **target vowel** for the button and the shortcut, or none. A `+` right before a vowel
-  and the marks after it count as part of that vowel. It must be eligible: the engine must read a stress from an acute
+- `target(text, selection)`: the **target vowel** for the button and the shortcut, or none. A `+` that `_PLUS` takes before a
+  vowel and the marks after the vowel count as part of it. It must be eligible: the engine must read a stress from an acute
   after it, which rules out only the lone letter of a one-letter capital **word**.
+- `capital_mark(text, word)`: the capital that `_read` takes as the stress once every `+` and acute is left out of the
+  **word**, or none. It covers a capital read today and one that another mark hides.
 - `action(text, vowel) -> Edit { range, word, map }`: the new **word** and a map from old to new letter positions.
 
 The **shared stress cases** live in `engine/tests/stress_cases.json`. Each case has a text as typed (outer spaces
@@ -204,21 +206,19 @@ NFC runs before the groups are found.
 ### D3. The Stress action is one replacement of the word
 
 `action` builds the new **word** from the old one. A vowel is stressed, for the action, when it has an acute (U+0301,
-`´`, `ˊ`) or a capital the engine reads as the stress. A typed `+` alone does not count: the button turns it into an
-accent.
+`´`, `ˊ`) or is a **capital mark** the engine reads today. A typed `+` alone does not count: the button turns it into an
+accent. Only a `+` that `_PLUS` takes is ever removed; any other `+` separates **words** and stays.
 
 - On a vowel that is not stressed:
-  - every `+`, acute and capital read as the stress is removed or lowercased;
-  - so is a hidden capital;
-  - a `+` right before the **target vowel** goes, whether or not the engine read it;
+  - every `+` and acute of the **word** goes, and its **capital mark** is lowercased;
   - the grave on the **target vowel** goes;
   - U+0301 is put after the vowel's letter.
 - On a stressed vowel:
-  - that vowel's acutes and `+` go, and its capital is lowercased;
-  - a capital the removed mark was hiding is lowercased too;
+  - that vowel's acutes and `+` go;
+  - if no other mark remains, the **word**'s **capital mark** is lowercased, the vowel itself or another;
   - other marks stay.
-- Graves elsewhere and letters' case otherwise are left as they are. Names in mid-sentence and all-caps **words** keep
-  their capitals, because `stressed` never reports those capitals as marks.
+- Every other letter keeps its case, and graves elsewhere stay. So `А́О` becomes `АО`, not `аО`: all-caps **words** and
+  names in mid-sentence have no **capital mark**.
 
 The handler applies it in one undo group and puts the caret and selection back through `map` inside the same group,
 so Redo restores them too. A position just after the **target vowel** maps to after its accent:
@@ -276,15 +276,13 @@ pasted one today. The change adds no rule of its own there, and `crates/desktop/
 - `language_row`: the Russian branch also takes `be`, with `з+амак` as `{word}`. After the **stress hint** (or
   `speak.stress_exact`), for a **stress language** and only when Book is not shown, the **action line**
   `tf("speak.stress_action", [("keys", ..)])` follows in the same caption style.
-- `marks.rs`: `speak.guide_stress_text` and `speak.guide_stress_exact` move from `t` to `tf`, with `{keys}`.
-- New and changed English texts, for the owner to review in the PR:
+- `marks.rs`: the guide's two Word stress lines stay as they are. When `applies(language(s))`, one more line,
+  `tf("speak.guide_stress_keys", [("keys", ..)])`, follows them.
+- New English texts, for the owner to review in the PR:
   - `speak.stress_button`: "Stress this vowel ({keys})"
   - `speak.stress_action`: "Or put the caret before the stressed vowel and press {keys}."
-  - `speak.guide_stress_text`: "Put + before the stressed vowel, or write that vowel as a capital or with an acute
-    accent. In the text box, press {keys} to put or remove the accent on a vowel. Works in Ukrainian, Russian and
-    Belarusian."
-  - `speak.guide_stress_exact`: "Exact Ukrainian stress (HolosTTS) sets the stress itself; if a word comes out wrong,
-    put the caret before its stressed vowel and press {keys}, or type + before it."
+  - `speak.guide_stress_keys`: "In the text box, press {keys} to put or remove the accent on a vowel, also to fix a word
+    that Exact Ukrainian stress got wrong."
 - `speak.stress_hint`, `speak.stress_exact` and `speak.model_holos` stay as they are.
 - Each new or changed key lands in all 16 locales in the commit that first uses it, with the English placeholders.
   The existing locale tests (`crates/desktop/src/i18n.rs`) fail on a key that a locale lacks or whose placeholders

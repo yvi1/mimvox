@@ -1,6 +1,7 @@
 import os
 import signal
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,9 @@ def test_stop_cleans_up_after_a_killed_driver(driver_executable):
     driver._process.wait()
     assert root.exists()
     driver.stop()
+    assert not root.exists()
+    # Its fake engine is ended with it, so it cannot make the folder again.
+    time.sleep(1.0)
     assert not root.exists()
 
 

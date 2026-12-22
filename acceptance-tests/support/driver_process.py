@@ -1,10 +1,13 @@
 """The headless app driver (acceptance-tests/driver) as a child process: built once, one process per scenario."""
 
+import contextlib
 import json
 import os
 import queue
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -63,14 +66,20 @@ class DriverProcess:
         handle, name = tempfile.mkstemp(prefix="mimvox-driver-stderr-")
         os.close(handle)
         self._stderr = Path(name)
+        # The Python that runs the driver's fake engine is the one that runs the suite.
+        environment = {**os.environ}
+        environment.setdefault("MIMVOX_DRIVER_PYTHON", sys.executable)
         with self._stderr.open("ab") as stderr:
             self._process = subprocess.Popen(
                 [str(self.executable)],
+                env=environment,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=stderr,
                 text=True,
                 encoding="utf-8",
+                # A group of its own, so `stop` also ends the fake engine of a driver that was killed.
+                start_new_session=hasattr(os, "killpg"),
             )
         self._pump_thread = threading.Thread(target=self._pump, args=(self._process,), daemon=True)
         self._pump_thread.start()
@@ -121,6 +130,9 @@ class DriverProcess:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+        if hasattr(os, "killpg"):
+            with contextlib.suppress(OSError):
+                os.killpg(process.pid, signal.SIGKILL)
         if self._pump_thread is not None:
             self._pump_thread.join(STOP_TIMEOUT)
         process.stdout.close()

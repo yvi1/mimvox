@@ -7,6 +7,7 @@ use rune::runtime::{Env, Runtime};
 use rune::text::TextSystem;
 use serde_json::{Value, json};
 
+use crate::fake_engine::{self as engine_host, Engine};
 use crate::isolation::{Isolated, isolate};
 use crate::state::AppState;
 
@@ -14,6 +15,7 @@ const VIEWPORT: (f32, f32) = (1320.0, 820.0);
 
 struct Driver {
     rt: Runtime<AppState>,
+    engine: Engine,
     isolated: Isolated,
 }
 
@@ -32,9 +34,21 @@ pub fn run() {
     let mut rt = Runtime::with_text(state, crate::ui::view, VIEWPORT, Env::new(true, 1.0), text);
     // Its own clipboard: a paste or copy never reaches the system's.
     rt.use_clipboard(&rune::clipboard::memory());
-    let mut driver = Driver { rt, isolated };
+    let engine = match engine_host::start(&mut rt, &isolated) {
+        Ok(engine) => engine,
+        Err(e) => {
+            eprintln!("driver: {e}");
+            std::process::exit(2);
+        }
+    };
+    let mut driver = Driver { rt, engine, isolated };
+    // The model that the fake engine lists is the chosen one, so its marks are the ones that are read.
+    driver.rt.update(|s, _| s.speak.model = engine_host::MODEL.into());
     // The app's first settle reads the saved text; later ones write it.
-    driver.settle();
+    if let Err(e) = driver.settle() {
+        eprintln!("driver: {e}");
+        std::process::exit(2);
+    }
     driver.reply(json!({ "ready": true, "data_dir": driver.isolated.data_dir() }));
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -57,10 +71,18 @@ impl Driver {
         let _ = out.flush();
     }
 
-    /// What `shell::settle` runs for the Speak screen. The rest of it starts audio, the engine and the update check.
-    fn settle(&mut self) {
-        self.rt.update_if(|s, _| crate::ui::speak::settle(s));
-        self.frames();
+    /// What `shell::settle` runs for the Speak screen, then what the fake engine answered to what that asked. The rest
+    /// of `shell::settle` starts audio, the engine, the API server and the update check.
+    fn settle(&mut self) -> Result<(), String> {
+        for _ in 0..8 {
+            self.rt.update_if(|s, _| crate::ui::speak::settle(s));
+            self.engine.sync(&mut self.rt)?;
+            self.frames();
+            if !self.engine.take_delivered() {
+                return Ok(());
+            }
+        }
+        Err("the app keeps asking the engine".into())
     }
 
     fn frames(&mut self) {
@@ -83,8 +105,18 @@ impl Driver {
             "set_text" => {
                 let text = command["text"].as_str().ok_or("set_text needs \"text\"")?;
                 self.rt.update(|s, _| s.speak.text = TextEdit::new(text));
-                self.settle();
+                self.settle()?;
                 Ok(json!({ "ok": true, "stored_text": self.rt.state.speak.text.text, "drawn_text": self.drawn_text() }))
+            }
+            "generate" => {
+                self.rt.click("generate");
+                self.engine.wait_for_speech(&mut self.rt)?;
+                self.settle()?;
+                Ok(json!({ "ok": true }))
+            }
+            "engine_requests" => {
+                self.engine.sync(&mut self.rt)?;
+                Ok(json!({ "ok": true, "requests": self.engine.requests() }))
             }
             other => Err(format!("unknown command {other:?}")),
         }

@@ -13,6 +13,7 @@ The wording of both captions SHALL stay as it is. Other languages SHALL show no 
 ```gherkin
 Given the app's language is English
 And the Speak language is <language>
+And exact Ukrainian stress is off
 And Speak is in <mode> mode
 Then the stress hint reads "Wrong stress? Type + before the stressed vowel: <example>."
 
@@ -86,22 +87,32 @@ Examples:
 ```
 
 ### Requirement: The guide teaches the Stress action
-The Word stress section of the guide under **Marks** SHALL keep naming the `+`, a capital vowel and the acute accent,
-and SHALL also name the **stress shortcut** with the platform's keys. Its line on Exact Ukrainian
-stress SHALL say that the same action fixes a wrongly stressed **word**.
+The Word stress section of the guide under **Marks** SHALL keep its two lines as they are. When the Speak language is a
+**stress language**, it SHALL add one line that names the **stress shortcut** with the platform's keys and says that it
+also fixes a **word** Exact Ukrainian stress got wrong. In another language the section SHALL NOT name the shortcut.
 
-#### Scenario: The guide names every way to mark stress
+#### Scenario: The guide names the shortcut in a stress language
 
 ```gherkin
 Given the app's language is English
 And the app runs on Windows
+And the Speak language is Ukrainian
 When the user opens the guide under Marks
 Then its Word stress section names "+", a capital vowel, the acute accent and "Ctrl+'"
-And its line on Exact Ukrainian stress names "Ctrl+'"
+```
+
+#### Scenario: The guide names no shortcut in another language
+
+```gherkin
+Given the app's language is English
+And the app runs on Windows
+And the Speak language is English
+When the user opens the guide under Marks
+Then its Word stress section does not name "Ctrl+'"
 ```
 
 ### Requirement: Every locale has the new texts
-Each of the 16 locales SHALL have the **action line**, the two Word stress texts of the guide, and the stress
+Each of the 16 locales SHALL have the **action line**, the guide's shortcut line, and the stress
 button's tooltip and label, with the same placeholders as the English texts.
 
 #### Scenario: No locale misses a stress text

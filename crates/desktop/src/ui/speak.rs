@@ -842,6 +842,21 @@ pub fn replace_text(t: &mut TextEdit, text: &str) {
     t.focused = true;
 }
 
+/// The Stress action on the text box, as one undo step that keeps the caret and selection.
+fn stress_vowel(t: &mut TextEdit) {
+    let (start, end) = t.range();
+    let edit = stress::target(&t.text, start..end).and_then(|vowel| stress::action(&t.text, &vowel));
+    if let Some(edit) = edit {
+        let (anchor, focus) = (edit.map(t.anchor), edit.map(t.focus));
+        t.undo_group(|t| {
+            t.set_selection(edit.range.start, edit.range.end);
+            t.insert(&edit.word);
+            t.set_selection(anchor, focus);
+        });
+    }
+    t.focused = true;
+}
+
 pub(super) const WORDS_PER_S: f32 = 2.6;
 /// A take shorter than this is mostly start-up time: it says little about the speed.
 const SPEED_SAMPLE_S: f32 = 30.0;
@@ -893,10 +908,9 @@ fn text_panel(s: &AppState, p: Palette, cx: &mut Cx<AppState>) -> El {
             replace_text(&mut s.speak.text, "")
         });
     let lang = language(s);
-    // Pressing it does nothing yet.
     let stress = stress::applies(&lang).then(|| {
         let help = tf("speak.stress_button", &[("keys", &stress::stress_keys(s.platform))]);
-        icon_button(p, "speak-stress", &icons::STRESS, &help, |_| {})
+        icon_button(p, "speak-stress", &icons::STRESS, &help, |s| stress_vowel(&mut s.speak.text))
     });
     let head = row()
         .key("speak-head")
@@ -2494,6 +2508,47 @@ mod undo_tests {
         assert_eq!(t.text, "Hello there. More");
         t.redo();
         assert_eq!(t.text, "From a file.\n\nSecond paragraph.");
+    }
+
+    /// `мука` with the `у` selected backwards, after the Stress action.
+    fn stressed_muka() -> TextEdit {
+        let mut t = TextEdit::new("мука");
+        t.set_selection(4, 2);
+        stress_vowel(&mut t);
+        t
+    }
+
+    #[test]
+    fn a_stress_keeps_the_selection_on_its_letters() {
+        let t = stressed_muka();
+        assert_eq!(t.text, "му\u{301}ка");
+        assert_eq!((t.anchor, t.focus), (6, 2));
+    }
+
+    #[test]
+    fn a_stress_is_one_undo_step() {
+        let mut t = stressed_muka();
+        assert_ne!(t.text, "мука");
+        t.undo();
+        assert_eq!(t.text, "мука");
+        assert!(!can_undo(&t));
+    }
+
+    #[test]
+    fn a_redone_stress_keeps_the_selection_on_its_letters() {
+        let mut t = stressed_muka();
+        t.undo();
+        t.redo();
+        assert_eq!(t.text, "му\u{301}ка");
+        assert_eq!((t.anchor, t.focus), (6, 2));
+    }
+
+    #[test]
+    fn a_stress_press_without_a_target_only_focuses_the_text_box() {
+        let mut t = TextEdit::new("мрк");
+        stress_vowel(&mut t);
+        assert!(t.focused && !can_undo(&t));
+        assert_eq!(t.text, "мрк");
     }
 
     #[test]

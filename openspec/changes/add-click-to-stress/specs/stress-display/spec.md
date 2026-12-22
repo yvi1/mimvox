@@ -158,9 +158,9 @@ Examples:
 
 ### Requirement: Moving and selecting treat a drawn accent as part of its letter
 The caret SHALL step over a vowel with a **drawn accent** in one move. Double-click SHALL select the whole **word**,
-also on its stressed vowel, and also when that vowel ends the **word** after an apostrophe or after a letter with a
-mark. Moving the caret word by
-word SHALL stop before and after a vowel with a **drawn accent**, as it stops at a typed `+` today.
+also on its stressed vowel, and also when that vowel ends the **word** after an apostrophe, after a letter with a
+mark, or after a U+E000 sign that the engine leaves out. Moving the caret word by word SHALL stop before and after a
+vowel with a **drawn accent**, as it stops at a typed `+` today.
 
 #### Scenario: The caret steps over a drawn accent in one move
 
@@ -193,6 +193,7 @@ Examples:
   | language  | stored    | vowel | word |
   | Ukrainian | Він п’+є. | є́     | п’є́  |
   | Russian   | Это мо̀+я. | я́     | мо̀я́  |
+  | Russian   | Это он+а. | а́     | она́  |
 ```
 
 #### Scenario: Word-by-word motion steps over the stressed vowel as one unit
@@ -238,6 +239,7 @@ Given the shared stress cases, which include
   | a plus before у with a combining breve      | +ў                      |
   | a phoneme group before a name               | [B EY1 S] МінОборони.   |
   | a phoneme group with the Kelvin sign        | [K EY1] МінОборони.     |
+  | a U+E000 sign inside a word                 | он+а.                  |
   | a U+E000 sign between a digit and a plus    | 2+угол                  |
   | a name after 21 leading spaces              | МінОборони відповіло.   |
 When the app and the engine each read every case

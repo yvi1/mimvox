@@ -181,11 +181,16 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
 - `applies(lang)`: `uk`, `ru`, `be`.
 - Letters as the engine sees them. The engine reads marks after NFC. The app keeps byte offsets into the **stored
   text**, so it never rewrites it. It splits the text before each character that NFC never joins with what comes before
-  it (combining class 0 and NFC quick check Yes) and normalizes each segment with `unicode-normalization`. The result
-  is NFC of the whole text, and each segment keeps its byte range. `unicode-normalization` (MIT or Apache-2.0) is
-  already in `Cargo.lock` through `rmcp` in `crates/mcp` and new to the desktop crate. A combining grave on е or и
-  becomes `ѐ` or `ѝ`, a breve on у becomes `ў`, and the Kelvin sign `K` becomes `K`. None of `ѐ`, `ѝ` and `ў` is in the
-  engine's vowel set, and `ѐ` and `ѝ` also end a **word**.
+  it: one with combining class 0 that cannot combine with a character before it (NFC quick check not Maybe) and whose
+  canonical decomposition starts with such a character. So the Kelvin sign starts its own segment. It builds each
+  segment's NFC from the per-character functions of `unicode-normalization` (canonical decomposition, combining class,
+  `compose`) and keeps the stored bytes behind each resulting character: a composed character covers every character
+  it absorbed, and a mark that NFC leaves alone keeps its own bytes. For example, е with a combining diaeresis and a
+  combining acute gives `ё`, covering the first two characters, and the acute with its own bytes. The result is NFC of
+  the whole text. `unicode-normalization` (MIT or Apache-2.0) is already in `Cargo.lock` through `rmcp` in
+  `crates/mcp` and new to the desktop crate. A combining grave on е or и becomes `ѐ` or `ѝ`, a breve on у becomes `ў`,
+  and the Kelvin sign `K` becomes `K`. None of `ѐ`, `ѝ` and `ў` is in the engine's vowel set, and `ѐ` and `ѝ` also end
+  a **word**.
 - The text the engine reads. Before reading marks, `stress.rs` follows the steps `generate` and `_normalize` take
   before `take_marks`, in the same order, and keeps byte offsets into the **stored text** throughout:
   1. the outer spaces that Generate trims are left out;
@@ -306,18 +311,21 @@ Risks).
 In `runtime/selection/click.rs::unit_at`, the `Unit::Word` branch returns the replacement's range when the hit is on a
 replacement. The patch skips that early return when two things hold:
 - the replacement's display text is one letter followed only by combining marks;
-- that letter belongs to a longer word. Skipping combining marks, the nearest character before or after the
-  replacement is a letter, or an apostrophe (`'`, `’`, `ʼ`) with a letter beyond it (again skipping combining marks).
-  So `мо̀я́.` counts: before `я́` come U+0300 and then `о`.
+- that letter belongs to a longer word. Skipping combining marks and U+E000, the nearest character before or after
+  the replacement is a letter, or an apostrophe (`'`, `’`, `ʼ`) with a letter beyond it (again skipping combining marks
+  and U+E000). So `мо̀я́.` counts: before `я́` come U+0300 and then `о`. So does `он\uE000а́.` with a literal
+  U+E000, which the engine removes, reading one word `она` (D2).
 
 Selection then falls through to the existing word selection over the display text, which already treats `му́ка` as
 one word. The regression test for `п’є́.` shows whether that selection also joins letters across an apostrophe. If it
-does not, Patch 7 also extends the selection over the apostrophe and the letters beyond it.
+does not, Patch 7 also extends the selection over the apostrophe and the letters beyond it. Rune's word selection
+stops at U+E000, a private-use character, so Patch 7 always extends the selection over a U+E000 and the letters
+beyond it.
 
 The patched lines carry `PATCH` comments, and `crates/desktop/vendor/README.md` gets a "Patch 7" section. The
-regression tests (`му́ка`, `Він п’є́.` and `Это мо̀я́.`) live in `crates/desktop` and use the headless runtime,
-because the vendored crate is outside the workspace and its own tests do not run in CI. The app uses no other
-replacements in text inputs today.
+regression tests (`му́ка`, `Він п’є́.`, `Это мо̀я́.` and `Это он\uE000а́.`) live in `crates/desktop` and use the
+headless runtime, because the vendored crate is outside the workspace and its own tests do not run in CI. The app uses
+no other replacements in text inputs today.
 
 Alternatives:
 

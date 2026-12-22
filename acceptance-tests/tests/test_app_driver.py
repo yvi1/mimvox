@@ -103,10 +103,19 @@ def test_a_double_click_selects_the_word(app):
     assert "мука борщ".encode()[start:end].decode() == "мука"
 
 
-def test_a_click_with_the_primary_key_held_is_still_a_click_where_nothing_is_bound(app):
+def test_a_click_with_the_primary_key_held_places_the_caret_where_nothing_is_bound(app):
     app.set_text("мука")
+    assert app.text_box().caret == 8
     app.stress_click(*span("мука", "у"))
-    assert app.text_box().stored_text == "мука"
+    box = app.text_box()
+    assert (box.stored_text, box.caret) == ("мука", 2)
+
+
+def test_a_modifier_of_a_click_reaches_the_text_box(app):
+    app.set_text("мука мука")
+    app.set_selection(0, 0)
+    app.click(*span("мука мука", "у", 1), mods=[SHIFT])
+    assert app.text_box().selection == (0, 11)
 
 
 def test_a_click_names_a_range_that_is_no_letter(app):
@@ -115,13 +124,18 @@ def test_a_click_names_a_range_that_is_no_letter(app):
         app.click(5, 9)
 
 
-def test_a_physical_press_alone_and_a_logical_one_with_its_physical_key_reach_the_text_box(app):
-    app.set_text("мука")
-    app.physical_press("Quote", [PRIMARY])
+def test_a_logical_key_with_its_physical_key_reaches_the_window_with_both(app):
+    app.set_focus(on=False)
+    assert app.window_key() is None
     app.key(command="'", mods=[PRIMARY], physical="Quote")
-    assert app.text_box().stored_text == "мука"
+    seen = app.window_key()
+    assert seen is not None
+    assert "'" in seen.key
+    assert seen.held_mods == HOST_PRIMARY
 
 
+# What the app does with a physical press alone shows only once it binds one (the Quote key); until then the driver's
+# refusal of a key it does not know is the one thing to observe of the command.
 def test_a_layout_key_the_driver_does_not_know_is_refused(app):
     with pytest.raises(DriverError, match="no physical key"):
         app.physical_press("Hyperspace")

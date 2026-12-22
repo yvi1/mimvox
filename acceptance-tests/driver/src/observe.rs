@@ -21,6 +21,9 @@ impl Driver {
                 json!({ "ok": true, "elements": self.elements(within) })
             }
             "clipboard" => json!({ "ok": true, "text": self.clipboard.text().map(|t| t.to_string()) }),
+            "window_key" => json!({ "ok": true, "window_key": crate::session::last_window_key().map(|k| json!({
+                "key": k.key, "event_mods": mod_names(k.event), "held_mods": mod_names(k.held),
+            })) }),
             "speak_text_file" => self.speak_text_file()?,
             "engine_requests" => {
                 self.engine.sync(&mut self.rt)?;
@@ -85,4 +88,9 @@ impl Driver {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
+}
+
+fn mod_names(mods: rune::Mods) -> Vec<&'static str> {
+    let named = [(mods.cmd, "cmd"), (mods.ctrl, "ctrl"), (mods.logo, "logo"), (mods.shift, "shift"), (mods.alt, "alt")];
+    named.into_iter().filter(|(on, _)| *on).map(|(_, name)| name).collect()
 }

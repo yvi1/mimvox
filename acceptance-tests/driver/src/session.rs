@@ -3,12 +3,13 @@
 //! Every command answers with one JSON object, `{"ok": true, ...}` or `{"ok": false, "error": ...}`, after the app has
 //! settled (`Driver::settle`). `support/app_driver.py` is the client; it lists the commands and what they answer.
 
+use std::cell::RefCell;
 use std::io::{BufRead, Write};
 
-use rune::TextEdit;
 use rune::clipboard::MemoryClipboard;
 use rune::runtime::{Env, Runtime};
 use rune::text::TextSystem;
+use rune::{KeyEvent, Mods, TextEdit, Tx};
 use serde_json::{Value, json};
 
 use crate::fake_engine::{self as engine_host, Engine};
@@ -22,9 +23,34 @@ pub struct Driver {
     pub engine: Engine,
     pub clipboard: MemoryClipboard,
     pub isolated: Isolated,
-    /// What the app is told it runs on. The app has no platform value yet (task 6.1), so it only names the
-    /// scenario's platform; the primary modifier is the runtime's own, as on every platform.
+    /// The platform a scenario names. The app has no platform value yet (task 6.1), so it only decides the flags that
+    /// the primary key holds on a physical key or a held modifier (`input::Chord`).
     pub platform: String,
+}
+
+thread_local! {
+    static LAST_WINDOW_KEY: RefCell<Option<WindowKey>> = const { RefCell::new(None) };
+}
+
+/// The last key that reached the window's handler: what the app's own code sees of a gesture.
+#[derive(Clone)]
+pub struct WindowKey {
+    pub key: String,
+    /// The modifiers of the logical event.
+    pub event: Mods,
+    /// The modifiers held when the handler ran, as `Tx::mods` gives them to a handler.
+    pub held: Mods,
+}
+
+/// The desktop app's `on_key`, noting the key on its way.
+fn window_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let key = WindowKey { key: format!("{:?}", ev.key), event: ev.mods, held: tx.mods() };
+    LAST_WINDOW_KEY.with(|last| *last.borrow_mut() = Some(key));
+    crate::ui::on_key(s, ev, tx)
+}
+
+pub fn last_window_key() -> Option<WindowKey> {
+    LAST_WINDOW_KEY.with(|last| last.borrow().clone())
 }
 
 pub fn run() {
@@ -42,7 +68,7 @@ pub fn run() {
     let mut rt = Runtime::with_text(state, crate::ui::view, VIEWPORT, Env::new(true, 1.0), text);
     // The window's own keys, which the desktop app hands the runtime as `AppSpec::on_key`. They act on the state only:
     // no audio player is open here and Record's keys act on its own screen.
-    rt.on_key = Some(crate::ui::on_key);
+    rt.on_key = Some(window_key);
     // Its own clipboard: a paste or copy never reaches the system's.
     let clipboard = rune::clipboard::memory();
     rt.use_clipboard(&clipboard);

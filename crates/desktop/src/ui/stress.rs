@@ -696,10 +696,15 @@ mod tests {
             let lower = |w: &Word| w.letters.iter().map(|l| l.c).collect::<String>().to_lowercase();
             words(text).iter().map(|w| Expected { word: lower(w), stressed: stressed(text, w).vowels() }).collect()
         };
-        for case in &cases {
-            assert_eq!(read(&case.text), case.words, "{}", case.kind);
-        }
+        let mismatches: Vec<String> = cases
+            .iter()
+            .filter_map(|case| {
+                let found = read(&case.text);
+                (found != case.words).then(|| format!("{}: read {found:?}, expected {:?}", case.kind, case.words))
+            })
+            .collect();
         println!("shared stress cases checked: {}", cases.len());
         assert!(!cases.is_empty());
+        assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
     }
 }

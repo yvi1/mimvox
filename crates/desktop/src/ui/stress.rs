@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::rc::Rc;
 
 use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_normalization::char::{canonical_combining_class, compose, decompose_canonical};
@@ -31,9 +32,9 @@ pub struct Char {
 pub struct Word {
     pub range: Range<usize>,
     pub letters: Vec<Char>,
-    /// The bytes of the piece the engine reads the word in.
-    piece: Range<usize>,
-    /// Its place in that piece as read, which NFC can order differently from the bytes.
+    /// The piece the engine reads the word in, as read; all its words share it.
+    read: Rc<[Char]>,
+    /// Its place there, which NFC can order differently from the bytes.
     run: Range<usize>,
 }
 
@@ -42,7 +43,7 @@ pub fn words(text: &str) -> Vec<Word> {
 }
 
 fn piece_words(text: &str, piece: Range<usize>) -> Vec<Word> {
-    let read = engine_chars(text, piece.clone());
+    let read: Rc<[Char]> = engine_chars(text, piece.clone()).into();
     let mut next = 0;
     // Where the previous word ends.
     let mut taken = piece.start;
@@ -66,7 +67,7 @@ fn piece_words(text: &str, piece: Range<usize>) -> Vec<Word> {
             let start = (from_byte - before.trim_start_matches(HELD).len()).max(previous.max(taken).min(from_byte));
             let end = to_byte + after.trim_end_matches(HELD).len();
             taken = end;
-            Some(Word { range: start..end, letters, piece: piece.clone(), run: from..from + run.len() })
+            Some(Word { range: start..end, letters, read: Rc::clone(&read), run: from..from + run.len() })
         })
         .collect()
 }
@@ -101,8 +102,8 @@ impl Stresses {
     }
 }
 
-pub fn stressed(text: &str, word: &Word) -> Stresses {
-    let read = engine_chars(text, word.piece.clone());
+pub fn stressed(word: &Word) -> Stresses {
+    let read = &word.read;
     let mut marks = Vec::new();
     let mut letter = 0;
     for (i, ch) in read.iter().enumerate().take(word.run.end).skip(word.run.start) {
@@ -209,7 +210,7 @@ fn engine_chars(text: &str, piece: Range<usize>) -> Vec<Char> {
         ch.at = ch.at.start + piece.start..ch.at.end + piece.start;
     }
     chars.retain(|ch| ch.c != HELD);
-    hold_phonemes(&mut chars);
+    chars = hold_phonemes(&chars);
     chars.retain(|ch| ch.c != GRAVE);
     for i in 0..chars.len() {
         let after_fits = chars.get(i + 1).is_some_and(|next| is_vowel(next.c));
@@ -230,7 +231,8 @@ fn engine_chars(text: &str, piece: Range<usize>) -> Vec<Char> {
 }
 
 /// Puts one `HELD` in place of each OmniVoice phoneme group (`[B EY1 S]`), as the engine's `_PHONEMES` does.
-fn hold_phonemes(chars: &mut Vec<Char>) {
+fn hold_phonemes(chars: &[Char]) -> Vec<Char> {
+    let mut held = Vec::with_capacity(chars.len());
     let mut i = 0;
     while i < chars.len() {
         if chars[i].c == '['
@@ -239,10 +241,14 @@ fn hold_phonemes(chars: &mut Vec<Char>) {
             && is_phonemes(&chars[i + 1..i + 1 + len].iter().map(|ch| ch.c).collect::<String>())
         {
             let at = chars[i].at.start..chars[i + 1 + len].at.end;
-            chars.splice(i..i + len + 2, [Char { c: HELD, at, later: false }]);
+            held.push(Char { c: HELD, at, later: false });
+            i += len + 2;
+        } else {
+            held.push(chars[i].clone());
+            i += 1;
         }
-        i += 1;
     }
+    held
 }
 
 /// Whether the inside of brackets is ARPAbet phonemes, at least one of them a vowel with its stress digit.
@@ -461,7 +467,7 @@ mod tests {
 
     /// The stored text with every mark of its words taken out.
     fn unmarked(text: &str) -> String {
-        let marks: Vec<Mark> = words(text).iter().flat_map(|w| stressed(text, w).marks).collect();
+        let marks: Vec<Mark> = words(text).iter().flat_map(|w| stressed(w).marks).collect();
         let mut out = text.to_owned();
         for mark in marks.iter().rev() {
             out.replace_range(mark.at.clone(), mark.rest);
@@ -529,14 +535,14 @@ mod tests {
     }
 
     fn vowels(text: &str) -> Vec<Vec<usize>> {
-        words(text).iter().map(|w| stressed(text, w).vowels()).collect()
+        words(text).iter().map(|w| stressed(w).vowels()).collect()
     }
 
     /// Each mark of the only word: its kind, its letter and the stored text it is.
     fn marks(text: &str) -> Vec<(Kind, usize, &str)> {
         let words = words(text);
         assert_eq!(words.len(), 1);
-        stressed(text, &words[0]).marks.into_iter().map(|m| (m.kind, m.letter, &text[m.at])).collect()
+        stressed(&words[0]).marks.into_iter().map(|m| (m.kind, m.letter, &text[m.at])).collect()
     }
 
     #[test]
@@ -746,7 +752,7 @@ mod tests {
         ] {
             let words = words(&text);
             let name = words.iter().find(|w| w.letters.len() == 10).unwrap();
-            assert_eq!(stressed(&text, name).vowels(), Vec::<usize>::new());
+            assert_eq!(stressed(name).vowels(), Vec::<usize>::new());
         }
     }
 
@@ -762,7 +768,7 @@ mod tests {
         let words = words(&text);
         let word = words.last().unwrap();
         assert_eq!(&text[word.range.clone()], "м+ука");
-        assert_eq!(&text[stressed(&text, word).marks[0].at.clone()], "+");
+        assert_eq!(&text[stressed(word).marks[0].at.clone()], "+");
     }
 
     #[test]
@@ -802,8 +808,32 @@ mod tests {
         assert_eq!(format!("{digest:016x}"), engine.fnv1a);
     }
 
+    /// Far above one pass over the text in a debug build, far below a pass per word or per phoneme group.
+    fn in_linear_time(read: impl FnOnce()) {
+        let started = std::time::Instant::now();
+        read();
+        let took = started.elapsed();
+        assert!(took.as_secs() < 10, "{took:?}");
+    }
+
+    #[test]
+    fn reading_every_word_prepares_the_text_once() {
+        let text = "я ".repeat(4_000);
+        in_linear_time(|| {
+            for word in words(&text) {
+                stressed(&word);
+            }
+        });
+    }
+
+    #[test]
+    fn many_phoneme_groups_are_held_in_one_pass() {
+        let text = format!("{} м+ука", "[EY1]".repeat(80_000));
+        in_linear_time(|| assert_eq!(vowels(&text), [[1]]));
+    }
+
     fn hidden(text: &str) -> Option<usize> {
-        stressed(text, words(text).last().unwrap()).hidden
+        stressed(words(text).last().unwrap()).hidden
     }
 
     #[test]
@@ -839,7 +869,7 @@ mod tests {
             serde_json::from_str(include_str!("../../../../engine/tests/stress_cases.json")).unwrap();
         let read = |text: &str| -> Vec<Expected> {
             let lower = |w: &Word| w.letters.iter().map(|l| l.c).collect::<String>().to_lowercase();
-            words(text).iter().map(|w| Expected { word: lower(w), stressed: stressed(text, w).vowels() }).collect()
+            words(text).iter().map(|w| Expected { word: lower(w), stressed: stressed(w).vowels() }).collect()
         };
         let mismatches: Vec<String> = cases
             .iter()

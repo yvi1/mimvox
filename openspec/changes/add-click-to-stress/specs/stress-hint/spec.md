@@ -43,8 +43,8 @@ Then no stress hint is shown
 
 ### Requirement: The action line names the Stress action in Text mode
 In Text mode, when the language is a **stress language**, Speak SHALL show the **action line** right after the
-**stress hint** (or the exact-stress caption). The **action line** SHALL name the **stress-click** and the **stress shortcut**
-with the platform's keys: Ctrl+click and Ctrl+' on Windows and Linux, Cmd+click and Cmd+' on macOS. Book mode and
+**stress hint** (or the exact-stress caption). The **action line** SHALL name the **stress shortcut** with the
+platform's keys: Ctrl+' on Windows and Linux, Cmd+' on macOS. Book mode and
 other languages SHALL show no **action line**.
 
 #### Scenario Outline: The action line names the platform's keys
@@ -54,13 +54,13 @@ Given the app's language is English
 And the app runs on <platform>
 And the Speak language is Russian
 And Speak is in Text mode
-Then the action line names "<click>" and "<keys>"
+Then the action line names "<keys>"
 
 Examples:
-  | platform | click      | keys   |
-  | Windows  | Ctrl+click | Ctrl+' |
-  | Linux    | Ctrl+click | Ctrl+' |
-  | macOS    | Cmd+click  | Cmd+'  |
+  | platform | keys   |
+  | Windows  | Ctrl+' |
+  | Linux    | Ctrl+' |
+  | macOS    | Cmd+'  |
 ```
 
 #### Scenario: The action line also shows with exact Ukrainian stress
@@ -87,7 +87,7 @@ Examples:
 
 ### Requirement: The guide teaches the Stress action
 The Word stress section of the guide under **Marks** SHALL keep naming the `+`, a capital vowel and the acute accent,
-and SHALL also name the **stress-click** and the **stress shortcut** with the platform's keys. Its line on Exact Ukrainian
+and SHALL also name the **stress shortcut** with the platform's keys. Its line on Exact Ukrainian
 stress SHALL say that the same action fixes a wrongly stressed **word**.
 
 #### Scenario: The guide names every way to mark stress
@@ -96,8 +96,8 @@ stress SHALL say that the same action fixes a wrongly stressed **word**.
 Given the app's language is English
 And the app runs on Windows
 When the user opens the guide under Marks
-Then its Word stress section names "+", a capital vowel, the acute accent, "Ctrl+click" and "Ctrl+'"
-And its line on Exact Ukrainian stress names "Ctrl+click"
+Then its Word stress section names "+", a capital vowel, the acute accent and "Ctrl+'"
+And its line on Exact Ukrainian stress names "Ctrl+'"
 ```
 
 ### Requirement: Every locale has the new texts

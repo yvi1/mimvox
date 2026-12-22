@@ -2,9 +2,13 @@
 
 from support.app_driver import AppDriver
 from support.languages import LANGUAGE_CODES
+from support.letters import Span, locate
 
 HEAD = "speak-head"
 STRESS_BUTTON = "speak-stress"
+MODEL_NAME = "speak-model-chip-name"
+# The model that reads with exact Ukrainian stress; its name is not translated.
+EXACT_STRESS_MODEL = "HolosTTS"
 
 # The language control names each language in that language, whatever the language of the app.
 _OWN_NAMES = {"English": "English", "Russian": "Русский", "Ukrainian": "Українська", "Belarusian": "Беларуская"}
@@ -23,6 +27,14 @@ class SpeakScreen:
         chip = self.app.element("speak-lang-chip-name")
         shown = chip.text if chip else None
         return next((name for name, own in _OWN_NAMES.items() if own == shown), shown)
+
+    def turn_on_exact_stress(self) -> None:
+        self.app.set_exact_stress(on=True)
+
+    def reads_with_exact_stress(self) -> bool:
+        """Whether Style → Model names the exact-stress model, so the setting is on and applies to this language."""
+        model = self.app.element(MODEL_NAME)
+        return model is not None and model.text == EXACT_STRESS_MODEL
 
     def write(self, text: str) -> None:
         """Makes `text` what the text box holds."""
@@ -44,3 +56,18 @@ class SpeakScreen:
     def shown_text(self) -> str | None:
         """The text the app draws in the text box, or `None` when the screen has no text box."""
         return self.app.text_box().drawn_text
+
+    def find_letters(self, letter: str, word: str) -> Span:
+        """Where `letter` of `word` stands in the text the app holds, as the specs name them."""
+        return locate(self.stored_text(), letter, word)
+
+    def end_of_text(self) -> int:
+        return len(self.stored_text().encode())
+
+    def select(self, start: int, end: int) -> None:
+        """Selects these bytes of the text; with `start == end`, puts the caret there."""
+        self.app.set_selection(start, end)
+
+    def selection(self) -> tuple[int, int]:
+        """The bytes the app has selected in the text box."""
+        return self.app.text_box().selection

@@ -4,9 +4,8 @@
 
 ### Requirement: A plus mark is drawn as an accent in a stress language
 When Style → Language is a **stress language**, Speak's text box SHALL draw each `+` from which the engine reads a
-stressed vowel as a **drawn accent**: the `+` is not drawn, and the vowel after it is drawn with an acute (U+0301). A
-vowel with a `+` before it SHALL show one accent, also when an acute in any form (U+0301, `´`, `ˊ`) or a grave
-follows it.
+stressed vowel as a **drawn accent**: the `+` is not drawn, and the vowel after it is drawn with an acute (U+0301).
+Such a stressed vowel SHALL show one accent, also when an acute in any form (U+0301, `´`, `ˊ`) or a grave follows it.
 
 #### Scenario Outline: A plus the engine reads is drawn as an accent
 
@@ -208,9 +207,10 @@ Then the caret ends up just after the "у́" of "му́ка"
 
 ### Requirement: The app reads marks by the engine's rule
 The app SHALL decide what a **word** is and which `+`, acutes (U+0301, `´`, `ˊ`) and capitals are **stress marks** as
-the engine does for the text Generate sends: outer spaces trimmed, long text cut into pieces, a phoneme group such as
-`[B EY1 S]` counted as one sign, and Unicode NFC (a grave on е or и, or a breve on у, makes another letter), then
-`take_marks` and `_read`. The **shared stress cases** SHALL be read by both the app's tests and the engine's tests.
+`take_marks` and `_read` do for the text Generate sends, after the engine's earlier steps in their order: trim, pieces,
+NFC, removing U+E000, and a phoneme group such as `[B EY1 S]` as one sign. Later steps, such as spelling out numbers
+(`2уг+ол` becomes `дваугол`), are outside this rule. The **shared stress cases** SHALL be read by both the app's tests
+and the engine's tests.
 
 #### Scenario: The app and the engine agree on the shared cases
 
@@ -237,7 +237,9 @@ Given the shared stress cases, which include
   | a plus before и with a combining grave      | м+ѝр                    |
   | a plus before у with a combining breve      | +ў                      |
   | a phoneme group before a name               | [B EY1 S] МінОборони.   |
-  | a name after more than 20 leading spaces    | МінОборони повідомило.  |
+  | a phoneme group with the Kelvin sign        | [K EY1] МінОборони.     |
+  | a U+E000 sign between a digit and a plus    | 2+угол                  |
+  | a name after 21 leading spaces              | МінОборони відповіло.   |
 When the app and the engine each read every case
 Then both find the same words and the same stressed vowels in every case
 ```

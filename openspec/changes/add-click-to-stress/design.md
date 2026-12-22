@@ -8,9 +8,10 @@ Text and in Book. The guide under **Marks** (`crates/desktop/src/ui/marks.rs`) o
 
 The engine reads **stress marks** in `uk`, `ru` and `be` in `take_marks` and `_read`
 (`engine/src/mimvox_engine/backends/omnivoice_stress.py`), after dropping graves. `_normalize`
-(`backends/omnivoice_text.py`) first applies Unicode NFC, then reads the marks, then spells out numbers, and finally
-hands each model the marks in its own form: a capital vowel, or U+0301 for Chatterbox, HolosTTS and Russian ZONOS3-Mini.
-Before `take_marks`, it also puts one private-use sign in place of each OmniVoice phoneme group (`[B EY1 S]`).
+(`backends/omnivoice_text.py`) first applies Unicode NFC and removes any U+E000 already in the text, then puts that
+private-use sign in place of each OmniVoice phoneme group (`[B EY1 S]`), then reads the marks, then spells out
+numbers, and finally hands each model the marks in its own form: a capital vowel, or U+0301 for Chatterbox, HolosTTS
+and Russian ZONOS3-Mini.
 Text over 2000 characters is first cut into pieces of whole sentences, each trimmed. Generate sends the **stored text**
 with its outer spaces trimmed, and nothing in the app reads marks today.
 
@@ -104,9 +105,9 @@ flowchart TB
     handlers["stress handlers<br/>button, shortcut, stress-click"]
   end
   stress["stress.rs<br/>words, marks, target vowel,<br/>action edit, drawn accents"]
-  textarea["components::TextArea<br/>+ replace_ranges, on_press, on_key"]
+  textarea["components::TextArea<br/>+ replace_ranges, on_press,<br/>on_physical, on_key"]
   marks["marks.rs<br/>guide texts"]
-  rune["vendored Rune<br/>text_input, replace_ranges,<br/>on_input_press, undo_group,<br/>Patch 7: double-click"]
+  rune["vendored Rune<br/>text_input, replace_ranges,<br/>on_input_press, on_physical_input,<br/>undo_group, Patch 7"]
   locales[("locales/*.json")]
 
   head --> handlers
@@ -179,16 +180,19 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
 
 - `applies(lang)`: `uk`, `ru`, `be`.
 - Letters as the engine sees them. The engine reads marks after NFC. The app keeps byte offsets into the **stored
-  text**, so it composes each letter with the combining marks right after it and classifies the result. It uses
-  `unicode-normalization` (MIT or Apache-2.0), which is already in `Cargo.lock` through `rmcp` in `crates/mcp` and new
-  to the desktop crate. A combining grave on е or и becomes `ѐ` or `ѝ`, and a breve on у becomes `ў`. Neither is in
-  the engine's vowel set, and `ѐ` and `ѝ` also end a **word**.
-- The text the engine reads. Before reading marks, `stress.rs` follows each step `generate` and `_normalize` take
-  before `take_marks`, and keeps byte offsets into the **stored text** throughout:
-  - the outer spaces that Generate trims are left out;
-  - text over 2000 characters is cut where `_pieces` cuts it, each piece trimmed;
-  - each match of `_PHONEMES` counts as one sign that is not a letter;
-  - letters are composed with their marks as above.
+  text**, so it never rewrites it. It splits the text before each character that NFC never joins with what comes before
+  it (combining class 0 and NFC quick check Yes) and normalizes each segment with `unicode-normalization`. The result
+  is NFC of the whole text, and each segment keeps its byte range. `unicode-normalization` (MIT or Apache-2.0) is
+  already in `Cargo.lock` through `rmcp` in `crates/mcp` and new to the desktop crate. A combining grave on е or и
+  becomes `ѐ` or `ѝ`, a breve on у becomes `ў`, and the Kelvin sign `K` becomes `K`. None of `ѐ`, `ѝ` and `ў` is in the
+  engine's vowel set, and `ѐ` and `ѝ` also end a **word**.
+- The text the engine reads. Before reading marks, `stress.rs` follows the steps `generate` and `_normalize` take
+  before `take_marks`, in the same order, and keeps byte offsets into the **stored text** throughout:
+  1. the outer spaces that Generate trims are left out;
+  2. text over 2000 characters is cut where `_pieces` cuts it, each piece trimmed;
+  3. NFC, as above;
+  4. every U+E000 already in the text is skipped, since `_normalize` removes it;
+  5. each match of `_PHONEMES` in the result counts as one sign that is not a letter.
 
   `_SENTENCE_START` looks back at most 20 characters of that text, as `take_marks` does.
 - `words(text)`: **words** split as `_RUN` splits them after graves are dropped. Cyrillic letters, apostrophes,
@@ -205,12 +209,14 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
 - `action(text, vowel) -> Edit { range, word, map }`: the new **word** and a map from old to new letter positions.
 - `drawn(text, lang)` and `snap(edit, ranges)`: the replacements and the caret rule of D1.
 
-The **shared stress cases** live in `engine/tests/stress_cases.json`: each case is a text, a language and the
-expected **words** with their stressed vowels. They cover the list in `specs/stress-display`. A pytest reads them
-through the same steps `_normalize` takes before `take_marks`. It also runs `normalize(text, lang, backend="holos")` on
-each case and checks that the acute lands on the expected vowels, so a later change to those steps fails the test. A
-Rust unit test in `stress.rs` reads the cases with `include_str!` and fails if it finds no cases. The engine owns the
-rule; the app follows it (ADR 0003).
+The **shared stress cases** live in `engine/tests/stress_cases.json`. Each case has a text as typed (outer spaces
+included), a language, the expected **words** with their stressed vowels, and the text `normalize` gives HolosTTS. They
+cover the list in `specs/stress-display`. A pytest trims each text as Generate does, cuts it with `_pieces` when it is
+long, takes each piece through the steps `_normalize` takes before `take_marks`, and checks the **words** and stressed
+vowels `take_marks` returns. It then compares `normalize(text.strip(), lang, backend="holos")` with the case's HolosTTS
+text. That text pins what later steps do, such as spelling out numbers: for `2уг+ол` it is `дваугол`, with no stress
+(Risks). A Rust unit test in `stress.rs` reads the cases with `include_str!`, passes each text as typed, checks the
+**words** and stressed vowels, and fails if it finds no cases. The engine owns the rule; the app follows it (ADR 0003).
 
 Alternatives:
 
@@ -218,11 +224,14 @@ Alternatives:
   drawing.
 - Generating Rust tables from Python. Rejected: heavier than one JSON file for a rule of about 60 lines.
 - Normalizing the whole text to NFC before reading. Rejected: every byte offset would then need a map back to the
-  **stored text**. Composing one letter at a time gives the same reading and keeps the offsets.
+  **stored text**. Normalizing segment by segment, split where NFC never joins, gives the same reading and keeps the
+  offsets.
 
-Sentence starts agree because the app reads the same prepared text. The engine reads marks before numbers are spelled
-out, so numbers play no part. Phoneme groups, Generate's trim and the 20-character look-back do matter. For example,
-`[B EY1 S] МінОборони.` reads the capital О as the stress only because the group counts as one sign.
+Sentence starts agree because the app reads the same prepared text, prepared in the same order. The engine reads marks
+before numbers are spelled out, so numbers play no part in reading. Phoneme groups, Generate's trim, the 20-character
+look-back and the order of the steps do matter. For example, `[B EY1 S] МінОборони.` reads the capital О as the stress
+only because the group counts as one sign, and `[K EY1] МінОборони.` written with the Kelvin sign does so only because
+NFC runs before the groups are found.
 
 ### D3. The Stress action is one replacement of the word
 
@@ -280,8 +289,8 @@ code. A word-sized replacement is already one undo step.
   vowel. It then sets `focused = true` and returns `true`. Otherwise it returns `false`, and Rune handles the press as
   an ordinary click, as for the `у` of `2угол`. On macOS, Ctrl+click stays the system's secondary click, and the
   gesture is ⌘-click (`mods.cmd`).
-- `TextArea` also gets `replace_ranges` (D1). These three builder methods are its only change; other text boxes do not
-  use them.
+- `TextArea` also gets `replace_ranges` (D1). These four builder methods (`replace_ranges`, `on_press`, `on_physical`
+  and `on_key`) are its only change; other text boxes do not use them.
 
 ### D5. Key names come from a function of the platform
 
@@ -355,8 +364,9 @@ the system three ways:
     folder. It gives the runtime its own `MemoryClipboard` (`Runtime::use_clipboard`). It is not a scripted run, so
     `speak::settle` saves as the app does, but never into the user's data folder.
   - **Engine.** The app's real `engine-client` transport talks to a recording fake engine process, based on
-    `crates/desktop/examples/fake_engine.py`. Its speech model reads the mark `laugh`, so that item of **Marks** is
-    enabled. The recorder behind `shell::request` exists only under `cfg(test)`.
+    `crates/desktop/examples/fake_engine.py`. Its speech model lists Russian, Ukrainian, Belarusian and English and
+    reads the mark `laugh`, and the driver selects it, so that item of **Marks** is enabled because the model reads it
+    in Russian. The recorder behind `shell::request` exists only under `cfg(test)`.
   - **Commands** (JSON on stdin):
     - set the language, mode, platform, keyboard layout and text;
     - place the caret or a selection by letters;
@@ -404,16 +414,21 @@ Alternatives:
 
 `engine/tests/test_stress_forms.py` checks, for `uk`, `ru` and `be` and each backend name `normalize` knows (`None`,
 `omnivoice`, `chatterbox`, `zonos`, `holos` and the others in `backends/`), that `+` and U+0301 give the same text for
-a stressed vowel without a grave. A second test reads `engine/tests/stress_cases.json` through the steps `_normalize`
-takes before `take_marks`, and checks each case against `normalize(..., backend="holos")` (D2). Neither changes engine
-code.
+a stressed vowel without a grave. A second test reads `engine/tests/stress_cases.json`: the **words** and stressed
+vowels from `take_marks` after the preparation steps, and each case's HolosTTS text from `normalize` on the trimmed
+text (D2). Neither changes engine code.
 
 ## Risks / Trade-offs
 
-- [The engine reads marks in prepared text (trim, pieces, phoneme groups, NFC); the app reads the **stored text**] →
-  `stress.rs` follows each preparation step while keeping offsets (D2). The shared cases include the decomposed
-  `м+ѝр` and `+ў`, a phoneme group before a name, and a name after more than 20 leading spaces. The Python test also
-  checks every case through `normalize`.
+- [The engine reads marks in prepared text (trim, pieces, NFC, U+E000 removed, phoneme groups); the app reads the
+  **stored text**] → `stress.rs` follows each preparation step in the engine's order while keeping offsets (D2). The
+  shared cases include the decomposed `м+ѝр` and `+ў`, a phoneme group before a name, one written with the Kelvin
+  sign, a U+E000 between a digit and a plus, and a name after 21 leading spaces. The Python test also checks every
+  case's HolosTTS text through `normalize`.
+- [Spelling out numbers loses the stress of a word that starts with a digit: `2уг+ол` becomes `дваугол`, and
+  `put_marks` no longer finds `угол`, so no model gets that stress] → A known engine gap, outside this change. The
+  user chose to keep the `о` of `2угол` a **target vowel**, as `take_marks` reads it. The case's HolosTTS text pins
+  today's loss, so an engine fix shows up as a change to that case. A separate engine change can keep the stress.
 - [A dead key may stay pending in the system after the app takes Ctrl+' on Windows' US-International layout] → A
   check by hand on that layout: the next letter typed after the shortcut must come out plain.
 - [Patch 7 may be refused upstream or conflict with a Rune bump] → It is a few lines in one function, marked

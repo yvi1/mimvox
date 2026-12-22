@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::fake_engine::{self as engine_host, Engine};
 use crate::isolation::{Isolated, isolate};
-use crate::state::AppState;
+use crate::state::{AppState, Platform};
 
 const VIEWPORT: (f32, f32) = (1320.0, 820.0);
 
@@ -23,9 +23,6 @@ pub struct Driver {
     pub engine: Engine,
     pub clipboard: MemoryClipboard,
     pub isolated: Isolated,
-    /// The platform a scenario names. The app has no platform value yet (task 6.1), so it only decides the flags that
-    /// the primary key holds on a physical key or a held modifier (`input::Chord`).
-    pub platform: String,
 }
 
 thread_local! {
@@ -71,7 +68,7 @@ pub fn run() -> Result<(), String> {
     let clipboard = rune::clipboard::memory();
     rt.use_clipboard(&clipboard);
     let engine = engine_host::start(&mut rt, &isolated)?;
-    let mut driver = Driver { rt, engine, clipboard, isolated, platform: std::env::consts::OS.to_owned() };
+    let mut driver = Driver { rt, engine, clipboard, isolated };
     // The model that the fake engine lists is the chosen one, so its marks are the ones that are read.
     driver.rt.update(|s, _| s.speak.model = engine_host::MODEL.into());
     // The app's first settle reads the saved text; later ones write it.
@@ -183,8 +180,13 @@ impl Driver {
                 self.settle()?;
             }
             "set_platform" => {
-                let platform = command["platform"].as_str().ok_or("set_platform needs \"platform\"")?;
-                self.platform = platform.to_owned();
+                let platform = match command["platform"].as_str() {
+                    Some("macos") => Platform::MacOs,
+                    Some("linux" | "windows") => Platform::Other,
+                    other => return Err(format!("set_platform: no platform {other:?}")),
+                };
+                self.rt.update(|s, _| s.platform = platform);
+                self.settle()?;
             }
             "set_selection" => {
                 let (start, end) = (index(command, "start")?, index(command, "end")?);

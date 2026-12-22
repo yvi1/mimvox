@@ -7,6 +7,7 @@ use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode};
 use serde_json::{Value, json};
 
 use crate::session::{Driver, index};
+use crate::state::Platform;
 
 /// The Speak text box's key.
 pub const FIELD: &str = "speak-text";
@@ -116,7 +117,7 @@ impl Driver {
                 };
                 let press = PhysicalInput::Key {
                     key: physical_key(code)?,
-                    mods: chord.on(&self.platform),
+                    mods: chord.on(self.rt.state.platform),
                     pressed: true,
                     repeat: false,
                     text: None,
@@ -144,7 +145,7 @@ impl Driver {
     /// A physical press and its release with no logical event, as a dead key leaves it.
     fn physical(&mut self, command: &Value) -> Result<(), String> {
         let key = physical_key(command["key"].as_str().ok_or("physical needs \"key\"")?)?;
-        let mods = Chord::of(command)?.on(&self.platform);
+        let mods = Chord::of(command)?.on(self.rt.state.platform);
         for pressed in [true, false] {
             self.rt.physical_input(PhysicalInput::Key {
                 key,
@@ -161,7 +162,7 @@ impl Driver {
     fn click_letter(&mut self, command: &Value) -> Result<(), String> {
         let (start, end) = (index(command, "start")?, index(command, "end")?);
         let clicks = command["clicks"].as_u64().unwrap_or(1);
-        let held = Chord::of(command)?.on(&self.platform);
+        let held = Chord::of(command)?.on(self.rt.state.platform);
         // The text is laid out and the hit test reads the last frame.
         self.rt.frame(0.0);
         let (x, y) = self.letter_point(start, end)?;
@@ -248,8 +249,8 @@ impl Chord {
     /// The chord as a window of `platform` reports it: Cmd is the Logo key on macOS and Ctrl on the others, and `cmd`
     /// is set along with it, as `Mods` has it. This is what a physical key or a held modifier carries, which the
     /// app's own handlers read.
-    fn on(&self, platform: &str) -> Mods {
-        self.with(platform == "macos")
+    fn on(&self, platform: Platform) -> Mods {
+        self.with(platform == Platform::MacOs)
     }
 
     /// The chord as Rune's own key handling of this machine reads it: Rune's editor commands follow the key platform

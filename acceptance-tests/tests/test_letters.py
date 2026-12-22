@@ -192,6 +192,37 @@ def test_a_word_inside_a_longer_one_is_not_the_context():
     assert span.start == len("замука м".encode())
 
 
+KELVIN = "\u212a"
+BREVE = "\u0306"
+
+
+def test_a_latin_letter_beside_a_word_ends_it_as_it_ends_the_engines_word():
+    stored = "он+а" + KELVIN + "."
+    assert unicodedata.normalize("NFC", stored).startswith("он+аK")
+    assert picked(stored, locate_fragment(stored, "она" + ACUTE)) == "он+а"
+    assert picked(stored, locate(stored, '"а' + ACUTE + '"', "она" + ACUTE)) == "+а"
+
+
+def test_a_word_inside_a_longer_one_of_other_letters_is_not_the_context():
+    stored = "other the"
+    span = locate(stored, '"e"', "the", stress_language=False)
+    assert span.start == len("other th")
+
+
+@pytest.mark.parametrize(
+    ("stored", "taken"),
+    [
+        ("у" + BREVE + "ха", "а"),
+        ("и" + BREVE + "ра", "а"),
+        ("ў" + "ха", "а"),
+        ("е" + "\u0308" + "ж", "е" + "\u0308"),
+        ("м" + HELD + "ука", "у"),
+    ],
+)
+def test_the_first_vowel_is_the_first_the_engine_reads_as_one(stored, taken):
+    assert picked(stored, locate(stored, "first vowel", stored)) == taken
+
+
 def test_a_context_that_occurs_twice_is_ambiguous():
     with pytest.raises(LocatorError, match="occurs 2 times"):
         locate("мука и мука", '"у"', "мука")

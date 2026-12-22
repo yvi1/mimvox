@@ -167,9 +167,13 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
   5. each match of `_PHONEMES` in the result counts as one sign that is not a letter.
 
   `_SENTENCE_START` looks back at most 20 characters of that text, as `take_marks` does.
+
+  Its `\w`, `\d` and `[^\W\d_]` are Python's classes, which Rust's `char` methods do not match. `stress.rs` builds them
+  from `unicode-general-category` (Apache-2.0, already in `Cargo.lock` through `rmcp`), the second new direct
+  dependency of the desktop crate.
 - `words(text)`: **words** split as `_RUN` splits them after graves are dropped. Cyrillic letters, apostrophes,
   acutes, graves and each `+` that `_PLUS` takes form a **word**; anything else, another `+` included, ends one. Each **word** comes with its byte range.
-- `stressed(text, word)`: the stressed vowels and the marks that make them, by the rules of `_PLUS`, `_SPACING_ACUTE`
+- `stressed(word)`: the stressed vowels and the marks that make them, by the rules of `_PLUS`, `_SPACING_ACUTE`
   and `_read`, including `_SENTENCE_START` for capitals. A capital that a `+` or acute hides is reported as hidden. A
   `+` that `_PLUS` takes but `_read` drops (`+О`, the only letter of a capital **word**) is reported as no stress.
 - `target(text, selection)`: the **target vowel** for the button and the shortcut, or none. A `+` that `_PLUS` takes before a

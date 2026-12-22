@@ -11,6 +11,10 @@ already records Rune patches. A review of the plan found that ADR 0001 misstated
 reading marks. ADR 0003 supersedes it; ADR 0001 stays unchanged as a record. The user accepted ADR 0003 on
 2026-12-22.
 
+The owner's answer on issue #488 (2026-12-22) revised the plan: the Stress action writes a real U+0301 and nothing
+is drawn from a `+`. ADR 0002 and ADR 0003 stay in force: the app still reads marks as the engine does, to find and
+move a word's stress, though ADR 0003's "to draw accents" no longer applies. No ADR was added.
+
 ## In-Force ADRs Reviewed
 
 - `adr/0002-acceptance-tests-drive-a-headless-app.md` (accepted).

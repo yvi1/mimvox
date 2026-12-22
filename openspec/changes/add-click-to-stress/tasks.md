@@ -34,7 +34,7 @@ it in the same task.
 - [x] 2.2 Make an English copy for the issue: English interface, Russian and Ukrainian only in the edited text. Keep the Russian copy for the user
 - [x] 2.3 Draft a short issue for `tarpetos/mimvox`. It covers the Stress button, shortcut and stress-click, and the drawn accents. It proposes the four English texts of design D7 and asks two questions: Patch 7, and whether to announce an action. Ask the user to approve the text, and open the issue only after approval
 - [x] 2.4 Record the owner's answer in `docs/superpowers/README.md`. It changed the behaviour (a real accent, no Rune patch, no Ctrl+click), so this change's artifacts were updated
-- [ ] 2.5 Bring both mockups in `docs/superpowers/demo/` in line with the new specs: the button and the shortcut write a real accent, a typed `+` shows as typed, no Ctrl/Cmd+click. Do not post them again unless the owner asks
+- [x] 2.5 Bring both mockups in `docs/superpowers/demo/` in line with the new specs: the button and the shortcut write a real accent, a typed `+` shows as typed, no Ctrl/Cmd+click. Do not post them again unless the owner asks
 
 ## 3. Mark reading in the app, pinned to the engine (ADR 0003, design D2, D9)
 

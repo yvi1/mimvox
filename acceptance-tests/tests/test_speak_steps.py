@@ -18,9 +18,10 @@ from steps.speak import (
     stress_button_is_shown,
     text_box_holds,
     text_box_shows,
+    user_presses_the_stress_button,
 )
 from support.app_driver import AppDriver
-from support.driver_process import DriverProcess
+from support.driver_process import DriverError, DriverProcess
 from support.letters import LocatorError
 
 
@@ -70,6 +71,22 @@ def test_a_button_outside_the_head_is_not_the_stress_button(app, monkeypatch):
     with pytest.raises(AssertionError, match="head has no stress button"):
         stress_button_is_shown(context)
     stress_button_is_hidden(context)
+
+
+# The stress button does nothing yet: Clear, a button of the same head, stands in to show the press lands.
+def test_the_press_step_presses_the_button_on_the_screen(app, monkeypatch):
+    monkeypatch.setattr(pages.speak, "STRESS_BUTTON", "speak-clear")
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    user_presses_the_stress_button(context)
+    stored_text_is(context, "")
+
+
+def test_the_press_step_fails_when_there_is_no_stress_button(app):
+    context = context_of(app)
+    speak_language_is(context, "English")
+    with pytest.raises(DriverError, match='cannot press "speak-stress"'):
+        user_presses_the_stress_button(context)
 
 
 @pytest.mark.parametrize("step", [stress_button_is_shown, stress_button_is_hidden])

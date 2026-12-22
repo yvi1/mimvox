@@ -49,6 +49,10 @@ class SpeakScreen:
         assert buttons, "the screen has no text box head"
         return STRESS_BUTTON in buttons
 
+    def press_stress_button(self) -> None:
+        """Clicks the stress button where it is drawn; a greyed-out one takes the click and does nothing."""
+        self.app.press_button(STRESS_BUTTON)
+
     def stored_text(self) -> str:
         """The text the app holds for the text box."""
         return self.app.text_box().stored_text

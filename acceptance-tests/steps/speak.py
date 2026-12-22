@@ -1,6 +1,6 @@
 """Steps on the Speak screen's language and text box."""
 
-from behave import given, then
+from behave import given, then, when
 
 
 @given("the Speak language is {language}")
@@ -62,6 +62,11 @@ def stress_button_is_shown(context):
 @then("the stress button is hidden")
 def stress_button_is_hidden(context):
     assert not context.speak.has_stress_button(), "the text box head shows the stress button"
+
+
+@when("the user presses the stress button")
+def user_presses_the_stress_button(context):
+    context.speak.press_stress_button()
 
 
 @then('the text box shows "{text}"')

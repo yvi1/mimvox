@@ -60,6 +60,15 @@ class Element:
         return self.help
 
 
+@dataclass(frozen=True)
+class WindowKey:
+    """The last key that reached the window's own key handler, and the modifiers the app saw with it."""
+
+    key: str
+    event_mods: frozenset[str]
+    held_mods: frozenset[str]
+
+
 class AppDriver:
     """Commands and observations, one method each. `process` is a started `DriverProcess`."""
 
@@ -94,7 +103,8 @@ class AppDriver:
         self._ask("set_app_language", code=code)
 
     def set_platform(self, platform: str) -> None:
-        """`linux`, `windows` or `macos`. The app has no platform value yet, so the driver only records it."""
+        """`linux`, `windows` or `macos`. The app has no platform value yet: the platform only decides which keys the
+        primary modifier holds for the app's own handlers (Ctrl on Linux and Windows, Cmd on macOS)."""
         self._ask("set_platform", platform=platform)
 
     def set_selection(self, start: int, end: int) -> None:
@@ -217,6 +227,13 @@ class AppDriver:
     def texts(self, within: str | None = None) -> list[str]:
         """What the window writes: the text of every text element."""
         return [e.text for e in self.elements(within) if e.text]
+
+    def window_key(self) -> WindowKey | None:
+        """The last key the focused control left to the window (focus outside the text box), or `None` if none came."""
+        key = self._ask("window_key")["window_key"]
+        if key is None:
+            return None
+        return WindowKey(key["key"], frozenset(key["event_mods"]), frozenset(key["held_mods"]))
 
     def clipboard(self) -> str | None:
         return self._ask("clipboard")["text"]

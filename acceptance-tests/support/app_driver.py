@@ -144,9 +144,6 @@ class AppDriver:
         """Clicks the letter at bytes `start:end` of the stored text, a little before its middle."""
         self._ask("click", start=start, end=end, clicks=clicks, mods=list(mods))
 
-    def stress_click(self, start: int, end: int) -> None:
-        self.click(start, end, mods=[PRIMARY])
-
     def double_click(self, start: int, end: int) -> None:
         self.click(start, end, clicks=2)
 

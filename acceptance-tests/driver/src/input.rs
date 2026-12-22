@@ -1,7 +1,7 @@
 //! What the user does: keys, clicks, hovering, buttons and the clipboard, as input to the runtime.
 //!
 //! A letter is named by its byte range in the stored text; the point to click comes from where the runtime's own
-//! hit test puts the boundary after it, so a drawn accent moves the click with it.
+//! hit test puts the boundary after it.
 
 use rune::{Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode};
 use serde_json::{Value, json};

@@ -86,11 +86,13 @@ in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's re
   scenario, so no scenario sees the state of another.
 - The runner talks to it with one JSON object per line: commands on stdin, answers on stdout. A command answers once
   the app has settled. `support/app_driver.py` is the Python client; it names what a user does (set the language, place
-  a caret, press keys, click, stress-click, paste, undo) and what a user sees (the stored text, the drawn text, the caret
+  a caret, press keys, click, paste, undo) and what a user sees (the stored text, the drawn text, the caret
   and selection, the element tree and captions, the tooltip on show, the clipboard, `speak-text.txt`, what the engine was asked
   to speak).
-- `support/letters.py` turns "the "у" of "мука"" into byte ranges of the stored text. `support/keyboards.py` holds the
-  table of what a window sends for the apostrophe key on each platform and keyboard layout.
+- `support/letters.py` turns "the "у" of "мука"" into byte ranges of the stored text, which is what the text box
+  shows: a typed `+` is a character of its own, and an accented vowel is the vowel and its acute.
+  `support/keyboards.py` holds the table of what a window sends for the apostrophe key on each platform and keyboard
+  layout.
 - The app's real engine client talks to a recording fake engine (`driver/fake_engine/`), run with the Python that runs
   the suite, so no model, no runtime folder and no network are needed.
 

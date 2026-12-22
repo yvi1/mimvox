@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_normalization::char::{canonical_combining_class, compose, decompose_canonical};
 use unicode_normalization::{IsNormalized, is_nfc_quick};
 
@@ -135,8 +136,22 @@ fn starts_sentence(before: &[Char]) -> bool {
         .iter()
         .rev()
         .take(20)
-        .find(|ch| ends_sentence(ch.c) || ch.c.is_alphanumeric() || ch.c == '_')
+        .find(|ch| ends_sentence(ch.c) || is_word(ch.c))
         .map_or(before.len() <= 20, |ch| ends_sentence(ch.c))
+}
+
+/// Python's `\w`, by general category: std's predicates also take some marks and symbols.
+fn is_word(c: char) -> bool {
+    c == '_' || is_letter(c) || get_general_category(c) == GeneralCategory::DecimalNumber
+}
+
+/// Python's `[^\W\d_]`: a letter, or a number that is not a decimal digit.
+fn is_letter(c: char) -> bool {
+    use GeneralCategory::*;
+    matches!(
+        get_general_category(c),
+        UppercaseLetter | LowercaseLetter | TitlecaseLetter | ModifierLetter | OtherLetter | LetterNumber | OtherNumber
+    )
 }
 
 /// Python's whitespace, which `strip()` and `\s` use, also has U+001C to U+001F.
@@ -154,7 +169,7 @@ fn pieces(text: &str) -> Vec<Range<usize>> {
     let mut before = [' '; 2];
     let chars = text[start..end].char_indices().map(|(i, c)| (start + i, Some(c))).chain([(end, None)]);
     for (n, (at, c)) in chars.enumerate() {
-        if c.is_none_or(|c| ".!?…".contains(before[0]) && is_space(before[1]) && c.is_alphabetic()) {
+        if c.is_none_or(|c| ".!?…".contains(before[0]) && is_space(before[1]) && is_letter(c)) {
             if sentence.1 > piece.1 && n - piece.1 > PIECE {
                 pieces.push(piece.0..sentence.0);
                 piece = sentence;
@@ -180,11 +195,10 @@ fn engine_chars(text: &str, piece: Range<usize>) -> Vec<Char> {
     chars.retain(|ch| ch.c != GRAVE);
     for i in 0..chars.len() {
         let after_fits = chars.get(i + 1).is_some_and(|next| is_vowel(next.c));
-        // Python's `\w` is a letter, a digit or `_`.
         let before_fits = i
             .checked_sub(1)
             .map(|j| chars[j].c)
-            .is_none_or(|c| is_cyrillic(c) || is_apostrophe(c) || !(c.is_alphanumeric() || matches!(c, '_' | '+')));
+            .is_none_or(|c| is_cyrillic(c) || is_apostrophe(c) || !(is_word(c) || c == '+'));
         if chars[i].c == '+' && after_fits && before_fits {
             chars[i].c = PLUS;
         }
@@ -655,6 +669,43 @@ mod tests {
         let word = words.last().unwrap();
         assert_eq!(&text[word.range.clone()], "м+ука");
         assert_eq!(&text[stressed(&text, word).marks[0].at.clone()], "+");
+    }
+
+    #[test]
+    fn a_circled_letter_does_not_hold_a_plus_back() {
+        assert_eq!(vowels("ⓐ+он"), [[0]]);
+    }
+
+    #[test]
+    fn a_circled_letter_is_passed_over_in_the_look_back() {
+        assert_eq!(vowels("ⓐ МінОборони"), [[3]]);
+    }
+
+    #[test]
+    fn a_superscript_digit_starts_a_piece() {
+        let text = format!("{}. ². ˊ{}МінОборони.", "м".repeat(2000), "—".repeat(19));
+        assert_eq!(name_vowels(&text), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_decimal_digit_starts_no_piece() {
+        let text = format!("x{}. ٣. ˊ{}МінОборони.", " ".repeat(1996), "—".repeat(19));
+        assert_eq!(name_vowels(&text), [3]);
+    }
+
+    #[test]
+    fn every_code_point_is_classed_as_python_classes_it() {
+        #[derive(serde::Deserialize)]
+        struct Classes {
+            fnv1a: String,
+        }
+        let engine: Classes =
+            serde_json::from_str(include_str!("../../../../engine/tests/stress_classes.json")).unwrap();
+        let digest = ('\0'..=char::MAX).fold(0xcbf2_9ce4_8422_2325_u64, |digest, c| {
+            let flags = u8::from(is_word(c)) | u8::from(is_letter(c)) << 1 | u8::from(is_space(c)) << 2;
+            (digest ^ u64::from(flags)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(format!("{digest:016x}"), engine.fnv1a);
     }
 
     fn hidden(text: &str) -> Option<usize> {

@@ -12,16 +12,21 @@ from steps.speak import (
     caret_is_at_the_end,
     caret_is_just_after,
     caret_is_just_before,
+    clipboard_holds,
+    engine_is_asked_to_speak,
     exact_ukrainian_stress_is_on,
     letters_are_selected,
     selection_is,
     speak_language_is,
+    speak_text_file_holds,
     stored_text_is,
     stress_button_is_greyed_out,
     stress_button_is_hidden,
     stress_button_is_shown,
     text_box_holds,
     text_box_shows,
+    user_copies_all_the_text,
+    user_generates_speech,
     user_presses_the_stress_button,
 )
 from support.app_driver import AppDriver
@@ -312,3 +317,99 @@ def test_the_end_state_steps_fail_when_the_text_has_no_such_letter(app, step):
     text_box_holds(context, "мука")
     with pytest.raises(LocatorError, match='no "у́" in "мука"'):
         step(context, '"у́"', "мука")
+
+
+@pytest.mark.parametrize("focused", [True, False])
+def test_the_copy_steps_pass_on_the_whole_stored_text(app, focused):
+    context = context_of(app)
+    text_box_holds(context, "Настоящая м+ука.")
+    app.set_focus(on=focused)
+    user_copies_all_the_text(context)
+    clipboard_holds(context, "Настоящая м+ука.")
+
+
+def test_the_copy_step_fails_when_not_all_the_text_gets_selected(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    app.set_selection(0, 0)
+    app.select_all = lambda: None
+    with pytest.raises(AssertionError, match=r"bytes 0\.\.0 selected, not 0\.\.8"):
+        user_copies_all_the_text(context)
+
+
+def test_the_clipboard_step_fails_on_an_empty_clipboard(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    app.copy = lambda: None
+    user_copies_all_the_text(context)
+    with pytest.raises(AssertionError, match="the clipboard is empty"):
+        clipboard_holds(context, "мука")
+
+
+# The text box holds what is expected, the clipboard does not: only the clipboard counts.
+def test_the_clipboard_step_fails_on_another_text(app):
+    context = context_of(app)
+    text_box_holds(context, "му́ка")
+    app.set_clipboard("мука")
+    with pytest.raises(AssertionError, match='the clipboard holds "мука", not "му́ка"'):
+        clipboard_holds(context, "му́ка")
+
+
+def test_the_speech_steps_pass_on_the_text_sent_and_saved(app):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    text_box_holds(context, "Настоящая м+ука.")
+    user_generates_speech(context)
+    engine_is_asked_to_speak(context, "Настоящая м+ука.")
+    speak_text_file_holds(context, "Настоящая м+ука.")
+
+
+def test_the_generate_step_fails_when_the_engine_is_asked_nothing(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    app.generate = lambda: None
+    with pytest.raises(AssertionError, match="asked the engine to speak nothing"):
+        user_generates_speech(context)
+
+
+# The app greys out Generate for an empty box.
+def test_the_generate_step_fails_on_an_empty_text_box(app):
+    context = context_of(app)
+    with pytest.raises(AssertionError, match="asked the engine to speak nothing"):
+        user_generates_speech(context)
+
+
+def test_the_engine_step_fails_without_generate(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    with pytest.raises(AssertionError, match=r"asked to speak \[\], not \['мука'\]"):
+        engine_is_asked_to_speak(context, "мука")
+
+
+def test_the_engine_step_fails_on_another_text(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    user_generates_speech(context)
+    with pytest.raises(AssertionError, match=r"asked to speak \['мука'\], not \['му́ка'\]"):
+        engine_is_asked_to_speak(context, "му́ка")
+
+
+def test_the_engine_step_fails_on_a_second_request(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    user_generates_speech(context)
+    user_generates_speech(context)
+    with pytest.raises(AssertionError, match=r"\['мука', 'мука'\], not \['мука'\]"):
+        engine_is_asked_to_speak(context, "мука")
+
+
+def test_the_saved_text_step_fails_when_there_is_no_file(app):
+    with pytest.raises(AssertionError, match=r"there is no speak-text\.txt"):
+        speak_text_file_holds(context_of(app), "мука")
+
+
+def test_the_saved_text_step_fails_on_another_text(app):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    with pytest.raises(AssertionError, match=r'speak-text\.txt holds "мука", not "му́ка"'):
+        speak_text_file_holds(context, "му́ка")

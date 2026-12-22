@@ -10,6 +10,8 @@ const GRAVE: char = '\u{300}';
 const PLUS: char = '\0';
 /// The engine removes this sign from the text, then holds each phoneme group with it.
 const HELD: char = '\u{e000}';
+/// Stored characters that are read as a grave, which is dropped, or not at all. NFC makes U+0340 a U+0300.
+const UNREAD: [char; 3] = [GRAVE, '\u{340}', HELD];
 /// `PIECE` of the engine's `omnivoice_text.py`, in characters.
 const PIECE: usize = 2000;
 
@@ -42,6 +44,8 @@ pub fn words(text: &str) -> Vec<Word> {
 fn piece_words(text: &str, piece: Range<usize>) -> Vec<Word> {
     let read = engine_chars(text, piece.clone());
     let mut next = 0;
+    // Where the previous word ends.
+    let mut taken = piece.start;
     read.split(|ch| !in_word(ch.c))
         .filter_map(|run| {
             let from = next;
@@ -56,8 +60,12 @@ fn piece_words(text: &str, piece: Range<usize>) -> Vec<Word> {
             let (from_byte, to_byte) = (first.at.start, own.next_back().unwrap_or(first).at.end);
             // A grave that NFC joined to the letter before stays with that letter.
             let previous = read[..from].last().map_or(0, |ch| ch.at.end);
-            let start = text[..from_byte].trim_end_matches(GRAVE).len().max(previous.min(from_byte));
-            let end = text.len() - text[to_byte..].trim_start_matches(GRAVE).len();
+            // The word takes the graves on both its sides, up to the farthest one.
+            let before = &text[text[..from_byte].trim_end_matches(UNREAD).len()..from_byte];
+            let after = &text[to_byte..text.len() - text[to_byte..].trim_start_matches(UNREAD).len()];
+            let start = (from_byte - before.trim_start_matches(HELD).len()).max(previous.max(taken).min(from_byte));
+            let end = to_byte + after.trim_end_matches(HELD).len();
+            taken = end;
             Some(Word { range: start..end, letters, piece: piece.clone(), run: from..from + run.len() })
         })
         .collect()
@@ -390,6 +398,32 @@ mod tests {
     }
 
     #[test]
+    fn a_grave_stays_with_its_word_however_it_is_stored() {
+        for word in ["а\u{340}", "а\u{e000}\u{300}", "а\u{300}\u{e000}\u{340}", "\u{340}а", "\u{300}\u{e000}а"] {
+            assert_eq!(stored(word), [word], "{word:?}");
+        }
+    }
+
+    #[test]
+    fn a_held_sign_with_no_grave_beyond_it_is_outside_the_word() {
+        assert_eq!(stored("\u{e000}а\u{e000} \u{e000}б\u{300}\u{e000}"), ["а", "б\u{300}"]);
+    }
+
+    #[test]
+    fn a_grave_that_nfc_joined_to_a_letter_stays_outside_the_next_word() {
+        assert_eq!(stored("пе\u{340}р"), ["п", "р"]);
+    }
+
+    #[test]
+    fn a_grave_that_two_words_reach_goes_to_the_first() {
+        // NFC joins the diaeresis across the dot below, which ends the word.
+        for grave in ['\u{300}', '\u{340}'] {
+            let first = format!("е\u{323}\u{308}{grave}");
+            assert_eq!(stored(&format!("{first}е")), [first.as_str(), "е"], "{grave:?}");
+        }
+    }
+
+    #[test]
     fn a_private_use_held_sign_in_the_text_is_not_read() {
         assert_eq!(split("он\u{e000}+а"), [("он\u{e000}+а", "она".to_owned())]);
         assert_eq!(vowels("2\u{e000}+угол"), [Vec::<usize>::new()]);
@@ -457,8 +491,8 @@ mod tests {
     #[test]
     fn no_two_words_share_stored_bytes() {
         let signs = [
-            'е', 'я', 'ѓ', 'á', '+', ' ', '[', '\u{301}', '\u{300}', '\u{308}', '\u{323}', '\u{344}', '\u{345}',
-            '\u{e000}',
+            'е', 'я', 'ѓ', 'á', '+', ' ', '[', '\u{301}', '\u{300}', '\u{308}', '\u{323}', '\u{340}', '\u{344}',
+            '\u{345}', '\u{e000}',
         ];
         let mut texts = vec![String::new()];
         for _ in 0..4 {

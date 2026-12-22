@@ -262,10 +262,39 @@ def test_book_mode_shows_the_book_panel_and_text_mode_the_text_box(app):
     assert app.element("speak-text") is not None
 
 
-def test_the_platform_is_taken_and_a_bad_mode_is_refused(app):
-    app.set_platform("macos")
+def test_a_bad_mode_is_refused(app):
     with pytest.raises(DriverError, match="needs"):
         app.set_mode("both")
+
+
+def stress_tooltip(app):
+    app.hover("speak-stress")
+    return app.tooltip()
+
+
+@pytest.mark.parametrize(
+    ("platform", "keys", "other", "other_keys"),
+    [
+        ("macos", "Cmd+'", "linux", "Ctrl+'"),
+        ("linux", "Ctrl+'", "macos", "Cmd+'"),
+        ("windows", "Ctrl+'", "macos", "Cmd+'"),
+    ],
+)
+def test_the_app_names_the_stress_shortcut_of_the_platform(app, platform, keys, other, other_keys):
+    app.set_language("ru")
+    app.set_platform(other)
+    assert stress_tooltip(app) == f"Stress this vowel ({other_keys})"
+    app.set_platform(platform)
+    assert stress_tooltip(app) == f"Stress this vowel ({keys})"
+
+
+@pytest.mark.parametrize("platform", ["freebsd", "macOS", ""])
+def test_a_platform_the_app_does_not_know_is_refused_and_changes_nothing(app, platform):
+    app.set_language("ru")
+    app.set_platform("macos")
+    with pytest.raises(DriverError, match="no platform"):
+        app.set_platform(platform)
+    assert stress_tooltip(app) == "Stress this vowel (Cmd+')"
 
 
 def test_tab_leaves_the_text_box_and_space_presses_what_has_the_focus(app):

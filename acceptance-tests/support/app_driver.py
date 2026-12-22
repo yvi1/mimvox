@@ -102,8 +102,8 @@ class AppDriver:
         self._ask("set_app_language", code=code)
 
     def set_platform(self, platform: str) -> None:
-        """`linux`, `windows` or `macos`. The app has no platform value yet: the platform only decides which keys the
-        primary modifier holds for the app's own handlers (Ctrl on Linux and Windows, Cmd on macOS)."""
+        """`linux`, `windows` or `macos`: the app's own platform value, so it decides how the app names its shortcuts
+        and which keys the primary modifier holds for its handlers (Ctrl on Linux and Windows, Cmd on macOS)."""
         self._ask("set_platform", platform=platform)
 
     def set_selection(self, start: int, end: int) -> None:

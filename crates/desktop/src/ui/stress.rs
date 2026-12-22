@@ -9,6 +9,8 @@ const GRAVE: char = '\u{300}';
 const PLUS: char = '\0';
 /// The engine removes this sign from the text, then holds each phoneme group with it.
 const HELD: char = '\u{e000}';
+/// `PIECE` of the engine's `omnivoice_text.py`, in characters.
+const PIECE: usize = 2000;
 
 pub fn applies(lang: &str) -> bool {
     matches!(lang, "uk" | "ru" | "be")
@@ -24,12 +26,18 @@ pub struct Char {
 pub struct Word {
     pub range: Range<usize>,
     pub letters: Vec<Char>,
-    /// Its place in the text as read, which NFC can order differently from the bytes.
+    /// The bytes of the piece the engine reads the word in.
+    piece: Range<usize>,
+    /// Its place in that piece as read, which NFC can order differently from the bytes.
     run: Range<usize>,
 }
 
 pub fn words(text: &str) -> Vec<Word> {
-    let read = engine_chars(text);
+    pieces(text).into_iter().flat_map(|piece| piece_words(text, piece)).collect()
+}
+
+fn piece_words(text: &str, piece: Range<usize>) -> Vec<Word> {
+    let read = engine_chars(text, piece.clone());
     let mut next = 0;
     read.split(|ch| !in_word(ch.c))
         .filter_map(|run| {
@@ -43,7 +51,7 @@ pub fn words(text: &str) -> Vec<Word> {
             let previous = read[..from].last().map_or(0, |ch| ch.at.end);
             let start = text[..run[0].at.start].trim_end_matches(GRAVE).len().max(previous.min(run[0].at.start));
             let end = text.len() - text[run[run.len() - 1].at.end..].trim_start_matches(GRAVE).len();
-            Some(Word { range: start..end, letters, run: from..from + run.len() })
+            Some(Word { range: start..end, letters, piece: piece.clone(), run: from..from + run.len() })
         })
         .collect()
 }
@@ -77,7 +85,7 @@ impl Stresses {
 }
 
 pub fn stressed(text: &str, word: &Word) -> Stresses {
-    let read = engine_chars(text);
+    let read = engine_chars(text, word.piece.clone());
     let mut marks = Vec::new();
     let mut letter = 0;
     for (i, ch) in read.iter().enumerate().take(word.run.end).skip(word.run.start) {
@@ -120,18 +128,53 @@ fn capital_stress(letters: &[Char], starts_sentence: bool) -> Option<usize> {
     (is_vowel(letters[capital].c) && letters.iter().any(|l| l.c.is_lowercase()) && !name).then_some(capital)
 }
 
+/// The engine's `_SENTENCE_START`, which `take_marks` lets look back 20 characters.
 fn starts_sentence(before: &[Char]) -> bool {
     let ends_sentence = |c: char| ".!?…:\n".contains(c);
     before
         .iter()
         .rev()
+        .take(20)
         .find(|ch| ends_sentence(ch.c) || ch.c.is_alphanumeric() || ch.c == '_')
-        .is_none_or(|ch| ends_sentence(ch.c))
+        .map_or(before.len() <= 20, |ch| ends_sentence(ch.c))
 }
 
-/// The text as the engine's `take_marks` splits it: prepared, no graves, stress pluses as `PLUS`, acutes resolved.
-fn engine_chars(text: &str) -> Vec<Char> {
-    let mut chars = nfc(text);
+/// Python's whitespace, which `strip()` and `\s` use, also has U+001C to U+001F.
+fn is_space(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '\u{1c}'..='\u{1f}')
+}
+
+/// The bytes the engine reads one by one: Generate's trim, then whole sentences up to `PIECE`, as `_pieces` cuts them.
+fn pieces(text: &str) -> Vec<Range<usize>> {
+    let start = text.len() - text.trim_start_matches(is_space).len();
+    let end = start + text[start..].trim_end_matches(is_space).len();
+    let mut pieces = Vec::new();
+    // Where the current piece and its last sentence begin, as byte and character offsets.
+    let (mut piece, mut sentence) = ((start, 0), (start, 0));
+    let mut before = [' '; 2];
+    let chars = text[start..end].char_indices().map(|(i, c)| (start + i, Some(c))).chain([(end, None)]);
+    for (n, (at, c)) in chars.enumerate() {
+        if c.is_none_or(|c| ".!?…".contains(before[0]) && is_space(before[1]) && c.is_alphabetic()) {
+            if sentence.1 > piece.1 && n - piece.1 > PIECE {
+                pieces.push(piece.0..sentence.0);
+                piece = sentence;
+            }
+            sentence = (at, n);
+        }
+        if let Some(c) = c {
+            before = [before[1], c];
+        }
+    }
+    pieces.push(piece.0..end);
+    pieces
+}
+
+/// A piece as the engine's `take_marks` splits it: prepared, no graves, stress pluses as `PLUS`, acutes resolved.
+fn engine_chars(text: &str, piece: Range<usize>) -> Vec<Char> {
+    let mut chars = nfc(&text[piece.clone()]);
+    for ch in &mut chars {
+        ch.at = ch.at.start + piece.start..ch.at.end + piece.start;
+    }
     chars.retain(|ch| ch.c != HELD);
     hold_phonemes(&mut chars);
     chars.retain(|ch| ch.c != GRAVE);
@@ -180,9 +223,9 @@ fn is_phonemes(inside: &str) -> bool {
         [b'A' | b'E' | b'I' | b'O' | b'U', second, b'0'..=b'2'] => second.is_ascii_uppercase(),
         _ => false,
     };
-    let tokens = || inside.split(char::is_whitespace).filter(|token| !token.is_empty());
-    !inside.starts_with(char::is_whitespace)
-        && !inside.ends_with(char::is_whitespace)
+    let tokens = || inside.split(is_space).filter(|token| !token.is_empty());
+    !inside.starts_with(is_space)
+        && !inside.ends_with(is_space)
         && tokens().all(is_phoneme)
         && tokens().any(is_stressed)
 }
@@ -448,6 +491,40 @@ mod tests {
     }
 
     #[test]
+    fn a_written_mark_wins_over_a_capital() {
+        assert_eq!(marks("зАм+ок"), [(Kind::Plus, 3, "+")]);
+        assert_eq!(marks("зАмо\u{301}к"), [(Kind::Acute, 3, "\u{301}")]);
+    }
+
+    #[test]
+    fn an_all_caps_word_reads_a_written_mark() {
+        assert_eq!(marks("ЗАМ+ОК"), [(Kind::Plus, 3, "+")]);
+        assert_eq!(marks("ЗАМО\u{301}К"), [(Kind::Acute, 3, "\u{301}")]);
+    }
+
+    #[test]
+    fn a_grave_is_no_stress() {
+        assert_eq!(marks("за\u{300}мок"), []);
+    }
+
+    #[test]
+    fn an_apostrophe_does_not_count_as_the_first_letter() {
+        assert_eq!(marks("'Омут"), []);
+    }
+
+    #[test]
+    fn a_plus_after_an_apostrophe_is_a_stress() {
+        for word in ["м'+ясо", "м’+ясо", "мʼ+ясо"] {
+            assert_eq!(marks(word), [(Kind::Plus, 2, "+")], "{word}");
+        }
+    }
+
+    #[test]
+    fn each_side_of_a_non_breaking_hyphen_has_its_own_stress() {
+        assert_eq!(vowels("з+амок\u{2011}пала\u{301}тка"), [[1], [3]]);
+    }
+
+    #[test]
     fn a_name_in_mid_sentence_keeps_its_capital() {
         for text in ["від МінОборони", "Іван, МінОборони", "2 МінОборони", "_ МінОборони", "ʼ МінОборони"]
         {
@@ -465,6 +542,31 @@ mod tests {
     }
 
     #[test]
+    fn a_sentence_start_is_looked_for_20_characters_back() {
+        for (before, stressed) in [("", 20), (".", 19)] {
+            let near = format!("{before}{}МінОборони", "—".repeat(stressed));
+            let far = format!("{before}{}МінОборони", "—".repeat(stressed + 1));
+            assert_eq!(vowels(&near), [[3]], "{near}");
+            assert_eq!(vowels(&far), [Vec::<usize>::new()], "{far}");
+        }
+    }
+
+    #[test]
+    fn outer_spaces_are_left_out_of_the_look_back() {
+        let text = format!("{}МінОборони ", " \t\u{a0}".repeat(7));
+        assert_eq!(vowels(&text), [[3]]);
+        assert_eq!(stored(&text), ["МінОборони"]);
+    }
+
+    #[test]
+    fn outer_separators_that_python_strips_are_left_out() {
+        for separator in ['\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}'] {
+            let text = format!("{}МінОборони", String::from(separator).repeat(21));
+            assert_eq!(vowels(&text), [[3]], "{separator:?}");
+        }
+    }
+
+    #[test]
     fn a_phoneme_group_counts_as_one_sign() {
         // U+212A is the Kelvin sign, a `K` only after NFC.
         for group in ["[EY1]", "[B EY1 S]", "[HH AH0 L OW1]", "[B  EY1\tS]", "[\u{212a} EY1]", "[EY1] [OW2]"] {
@@ -473,10 +575,86 @@ mod tests {
     }
 
     #[test]
+    fn a_separator_that_python_reads_as_space_parts_phonemes() {
+        for separator in ['\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}'] {
+            let text = format!("[B{separator}EY1] МінОборони");
+            assert_eq!(vowels(&text), [[3]], "{separator:?}");
+        }
+    }
+
+    #[test]
     fn brackets_that_hold_no_phoneme_group_count_as_their_signs() {
         for text in ["[S T]", "[BEY1]", "[ EY1]", "[EY1 ]", "[EY3]", "[BBBB EY1]", "[ey1]", "[EY1,S]", "[EY1"] {
             assert_eq!(vowels(&format!("{text} МінОборони")), [Vec::<usize>::new()], "{text}");
         }
+    }
+
+    /// A first sentence, then a name that is stressed only if the engine starts a piece at the `ˊ`.
+    fn before_a_name(first: usize, end: &str) -> String {
+        format!("{}{end}ˊ{} МінОборони.", "м".repeat(first), " —".repeat(9))
+    }
+
+    /// The stressed vowels of the name `before_a_name` puts last.
+    fn name_vowels(text: &str) -> Vec<usize> {
+        vowels(text).pop().unwrap()
+    }
+
+    #[test]
+    fn a_text_over_2000_characters_is_cut_between_sentences() {
+        assert_eq!(name_vowels(&before_a_name(1968, ". ")), [3]);
+    }
+
+    #[test]
+    fn a_text_of_2000_characters_is_read_whole() {
+        assert_eq!(name_vowels(&before_a_name(1967, ". ")), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_piece_is_cut_after_a_sentence_end_before_a_space() {
+        for end in [". ", "! ", "? ", "… ", ".\n", ".\u{1c}"] {
+            assert_eq!(name_vowels(&before_a_name(2000, end)), [3], "{end:?}");
+        }
+    }
+
+    #[test]
+    fn a_piece_is_not_cut_inside_a_sentence() {
+        for end in [": ", "; ", ".", " "] {
+            assert_eq!(name_vowels(&before_a_name(2000, end)), Vec::<usize>::new(), "{end:?}");
+        }
+    }
+
+    #[test]
+    fn a_piece_is_not_cut_before_a_sign() {
+        let text = format!("{}. {} МінОборони", "м".repeat(2000), "—".repeat(19));
+        assert_eq!(name_vowels(&text), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_piece_takes_every_sentence_that_fits() {
+        let after_a_long_sentence = before_a_name(1, ". ");
+        for text in [
+            format!("{after_a_long_sentence} {}.", "м".repeat(2000)),
+            format!("{}. {after_a_long_sentence}", "м".repeat(2000)),
+        ] {
+            let words = words(&text);
+            let name = words.iter().find(|w| w.letters.len() == 10).unwrap();
+            assert_eq!(stressed(&text, name).vowels(), Vec::<usize>::new());
+        }
+    }
+
+    #[test]
+    fn outer_spaces_do_not_count_toward_a_piece() {
+        let text = format!("{}{}", " ".repeat(100), before_a_name(1967, ". "));
+        assert_eq!(name_vowels(&text), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn a_word_in_a_later_piece_keeps_its_stored_bytes() {
+        let text = format!("  {}. м+ука.", "м".repeat(2000));
+        let words = words(&text);
+        let word = words.last().unwrap();
+        assert_eq!(&text[word.range.clone()], "м+ука");
+        assert_eq!(&text[stressed(&text, word).marks[0].at.clone()], "+");
     }
 
     fn hidden(text: &str) -> Option<usize> {
@@ -503,15 +681,23 @@ mod tests {
     fn shared_cases() {
         #[derive(serde::Deserialize)]
         struct Case {
+            kind: String,
             text: String,
+            words: Vec<Expected>,
+        }
+        #[derive(serde::Deserialize, Debug, PartialEq)]
+        struct Expected {
+            word: String,
+            stressed: Vec<usize>,
         }
         let cases: Vec<Case> =
             serde_json::from_str(include_str!("../../../../engine/tests/stress_cases.json")).unwrap();
-        // Results are not compared until the app follows the engine's text preparation.
+        let read = |text: &str| -> Vec<Expected> {
+            let lower = |w: &Word| w.letters.iter().map(|l| l.c).collect::<String>().to_lowercase();
+            words(text).iter().map(|w| Expected { word: lower(w), stressed: stressed(text, w).vowels() }).collect()
+        };
         for case in &cases {
-            for word in words(&case.text) {
-                stressed(&case.text, &word);
-            }
+            assert_eq!(read(&case.text), case.words, "{}", case.kind);
         }
         println!("shared stress cases checked: {}", cases.len());
         assert!(!cases.is_empty());

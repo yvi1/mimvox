@@ -61,10 +61,25 @@ def app_count(stdout: str) -> int:
 def unchecked(runs: dict[str, CaseRun], total: int) -> list[str]:
     """What keeps each run from having checked all `total` cases; empty when they all did."""
     return [
-        f"the {name} checked {run.checked} of {total} shared cases:\n{run.output[-2000:].strip()}"
+        f"the {name} checked {run.checked} of {total} shared cases:\n{_tail(run)}"
         for name, run in runs.items()
         if run.checked != total
     ]
+
+
+def disagreements(runs: dict[str, CaseRun], total: int) -> list[str]:
+    """What keeps the runs from showing that all read all `total` cases as written; empty when they do.
+
+    Each test compares what it reads with the case's words and stressed vowels, so passing runs agree with each other.
+    """
+    if not total:
+        return ["there are no shared cases"]
+    failed = [f"the {name}'s run failed:\n{_tail(run)}" for name, run in runs.items() if not run.passed]
+    return unchecked(runs, total) + failed
+
+
+def _tail(run: CaseRun) -> str:
+    return run.output[-2000:].strip()
 
 
 def _output(done: subprocess.CompletedProcess[str]) -> str:

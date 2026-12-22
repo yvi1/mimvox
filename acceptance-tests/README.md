@@ -97,8 +97,8 @@ in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's re
 ## The shared stress cases
 
 The scenario on `engine/tests/stress_cases.json` needs no driver. `support/shared_case_runs.py` runs, from the
-repository root, the engine's `pytest` in the root project and the app's `cargo test`, and fails unless each checked
-every case:
+repository root, the engine's `pytest` in the root project and the app's `cargo test`. The `When` step fails unless each
+checked every case, the `Then` step unless each also passed:
 
 - the engine: `engine/tests/test_stress_cases.py`, counted from pytest's JUnit report;
 - the app: the one test `ui::stress::tests::shared_cases` of the desktop crate. It checks every case, prints

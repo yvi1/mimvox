@@ -44,7 +44,7 @@ it in the same task.
 - [x] 3.4 stress-marks: `Given the text's language is <…>` — [senior-qa] define it (no app code)
 - [x] 3.5 stress-marks: `When the engine prepares "…" and "…" for each speech model` — [senior-qa] call the engine's `normalize` with every backend name it knows → [senior-dev] add `engine/tests/test_stress_forms.py` (design D9) with no engine change → commit
 - [x] 3.6 stress-marks: `Then each speech model gets the same text for both` — [senior-qa] expected green at once, since the engine already does this. If it fails, stop and ask the user, because it would mean an engine change outside this change
-- [ ] 3.7 Code review of group 3
+- [x] 3.7 Code review of group 3
 
 ## 4. The stress button (stress-marks, stress-placement, design D1, D3, D4)
 
@@ -108,7 +108,7 @@ it in the same task.
 
 ## 10. Checks by hand
 
-- [ ] 10.1 Go through CONTRIBUTING "Licence matters at each release" and confirm that nothing in it is touched: models, Commercial mode, the mark, prices and what the app sends all stay as they are. Note the new direct dependency `unicode-normalization` (MIT or Apache-2.0), already in `Cargo.lock`
+- [ ] 10.1 Go through CONTRIBUTING "Licence matters at each release" and confirm that nothing in it is touched: models, Commercial mode, the mark, prices and what the app sends all stay as they are. Note the new direct dependencies `unicode-normalization` (MIT or Apache-2.0) and `unicode-general-category` (Apache-2.0), both already in `Cargo.lock`
 - [ ] 10.2 Ask the user to check by hand on macOS:
   - ⌘+' on the US, Russian, Ukrainian and Belarusian layouts;
   - the shortcut does nothing while an input method is composing;

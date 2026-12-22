@@ -31,14 +31,16 @@ class CaseRun:
 def run_engine_cases() -> CaseRun:
     with tempfile.TemporaryDirectory() as folder:
         report = Path(folder) / "report.xml"
-        done = _run(["uv", "run", *_offline(), "--group", "test", "pytest", ENGINE_TEST_FILE, f"--junitxml={report}"])
+        done = run_from_root(
+            ["uv", "run", *offline(), "--group", "test", "pytest", ENGINE_TEST_FILE, f"--junitxml={report}"]
+        )
         checked = engine_count(report.read_text(encoding="utf-8")) if report.is_file() else 0
     return CaseRun(checked, done.returncode == 0, _output(done))
 
 
 def run_app_cases() -> CaseRun:
-    command = ["cargo", "test", *_offline(), "-p", "mimvox", "--bin", "mimvox"]
-    done = _run([*command, "--", "--exact", APP_TEST, "--nocapture"])
+    command = ["cargo", "test", *offline(), "-p", "mimvox", "--bin", "mimvox"]
+    done = run_from_root([*command, "--", "--exact", APP_TEST, "--nocapture"])
     return CaseRun(app_count(done.stdout), done.returncode == 0, _output(done))
 
 
@@ -87,13 +89,22 @@ def _output(done: subprocess.CompletedProcess[str]) -> str:
     return done.stdout if done.returncode == 0 else done.stderr + done.stdout
 
 
-def _offline() -> list[str]:
+def offline() -> list[str]:
     return ["--offline"] if os.environ.get("MIMVOX_DRIVER_OFFLINE") else []
 
 
-def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
+def run_from_root(
+    command: list[str], *, stdin: str | None = None, variables: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     # uv would warn that the suite's own environment is not the engine's.
     environment = {name: value for name, value in os.environ.items() if name != "VIRTUAL_ENV"}
     return subprocess.run(
-        command, cwd=ROOT, env=environment, capture_output=True, text=True, encoding="utf-8", check=False
+        command,
+        cwd=ROOT,
+        env=environment | (variables or {}),
+        input=stdin,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
     )

@@ -1,0 +1,231 @@
+"""The Python client of the headless app driver's JSON protocol (design D8): what a user does and sees in Speak.
+
+A command answers once the app has settled. A failed command raises `DriverError` with the driver's own message; an
+observation never raises for something that is not there, it says so (`None`, an empty list).
+
+Letters are named by byte ranges of the stored text; `support.letters` turns "the "у" of "мука"" into them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from support.driver_process import DriverError, DriverProcess
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+PRIMARY = "primary"
+SHIFT = "shift"
+ALT = "alt"
+CTRL = "ctrl"
+
+
+@dataclass(frozen=True)
+class TextBox:
+    """The Speak text box as the user has it."""
+
+    stored_text: str
+    drawn_text: str | None
+    selection: tuple[int, int]
+    focused: bool
+
+    @property
+    def caret(self) -> int | None:
+        return self.selection[0] if self.selection[0] == self.selection[1] else None
+
+
+@dataclass(frozen=True)
+class Element:
+    """One live element of the window: a button, a text, the text box."""
+
+    key: str | None
+    path: str
+    role: str
+    label: str | None
+    help: str | None
+    text: str | None
+    focusable: bool
+    focused: bool
+
+    @property
+    def enabled(self) -> bool:
+        """A control that is greyed out is not focusable."""
+        return self.focusable
+
+    @property
+    def tooltip(self) -> str | None:
+        """What Rune shows when the pointer rests on it; the tooltip is not a node of the element tree."""
+        return self.help
+
+
+class AppDriver:
+    """Commands and observations, one method each. `process` is a started `DriverProcess`."""
+
+    def __init__(self, process: DriverProcess) -> None:
+        self.process = process
+
+    def _ask(self, name: str, /, **arguments: object) -> dict:
+        answer = self.process.request({**arguments, "cmd": name})
+        if answer.get("ok") is not True:
+            msg = f"{name}: {answer.get('error', answer)}"
+            raise DriverError(msg)
+        return answer
+
+    # Setting the app up
+
+    def set_text(self, text: str) -> None:
+        self._ask("set_text", text=text)
+
+    def set_language(self, code: str) -> None:
+        """The Speak language, by its code: `ru`, `uk`, `be`, `en`."""
+        self._ask("set_language", code=code)
+
+    def set_exact_stress(self, *, on: bool) -> None:
+        self._ask("set_exact_stress", on=on)
+
+    def set_mode(self, mode: str) -> None:
+        """`text` or `book`."""
+        self._ask("set_mode", mode=mode)
+
+    def set_app_language(self, code: str) -> None:
+        """The language of the app's own texts. The driver starts in English."""
+        self._ask("set_app_language", code=code)
+
+    def set_platform(self, platform: str) -> None:
+        """`linux`, `windows` or `macos`. The app has no platform value yet, so the driver only records it."""
+        self._ask("set_platform", platform=platform)
+
+    def set_selection(self, start: int, end: int) -> None:
+        """Puts the caret or the selection on bytes of the stored text."""
+        self._ask("set_selection", start=start, end=end)
+
+    def set_focus(self, *, on: bool) -> None:
+        """Gives the text box the keyboard focus, or clicks on plain content so that it has none."""
+        self._ask("set_focus", on=on)
+
+    def set_clipboard(self, text: str) -> None:
+        self._ask("set_clipboard", text=text)
+
+    # What the user does
+
+    def key(
+        self,
+        *,
+        text: str | None = None,
+        command: str | None = None,
+        named: str | None = None,
+        mods: Iterable[str] = (),
+        physical: str | None = None,
+        base: str | None = None,
+    ) -> None:
+        """One key as a window sends it: the logical event (`text`, `command` or `named`) with its physical key."""
+        given = {"text": text, "command": command, "named": named, "physical": physical, "base": base}
+        self._ask("key", mods=list(mods), **{name: value for name, value in given.items() if value is not None})
+
+    def physical_press(self, key: str, mods: Iterable[str] = ()) -> None:
+        """A physical key pressed and released with no logical event, as a dead key leaves it."""
+        self._ask("physical", key=key, mods=list(mods))
+
+    def type_text(self, text: str) -> None:
+        self._ask("type", text=text)
+
+    def click(self, start: int, end: int, *, clicks: int = 1, mods: Iterable[str] = ()) -> None:
+        """Clicks the letter at bytes `start:end` of the stored text, a little before its middle."""
+        self._ask("click", start=start, end=end, clicks=clicks, mods=list(mods))
+
+    def stress_click(self, start: int, end: int) -> None:
+        self.click(start, end, mods=[PRIMARY])
+
+    def double_click(self, start: int, end: int) -> None:
+        self.click(start, end, clicks=2)
+
+    def press_button(self, key: str) -> None:
+        """Presses the element with this key, where its centre is."""
+        self._ask("press", key=key)
+
+    def hover(self, key: str) -> None:
+        self._ask("hover", key=key)
+
+    def tab(self) -> None:
+        self.key(named="Tab", physical="Tab")
+
+    def press_space(self) -> None:
+        self.key(text=" ", physical="Space")
+
+    def insert_mark(self, mark: str) -> None:
+        """Opens Marks if it is closed and presses the item of `mark`, which must not be greyed out."""
+        self._ask("insert_mark", mark=mark)
+
+    def open_guide(self) -> None:
+        self._ask("open_guide")
+
+    def select_all(self) -> None:
+        self.key(command="a", mods=[PRIMARY], physical="KeyA")
+
+    def copy(self) -> None:
+        self.key(command="c", mods=[PRIMARY], physical="KeyC")
+
+    def paste(self, text: str) -> None:
+        """Puts `text` on the driver's clipboard and presses the paste shortcut."""
+        self.set_clipboard(text)
+        self.key(command="v", mods=[PRIMARY], physical="KeyV")
+
+    def undo(self) -> None:
+        self.key(command="z", mods=[PRIMARY], physical="KeyZ")
+
+    def redo(self) -> None:
+        self.key(command="z", mods=[PRIMARY, SHIFT], physical="KeyZ")
+
+    def generate(self) -> None:
+        """Presses Generate and waits for the fake engine to finish the speech."""
+        self._ask("generate")
+
+    # What the user sees
+
+    def text_box(self) -> TextBox:
+        answer = self._ask("observe")
+        selection = answer["selection"]
+        return TextBox(
+            stored_text=answer["stored_text"],
+            drawn_text=answer["drawn_text"],
+            selection=(selection["start"], selection["end"]),
+            focused=answer["focused"],
+        )
+
+    def elements(self, within: str | None = None) -> list[Element]:
+        """Every live element, or those at and under the one with key `within`."""
+        arguments = {} if within is None else {"within": within}
+        return [
+            Element(
+                key=e["key"],
+                path=e["path"],
+                role=e["role"],
+                label=e["label"],
+                help=e["help"],
+                text=e["text"],
+                focusable=e["focusable"],
+                focused=e["focused"],
+            )
+            for e in self._ask("elements", **arguments)["elements"]
+        ]
+
+    def element(self, key: str) -> Element | None:
+        return next((e for e in self.elements() if e.key == key), None)
+
+    def texts(self, within: str | None = None) -> list[str]:
+        """What the window writes: the text of every text element."""
+        return [e.text for e in self.elements(within) if e.text]
+
+    def clipboard(self) -> str | None:
+        return self._ask("clipboard")["text"]
+
+    def speak_text_file(self) -> str | None:
+        """`speak-text.txt` of the driver's data folder after a bounded wait for the background write."""
+        return self._ask("speak_text_file")["text"]
+
+    def asked_to_speak(self) -> list[str]:
+        """The text of each `tts.generate` the fake engine got."""
+        requests = self._ask("engine_requests")["requests"]
+        return [r["params"]["text"] for r in requests if r["method"] == "tts.generate"]

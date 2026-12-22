@@ -1,0 +1,238 @@
+import pytest
+
+from support.app_driver import PRIMARY, SHIFT, AppDriver
+from support.driver_process import DriverError, DriverProcess
+
+RU_HINT = "Wrong stress? Type + before the stressed vowel: м+ука."
+
+
+@pytest.fixture
+def app(driver_executable):
+    with DriverProcess(driver_executable) as process:
+        yield AppDriver(process)
+
+
+def span(text, letter, nth=0):
+    """The byte range of the `nth` occurrence of `letter` in `text`."""
+    index = -1
+    for _ in range(nth + 1):
+        index = text.index(letter, index + 1)
+    start = len(text[:index].encode())
+    return start, start + len(letter.encode())
+
+
+def test_the_text_box_starts_empty_focused_and_stored_as_drawn(app):
+    box = app.text_box()
+    assert (box.stored_text, box.drawn_text, box.selection, box.focused) == ("", "", (0, 0), True)
+
+
+def test_set_text_puts_the_caret_at_the_end_and_keeps_the_focus(app):
+    app.set_text("мука")
+    box = app.text_box()
+    assert (box.stored_text, box.drawn_text, box.caret, box.focused) == ("мука", "мука", 8, True)
+
+
+def test_set_selection_puts_the_caret_and_a_selection_on_bytes(app):
+    app.set_text("мука")
+    app.set_selection(2, 6)
+    assert app.text_box().selection == (2, 6)
+    app.set_selection(4, 4)
+    assert app.text_box().caret == 4
+
+
+def test_a_selection_inside_a_letter_is_refused(app):
+    app.set_text("мука")
+    with pytest.raises(DriverError, match="not in the text"):
+        app.set_selection(1, 2)
+
+
+def test_keys_move_the_caret_delete_and_undo(app):
+    app.set_text("мука")
+    app.key(named="Home", physical="Home")
+    app.key(named="Right", physical="ArrowRight")
+    assert app.text_box().caret == 2
+    app.key(named="Backspace", physical="Backspace")
+    assert app.text_box().stored_text == "ука"
+    app.undo()
+    assert app.text_box().stored_text == "мука"
+    app.redo()
+    assert app.text_box().stored_text == "ука"
+
+
+def test_typing_goes_into_the_text_box_one_character_at_a_time(app):
+    app.type_text("м+ука")
+    assert app.text_box().stored_text == "м+ука"
+
+
+def test_select_all_and_copy_fill_the_drivers_own_clipboard(app):
+    assert app.clipboard() is None
+    app.set_text("м+ука")
+    app.select_all()
+    app.copy()
+    assert app.clipboard() == "м+ука"
+
+
+def test_paste_takes_the_text_from_the_clipboard(app):
+    app.paste("вставка")
+    assert app.text_box().stored_text == "вставка"
+
+
+def test_a_click_puts_the_caret_next_to_the_letter_and_gives_the_focus(app):
+    app.set_text("мука")
+    app.set_focus(on=False)
+    assert app.text_box().focused is False
+    app.click(*span("мука", "у"))
+    box = app.text_box()
+    assert box.focused is True
+    assert box.caret == 2
+
+
+def test_a_click_reaches_a_letter_of_a_later_word(app):
+    app.set_text("мука мука")
+    for nth, caret in [(0, 2), (1, 11)]:
+        app.click(*span("мука мука", "у", nth))
+        assert app.text_box().caret == caret
+
+
+def test_a_double_click_selects_the_word(app):
+    app.set_text("мука борщ")
+    app.double_click(*span("мука борщ", "у"))
+    start, end = app.text_box().selection
+    assert "мука борщ".encode()[start:end].decode() == "мука"
+
+
+def test_a_click_with_the_primary_key_held_is_still_a_click_where_nothing_is_bound(app):
+    app.set_text("мука")
+    app.stress_click(*span("мука", "у"))
+    assert app.text_box().stored_text == "мука"
+
+
+def test_a_click_names_a_range_that_is_no_letter(app):
+    app.set_text("мука")
+    with pytest.raises(DriverError, match="no letter"):
+        app.click(5, 9)
+
+
+def test_a_physical_press_alone_and_a_logical_one_with_its_physical_key_reach_the_text_box(app):
+    app.set_text("мука")
+    app.physical_press("Quote", [PRIMARY])
+    app.key(command="'", mods=[PRIMARY], physical="Quote")
+    assert app.text_box().stored_text == "мука"
+
+
+def test_a_layout_key_the_driver_does_not_know_is_refused(app):
+    with pytest.raises(DriverError, match="no physical key"):
+        app.physical_press("Hyperspace")
+
+
+def test_a_button_is_pressed_by_its_key(app):
+    app.set_text("мука")
+    app.press_button("speak-clear")
+    assert app.text_box().stored_text == ""
+
+
+def test_a_button_that_does_not_exist_cannot_be_pressed(app):
+    with pytest.raises(DriverError, match='cannot press "speak-stress"'):
+        app.press_button("speak-stress")
+
+
+def test_a_button_is_enabled_when_the_app_enables_it(app):
+    undo = app.element("speak-undo")
+    assert undo.enabled is False
+    app.type_text("м")
+    assert app.element("speak-undo").enabled is True
+
+
+def test_a_tooltip_is_what_the_element_helps_with(app):
+    app.set_text("мука")
+    app.hover("speak-clear")
+    clear = app.element("speak-clear")
+    assert (clear.tooltip, clear.label) == ("Clear the text", "Clear the text")
+
+
+def test_an_element_that_is_not_there_is_none(app):
+    assert app.element("speak-stress") is None
+
+
+def test_marks_inserts_an_enabled_mark_at_the_caret_and_refuses_a_greyed_out_one(app):
+    app.set_language("ru")
+    app.set_text("мука")
+    app.set_selection(2, 2)
+    app.insert_mark("laugh")
+    assert app.text_box().stored_text == "м [laugh] ука"
+    with pytest.raises(DriverError, match="greyed out"):
+        app.insert_mark("whisper")
+
+
+def test_the_guide_opens_under_marks(app):
+    app.set_language("ru")
+    app.open_guide()
+    assert any("stress" in text.lower() for text in app.texts())
+
+
+def test_the_speak_language_changes_the_stress_caption(app):
+    app.set_text("мука")
+    app.set_language("ru")
+    assert RU_HINT in app.texts()
+    app.set_language("en")
+    assert not [t for t in app.texts() if "stress" in t.lower()]
+
+
+def test_exact_ukrainian_stress_changes_the_caption(app):
+    app.set_language("uk")
+    exact = [t for t in app.texts() if "stress" in t.lower()]
+    app.set_exact_stress(on=False)
+    plain = [t for t in app.texts() if "stress" in t.lower()]
+    assert exact != plain
+    assert len(exact) == len(plain) == 1
+
+
+def test_the_app_language_changes_the_apps_own_texts(app):
+    app.set_language("ru")
+    assert "Language" in app.texts()
+    app.set_app_language("uk")
+    assert "Мова" in app.texts()
+    app.set_app_language("en")
+    assert "Language" in app.texts()
+
+
+def test_book_mode_shows_the_book_panel_and_text_mode_the_text_box(app):
+    assert app.element("book-panel") is None
+    app.set_mode("book")
+    assert app.element("book-panel") is not None
+    app.set_mode("text")
+    assert app.element("speak-text") is not None
+
+
+def test_the_platform_is_taken_and_a_bad_mode_is_refused(app):
+    app.set_platform("macos")
+    with pytest.raises(DriverError, match="needs"):
+        app.set_mode("both")
+
+
+def test_tab_leaves_the_text_box_and_space_presses_what_has_the_focus(app):
+    app.key(named="Tab", mods=[SHIFT], physical="Tab")
+    assert app.text_box().focused is False
+    focused = [e.key for e in app.elements() if e.focused]
+    assert focused
+    while focused != ["speak-marks"]:
+        app.key(named="Tab", mods=[SHIFT], physical="Tab")
+        focused = [e.key for e in app.elements() if e.focused]
+    app.press_space()
+    assert app.element("speak-mark-laugh") is not None
+
+
+def test_generate_asks_the_engine_and_the_text_is_saved(app):
+    app.set_language("ru")
+    app.set_text("м+ука")
+    assert app.asked_to_speak() == []
+    app.generate()
+    assert app.asked_to_speak() == ["м+ука"]
+    assert app.speak_text_file() == "м+ука"
+    app.set_text("")
+    assert app.speak_text_file() is None
+
+
+def test_an_unknown_command_is_an_error(app):
+    with pytest.raises(DriverError, match="unknown command"):
+        app._ask("fly")

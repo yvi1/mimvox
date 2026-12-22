@@ -11,6 +11,8 @@ ORIGINAL = Path(__file__).resolve().parents[4] / "crates" / "desktop" / "example
 RECORD = os.environ.get("MIMVOX_FAKE_ENGINE_RECORD")
 BARRIER = "driver.barrier"
 LANGUAGES = ["ru", "uk", "be", "en"]
+# What the full install lists, with the Ukrainian extension that exact stress needs.
+COMPONENTS = ["speech", "omnivoice", "training", "translation", "native_accent", "music_removal", "ukrainian"]
 
 
 def load() -> ModuleType:
@@ -28,7 +30,7 @@ def main() -> int:
         data = original_hello()
         model = data["speech_models"][0]
         model.update(languages=LANGUAGES, design_languages=LANGUAGES, marks=["laugh"])
-        data["components"] = ["speech", "omnivoice"]
+        data["components"] = COMPONENTS
         return data
 
     def handle(data_dir: Path, req: dict) -> None:
@@ -37,6 +39,10 @@ def main() -> int:
                 record.write(json.dumps({"method": req.get("method"), "params": req.get("params") or {}}) + "\n")
         if req.get("method") == BARRIER:
             fake.send({"id": req.get("id"), "result": {}})
+            return
+        if req.get("method") == "text.language":
+            # No language is found in the text, so the language of Speak is the one a scenario sets.
+            fake.send({"id": req.get("id"), "result": {"language": None}})
             return
         original_handle(data_dir, req)
 

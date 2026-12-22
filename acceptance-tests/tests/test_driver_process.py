@@ -21,9 +21,10 @@ def test_start_reports_the_ready_line_and_stop_removes_the_folder(driver_executa
 
 def test_a_command_gets_its_answer(driver_executable):
     with DriverProcess(driver_executable) as driver:
-        answer = driver.request({"cmd": "set_text", "text": "м+ука"})
-    assert answer["ok"] is True
+        assert driver.request({"cmd": "set_text", "text": "м+ука"}) == {"ok": True}
+        answer = driver.request({"cmd": "observe"})
     assert answer["stored_text"] == "м+ука"
+    assert answer["drawn_text"] == "м+ука"
 
 
 def test_two_processes_use_different_folders(driver_executable):

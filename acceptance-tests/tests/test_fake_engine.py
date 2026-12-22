@@ -84,3 +84,13 @@ def test_the_record_is_in_the_drivers_own_folder_and_not_in_its_data_folder(driv
         driver.request({"cmd": "generate"})
         assert (driver.data_dir.parent / "engine-requests.jsonl").is_file()
         assert not (driver.data_dir / "engine-requests.jsonl").exists()
+
+
+def test_it_lists_the_components_of_a_full_install_with_exact_ukrainian_stress(engine):
+    ready, _, _ = engine
+    assert "ukrainian" in ready["data"]["components"]
+
+
+def test_it_finds_no_language_in_any_text(engine):
+    _, ask, _ = engine
+    assert ask("text.language", {"text": "Привіт, світе"})["result"] == {"language": None}

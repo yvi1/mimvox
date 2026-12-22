@@ -35,7 +35,9 @@ const NOTO_BOLD: &[u8] = include_bytes!("../../../crates/desktop/assets/fonts/No
 const ICON_PNG: &[u8] = include_bytes!("../../../crates/desktop/assets/icon.png");
 
 mod fake_engine;
+mod input;
 mod isolation;
+mod observe;
 mod session;
 
 fn main() {

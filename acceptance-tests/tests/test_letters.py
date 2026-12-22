@@ -203,6 +203,40 @@ def test_a_latin_letter_beside_a_word_ends_it_as_it_ends_the_engines_word():
     assert picked(stored, locate(stored, '"а' + ACUTE + '"', "она" + ACUTE)) == "+а"
 
 
+@pytest.mark.parametrize(
+    ("stored", "fragment", "before", "taken"),
+    [
+        ("он+а" + HELD + "X.", "она" + ACUTE, "", "он+а"),
+        ("он+а" + HELD + HELD + KELVIN, "она" + ACUTE, "", "он+а"),
+        ("X" + HELD + "она.", "она", "X" + HELD, "она"),
+    ],
+)
+def test_a_held_character_does_not_join_a_word_to_a_letter_of_another_word(stored, fragment, before, taken):
+    span = locate_fragment(stored, fragment)
+    start = len(before.encode())
+    assert (span.start, span.end) == (start, start + len(taken.encode()))
+
+
+@pytest.mark.parametrize(
+    ("stored", "part"),
+    [
+        ("он" + HELD + "+а.", "он"),
+        ("он" + HELD + "+а.", "а" + ACUTE),
+        ("он" + HELD + HELD + "+а.", "он" + HELD),
+        ("он" + HELD + ACUTE + ".", "он"),
+    ],
+)
+def test_a_held_character_inside_a_word_does_not_end_it(stored, part):
+    with pytest.raises(LocatorError, match="no "):
+        locate_fragment(stored, part)
+
+
+def test_a_word_with_a_held_character_inside_it_is_one_context():
+    stored = "Это он" + HELD + "+а."
+    span = locate_fragment(stored, "он" + HELD + "а" + ACUTE)
+    assert picked(stored, span) == "он" + HELD + "+а"
+
+
 def test_a_word_inside_a_longer_one_of_other_letters_is_not_the_context():
     stored = "other the"
     span = locate(stored, '"e"', "the", stress_language=False)

@@ -26,7 +26,8 @@ _PLUS = re.compile(r"(?:(?<=[" + _CYR + _APOS + r"])|(?<![\w+]))\+(?=[" + VOWELS
 _SPACING_ACUTE = re.compile(r"(?<=[" + VOWELS + r"])[´ˊ]")
 _RUN = re.compile(r"[" + _CYR + _APOS + r"\0\u0301]+")
 _MARKS_AFTER_VOWEL = frozenset({ACUTE, "´", "ˊ", GRAVE})
-_WORD_EXTRAS = frozenset(_APOS + HELD + "´ˊ")
+_WORD_EXTRAS = frozenset(_APOS + ACUTE + "´ˊ")
+_REMOVED = "removed"
 
 _ORDINALS = {
     "first": 1,
@@ -154,13 +155,16 @@ def _word_kinds(text: str) -> list[str | None]:
     """For each character of `text`, the kind of word it belongs to once prepared, or `None` for what is no word.
 
     The engine's words are runs of Cyrillic letters (`_RUN`), so a Latin letter or a digit beside one is another word's
-    and ends it; a character of a combining mark is of its cluster's.
+    and ends it; a character of a combining mark is of its cluster's. What the preparation leaves nothing of is
+    `_REMOVED`.
     """
     kinds: list[str | None] = []
     for _, cluster in _clusters(text):
         prepared = _prepared(cluster)
-        first = prepared[:1] or cluster[0]
-        if first in _WORD_EXTRAS or re.match(r"[" + _CYR + r"]", first):
+        first = prepared[:1]
+        if not first:
+            kind = _REMOVED
+        elif first in _WORD_EXTRAS or re.match(r"[" + _CYR + r"]", first):
             kind = "engine"
         elif first.isalnum():
             kind = "other"
@@ -168,6 +172,13 @@ def _word_kinds(text: str) -> list[str | None]:
             kind = None
         kinds += [kind] * len(cluster)
     return kinds
+
+
+def _inside_a_word(kinds: list[str | None], at: int) -> bool:
+    """Whether one word goes on across position `at`, as the engine sees it with the removed characters gone."""
+    before = next((kind for kind in reversed(kinds[:at]) if kind != _REMOVED), None)
+    after = next((kind for kind in kinds[at:] if kind != _REMOVED), None)
+    return before is not None and before == after
 
 
 def _occurrences(text: str, part: str) -> list[int]:
@@ -185,12 +196,7 @@ def _context(drawn: Drawn, context: str) -> tuple[int, int]:
     found = [
         at
         for at in _occurrences(text, context)
-        if not (kinds[at] and at > 0 and kinds[at - 1] == kinds[at])
-        and not (
-            kinds[at + len(context) - 1]
-            and at + len(context) < len(text)
-            and kinds[at + len(context)] == kinds[at + len(context) - 1]
-        )
+        if not _inside_a_word(kinds, at) and not _inside_a_word(kinds, at + len(context))
     ]
     if not found:
         msg = f'no "{context}" in the text, which the text box draws as "{text}"'

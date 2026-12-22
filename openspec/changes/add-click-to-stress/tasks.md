@@ -76,7 +76,7 @@ it in the same task.
 - [ ] 5.8 stress-display: `When the user moves the caret one character right` — [senior-qa] expected green
 - [ ] 5.9 stress-display: `Then the caret ends up just after the "…" of "…"` — [senior-qa]
 - [ ] 5.10 stress-display: `When the user double-clicks the "…" of "…"` — [senior-qa]
-- [ ] 5.11 stress-display: `Then the selection is the word "…"` — [senior-qa] red: only `у́`, `є́`, `я́` or `а́` is selected → [senior-dev] green: Patch 7 in vendored `runtime/selection/click.rs::unit_at` with `PATCH` comments, finding the neighbouring letter across combining marks, apostrophes and U+E000, and selecting across U+E000. Its regression tests for `му́ка`, `Він п’є́.`, `Это мо̀я́.` and `Это он\uE000а́.` (a literal U+E000) go in `crates/desktop`, and a "Patch 7" section goes in `crates/desktop/vendor/README.md` → commit
+- [ ] 5.11 stress-display: `Then the selection is the word "…"` — [senior-qa] red: only `у́`, `є́`, `я́` or `а́` is selected → [senior-dev] green: Patch 7 in vendored `runtime/selection/click.rs::unit_at` with `PATCH` comments, finding the neighbouring letter across combining marks, apostrophes and U+E000, and selecting across U+E000. Its regression tests for `му́ка`, `Він п’є́.`, `Это мо̀я́.` and `Это он\uE000а́.` (a literal U+E000), plus a negative one, `он+а\uE000X.`, where the selection is only `он+а` in stored bytes, go in `crates/desktop`, and a "Patch 7" section goes in `crates/desktop/vendor/README.md` → commit
 - [ ] 5.12 stress-display: `When the user moves the caret one word right` — [senior-qa] expected green, landing just after `у́`; if not, stop and ask, because rune-edit stays unpatched (design D6)
 - [ ] 5.13 Code review of group 5
 

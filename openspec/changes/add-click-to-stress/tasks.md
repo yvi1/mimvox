@@ -7,23 +7,23 @@ it in the same task.
 
 ## 1. First-time setup — skip this whole section if `acceptance-tests/` already exists
 
-- [ ] 1.1 Confirm the acceptance stack: `stack: python` is already in `openspec/config.yaml`, so nothing to add
-- [ ] 1.2 [senior-qa] Spike the headless app driver (ADR 0002, design D8). Build a Rust crate in `acceptance-tests/driver/` with its own empty `[workspace]`. It mirrors the crate-root modules, the `engine` alias, the assets and the direct dependencies of `crates/desktop/src/main.rs`, and the root manifest's patches (vendored Rune and winit), and it runs the Speak view in `Runtime::with_text`. From its first run it isolates itself: before `AppState` is built it sets `MIMVOX_DATA` to a new absolute temporary folder, and it calls `Runtime::use_clipboard` with its own `MemoryClipboard`. Done when one JSON command (`set_text`) on stdin gives the stored text back on stdout, and the user's data folder is untouched. If it cannot compile, record why in design.md Open Questions and switch to the `#[cfg(test)]` bridge, kept out of upstream PRs
-- [ ] 1.3 [senior-qa] Create `acceptance-tests/` at the repo root as an independent Python project (`behave>=1.2.7`, `behave-html-formatter`). Before the suite it builds the driver; for each scenario it starts one isolated driver process and stops it after
-- [ ] 1.4 [senior-qa] Copy the acceptance-test-authoring skill's `python` reference files verbatim into `acceptance-tests/`. See `references/python/SETUP.md` "Files to copy"; the destination filenames are load-bearing. The runner then extracts the Gherkin from every `spec.md` under `openspec/` into `acceptance-tests/.extracted/` and finds the extracted features, leaving out `openspec/changes/archive/`
-- [ ] 1.5 [senior-qa] Make the single test command always write an HTML report under `acceptance-tests/reports/`
-- [ ] 1.6 [senior-qa] Add the spec-lint command (extract, then `gherkin-lint .extracted`). Put `.extracted/`, `reports/` and `driver/target/` in `acceptance-tests/.gitignore`, never in the root `.gitignore`
-- [ ] 1.7 [senior-qa] Add the driver's fake engine: the app's real `engine-client` transport to a recording process based on `crates/desktop/examples/fake_engine.py`. It keeps the text of each `tts.generate`. Its speech model lists `ru`, `uk`, `be` and `en` and reads the mark `laugh`, and the driver selects it
-- [ ] 1.8 [senior-qa] Add the Python client for the driver's JSON protocol, with the commands and observations of design D8. The drawn text comes from `Runtime::text_fits()`, never from the state's `TextEdit::display()`
-- [ ] 1.9 [senior-qa] Add the letter locator, which turns "the "у" of "мука"" into byte offsets with the word rules of design D2. It also accepts "first", "last" and "fourth vowel", fragments spanning several engine words (`пла̀щ‑пала́тка`) and a digit prefix (`2угол`). Cover it with unit tests
-- [ ] 1.10 [senior-qa] Add the keyboard-layout table of design D8: for each platform and layout, the physical key `Quote` with the logical event the window sends, or no logical event (US-International on Windows)
-- [ ] 1.11 [senior-qa] Write `acceptance-tests/README.md`: how to run the suite and the lint, where the HTML report goes, how the driver is built and isolated, and that the folder is fork-only
-- [ ] 1.12 [senior-qa] Run `python run_acceptance.py --print-locations` and `--dry-run`. Done when all three features of this change are listed, nothing comes from `changes/archive/`, and every step is undefined
+- [x] 1.1 Confirm the acceptance stack: `stack: python` is already in `openspec/config.yaml`, so nothing to add
+- [x] 1.2 [senior-qa] Spike the headless app driver (ADR 0002, design D8). Build a Rust crate in `acceptance-tests/driver/` with its own empty `[workspace]`. It mirrors the crate-root modules, the `engine` alias, the assets and the direct dependencies of `crates/desktop/src/main.rs`, and the root manifest's patches (vendored Rune and winit), and it runs the Speak view in `Runtime::with_text`. From its first run it isolates itself: before `AppState` is built it sets `MIMVOX_DATA` to a new absolute temporary folder, and it calls `Runtime::use_clipboard` with its own `MemoryClipboard`. Done when one JSON command (`set_text`) on stdin gives the stored text back on stdout, and the user's data folder is untouched. If it cannot compile, record why in design.md Open Questions and switch to the `#[cfg(test)]` bridge, kept out of upstream PRs
+- [x] 1.3 [senior-qa] Create `acceptance-tests/` at the repo root as an independent Python project (`behave>=1.2.7`, `behave-html-formatter`). Before the suite it builds the driver; for each scenario it starts one isolated driver process and stops it after
+- [x] 1.4 [senior-qa] Copy the acceptance-test-authoring skill's `python` reference files verbatim into `acceptance-tests/`. See `references/python/SETUP.md` "Files to copy"; the destination filenames are load-bearing. The runner then extracts the Gherkin from every `spec.md` under `openspec/` into `acceptance-tests/.extracted/` and finds the extracted features, leaving out `openspec/changes/archive/`
+- [x] 1.5 [senior-qa] Make the single test command always write an HTML report under `acceptance-tests/reports/`
+- [x] 1.6 [senior-qa] Add the spec-lint command (extract, then `gherkin-lint .extracted`). Put `.extracted/`, `reports/` and `driver/target/` in `acceptance-tests/.gitignore`, never in the root `.gitignore`
+- [x] 1.7 [senior-qa] Add the driver's fake engine: the app's real `engine-client` transport to a recording process based on `crates/desktop/examples/fake_engine.py`. It keeps the text of each `tts.generate`. Its speech model lists `ru`, `uk`, `be` and `en` and reads the mark `laugh`, and the driver selects it
+- [x] 1.8 [senior-qa] Add the Python client for the driver's JSON protocol, with the commands and observations of design D8. The drawn text comes from `Runtime::text_fits()`, never from the state's `TextEdit::display()`
+- [x] 1.9 [senior-qa] Add the letter locator, which turns "the "у" of "мука"" into byte offsets with the word rules of design D2. It also accepts "first", "last" and "fourth vowel", fragments spanning several engine words (`пла̀щ‑пала́тка`) and a digit prefix (`2угол`). Cover it with unit tests
+- [x] 1.10 [senior-qa] Add the keyboard-layout table of design D8: for each platform and layout, the physical key `Quote` with the logical event the window sends, or no logical event (US-International on Windows)
+- [x] 1.11 [senior-qa] Write `acceptance-tests/README.md`: how to run the suite and the lint, where the HTML report goes, how the driver is built and isolated, and that the folder is fork-only
+- [x] 1.12 [senior-qa] Run `python run_acceptance.py --print-locations` and `--dry-run`. Done when all three features of this change are listed, nothing comes from `changes/archive/`, and every step is undefined
 - [ ] 1.13 Code review of group 1
 
 ## 2. Agreement with the owner, before any upstream PR
 
-- [ ] 2.1 Bring `docs/superpowers/demo/click-to-stress-shortcut-mockup.html` in line with the specs. That file is untracked; do not commit it:
+- [x] 2.1 Bring `docs/superpowers/demo/click-to-stress-shortcut-mockup.html` in line with the specs. That file is untracked; do not commit it:
   - the button, shortcut and stress-click keep the caret and selection on the same letters;
   - a word includes graves (U+0300);
   - capitals count by the engine's rule;
@@ -31,8 +31,8 @@ it in the same task.
   - `+` is drawn as an accent, also with an acute or a grave after the vowel;
   - `2уг+ол` is allowed and the `у` of `2угол` is not;
   - Belarusian is included
-- [ ] 2.2 Make an English copy for the issue: English interface, Russian and Ukrainian only in the edited text. Keep the Russian copy for the user
-- [ ] 2.3 Draft a short issue for `tarpetos/mimvox`. It covers the Stress button, shortcut and stress-click, and the drawn accents. It proposes the four English texts of design D7 and asks two questions: Patch 7, and whether to announce an action. Ask the user to approve the text, and open the issue only after approval
+- [x] 2.2 Make an English copy for the issue: English interface, Russian and Ukrainian only in the edited text. Keep the Russian copy for the user
+- [x] 2.3 Draft a short issue for `tarpetos/mimvox`. It covers the Stress button, shortcut and stress-click, and the drawn accents. It proposes the four English texts of design D7 and asks two questions: Patch 7, and whether to announce an action. Ask the user to approve the text, and open the issue only after approval
 - [ ] 2.4 Record the owner's answer in `docs/superpowers/README.md`. If it changes texts or behaviour, update this change's artifacts (openspec-update-change) before the affected tasks below. The upstream PR (group 13) waits for agreement
 
 ## 3. Mark reading in the app, pinned to the engine (ADR 0003, design D2, D9)

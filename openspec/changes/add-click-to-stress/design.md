@@ -434,6 +434,12 @@ text (D2). Neither changes engine code.
   shared cases include the decomposed `м+ѝр` and `+ў`, a phoneme group before a name, one written with the Kelvin
   sign, a U+E000 between a digit and a plus, and a name after 21 leading spaces. The Python test also checks every
   case's HolosTTS text through `normalize`.
+- [Accepted known gap: before `normalize`, Generate runs `segment_text` (`engine/src/mimvox_engine/tts.py`), which
+  collapses whitespace, drops or cuts at mark tags and cuts the text into token-sized segments, and marks are read in
+  each segment. A segment can so start a sentence that the **stored text** does not have, as after `[whisper]`, at a
+  comma cut in a long sentence or after more than 20 spaces. The engine then reads the capital of a name such as
+  `МінОборони` as a stress, and the app does not] → The user accepted it. Segment boundaries depend on each model's
+  token counter, so the app does not mirror them. Only a capital inside a name at such a start differs.
 - [Spelling out numbers loses the stress of a word that starts with a digit: `2уг+ол` becomes `дваугол`, and
   `put_marks` no longer finds `угол`, so no model gets that stress] → A known engine gap, outside this change. The
   user chose to keep the `о` of `2угол` a **target vowel**, as `take_marks` reads it. The case's HolosTTS text pins

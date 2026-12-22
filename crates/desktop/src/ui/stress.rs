@@ -352,7 +352,12 @@ impl Vowel {
 /// The target vowel of a selection, which an empty one has at its caret.
 pub fn target(text: &str, selection: Range<usize>) -> Option<Vowel> {
     let caret = selection.start;
-    let words = words(text);
+    // Only the piece around the selection can hold its vowel. Reading all of 200 000 characters took 45 ms.
+    let words: Vec<Word> = pieces(text)
+        .into_iter()
+        .filter(|piece| piece.start <= selection.start && selection.end <= piece.end)
+        .flat_map(|piece| piece_words(text, piece))
+        .collect();
     let mut found = None;
     for (n, word) in words.iter().enumerate() {
         let marks = stressed(word).marks;
@@ -1038,6 +1043,12 @@ mod tests {
     }
 
     #[test]
+    fn a_vowel_after_a_digit_can_be_the_target() {
+        assert_eq!(aimed("2|угол").as_deref(), Some("2{у}гол"));
+        assert_eq!(aimed("2уг|ол").as_deref(), Some("2уг{о}л"));
+    }
+
+    #[test]
     fn the_only_letter_of_a_capital_word_is_no_target() {
         for text in ["|О", "О|", "+|О", "|О|", "'|О"] {
             assert_eq!(aimed(text), None, "{text:?}");
@@ -1050,6 +1061,25 @@ mod tests {
         for text in ["|а\u{323}", "|а\u{301}\u{323}", "|е\u{323}\u{308}"] {
             assert_eq!(aimed(text), None, "{text:?}");
         }
+    }
+
+    #[test]
+    fn a_vowel_in_a_later_piece_can_be_the_target() {
+        let first = format!("{}. ", "м".repeat(2000));
+        assert_eq!(aimed(&format!("{first}м|ука")), Some(format!("{first}м{{у}}ка")));
+        assert_eq!(aimed(&format!("{first}|он")), Some(format!("{first}{{о}}н")));
+    }
+
+    /// The button asks for the target on every redraw.
+    #[test]
+    fn finding_the_target_reads_only_the_piece_of_the_selection() {
+        let text = "м+ука. ".repeat(20_000);
+        in_linear_time(|| {
+            for _ in 0..20 {
+                assert!(target(&text, 0..0).is_none());
+                assert!(target(&text, 2..2).is_some());
+            }
+        });
     }
 
     /// The text and its `|` after the Stress action, or none if it has nothing to do.

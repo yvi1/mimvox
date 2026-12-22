@@ -910,7 +910,9 @@ fn text_panel(s: &AppState, p: Palette, cx: &mut Cx<AppState>) -> El {
     let lang = language(s);
     let stress = stress::applies(&lang).then(|| {
         let help = tf("speak.stress_button", &[("keys", &stress::stress_keys(s.platform))]);
-        icon_button(p, "speak-stress", &icons::STRESS, &help, |s| stress_vowel(&mut s.speak.text))
+        let (start, end) = s.speak.text.range();
+        let aimed = stress::target(&s.speak.text.text, start..end).is_some();
+        icon_button_if(p, "speak-stress", &icons::STRESS, &help, aimed, |s| stress_vowel(&mut s.speak.text))
     });
     let head = row()
         .key("speak-head")
@@ -2410,6 +2412,43 @@ mod text_tests {
             assert!(!shown("en", book).contains(&ru), "book {book}");
             let texts = shown("uk", book);
             assert!(texts.iter().any(|x| uk.contains(x)) && !texts.contains(&ru), "book {book}: {texts:?}");
+        }
+    }
+
+    /// Whether the stress button is greyed out with this selection of a Ukrainian text.
+    fn stress_greyed(text: &str, anchor: usize, focus: usize) -> bool {
+        let mut s = AppState::default();
+        scene_language_uk(&mut s);
+        s.speak.text = TextEdit::new(text);
+        s.speak.text.set_selection(anchor, focus);
+        let font = rune::text::TextSystem::new(&[crate::NOTO_REGULAR, crate::NOTO_BOLD], ("Noto Sans", "Noto Sans"));
+        let env = rune::runtime::Env::new(true, 1.0);
+        let mut rt = rune::runtime::Runtime::with_text(s, super::super::view, (1320.0, 820.0), env, font);
+        rt.frame(0.0);
+        let mut nodes = vec![rt.accessibility_json()];
+        while let Some(node) = nodes.pop() {
+            if node["key"] == "speak-stress" {
+                return node["states"].as_array().is_some_and(|all| all.iter().any(|state| state == "disabled"));
+            }
+            nodes.extend(node["children"].as_array().into_iter().flatten().cloned());
+        }
+        panic!("no stress button")
+    }
+
+    #[test]
+    fn the_stress_button_is_greyed_out_without_a_target_vowel() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        for (text, anchor, focus) in [("О", 0, 0), ("взгляд", 6, 6), ("мука", 0, 4)] {
+            assert!(stress_greyed(text, anchor, focus), "{text} {anchor}..{focus}");
+        }
+    }
+
+    #[test]
+    fn the_stress_button_is_enabled_for_a_target_vowel_after_a_digit() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        // Before the `у` of `2угол`, then before its `о`.
+        for caret in [1, 5] {
+            assert!(!stress_greyed("2угол", caret, caret), "caret at {caret}");
         }
     }
 

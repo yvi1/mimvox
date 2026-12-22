@@ -1,6 +1,6 @@
 import pytest
 
-from support.engine_forms import prepare_for_each_model
+from support.engine_forms import prepare_for_each_model, unequal_forms
 
 # Echoes each call, so a form shows which backend name and language `normalize` got.
 ECHO = """def normalize(text, lang, *, backend=None):
@@ -35,6 +35,31 @@ def test_each_model_gets_what_the_engine_makes_for_it():
 def test_normalize_is_called_for_every_backend_the_engine_lists(tmp_path):
     prepared = prepare_for_each_model(["м+ука", "му́ка"], "uk", fake_engine(tmp_path, "holos", "a_new_model"))
     assert prepared == {name: [f"{name}|uk|м+ука", f"{name}|uk|му́ка"] for name in (None, "holos", "a_new_model")}
+
+
+def test_models_that_get_one_text_for_both_forms_pass():
+    assert not unequal_forms({None: ["мУка", "мУка"], "holos": ["му́ка", "му́ка"]})
+
+
+def test_every_model_that_gets_different_texts_is_named(tmp_path):
+    differing = """def normalize(text, lang, *, backend=None):
+    return "same" if backend == "holos" else text
+"""
+    engine = fake_engine(tmp_path, "holos", "a_new_model", normalize=differing)
+    assert unequal_forms(prepare_for_each_model(["м+ука", "му́ка"], "ru", engine)) == [
+        "backend None gets 'м+ука' for the plus and 'му́ка' for the acute",
+        "backend 'a_new_model' gets 'м+ука' for the plus and 'му́ка' for the acute",
+    ]
+
+
+def test_a_model_that_gets_nothing_fails_even_when_both_forms_agree():
+    assert unequal_forms({"holos": ["му́ка", "му́ка"], "zonos": ["", ""]}) == [
+        "backend 'zonos' gets '' for the plus and '' for the acute"
+    ]
+
+
+def test_no_prepared_model_fails():
+    assert unequal_forms({}) == ["no speech model's text was prepared"]
 
 
 def test_an_engine_that_cannot_be_imported_fails(tmp_path):

@@ -22,3 +22,14 @@ def prepare_for_each_model(
     prepared = dict(json.loads(done.stdout))
     assert any(prepared), "the engine names no speech model"
     return prepared
+
+
+def unequal_forms(prepared: dict[str | None, list[str]]) -> list[str]:
+    """The speech models without one non-empty text for both forms; empty when every model has one."""
+    if not prepared:
+        return ["no speech model's text was prepared"]
+    return [
+        f"backend {name!r} gets {plus!r} for the plus and {acute!r} for the acute"
+        for name, (plus, acute) in prepared.items()
+        if not plus or plus != acute
+    ]

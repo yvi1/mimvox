@@ -22,6 +22,8 @@ pub fn applies(lang: &str) -> bool {
 pub struct Char {
     pub c: char,
     pub at: Range<usize>,
+    /// Not the first character read from its stored one, as the acute of U+0344 is not.
+    later: bool,
 }
 
 pub struct Word {
@@ -48,10 +50,14 @@ fn piece_words(text: &str, piece: Range<usize>) -> Vec<Word> {
             if letters.is_empty() {
                 return None;
             }
+            // A stored character read in two places stays with the first, so that no two words share it.
+            let mut own = run.iter().filter(|ch| !ch.later);
+            let first = own.next()?;
+            let (from_byte, to_byte) = (first.at.start, own.next_back().unwrap_or(first).at.end);
             // A grave that NFC joined to the letter before stays with that letter.
             let previous = read[..from].last().map_or(0, |ch| ch.at.end);
-            let start = text[..run[0].at.start].trim_end_matches(GRAVE).len().max(previous.min(run[0].at.start));
-            let end = text.len() - text[run[run.len() - 1].at.end..].trim_start_matches(GRAVE).len();
+            let start = text[..from_byte].trim_end_matches(GRAVE).len().max(previous.min(from_byte));
+            let end = text.len() - text[to_byte..].trim_start_matches(GRAVE).len();
             Some(Word { range: start..end, letters, piece: piece.clone(), run: from..from + run.len() })
         })
         .collect()
@@ -69,6 +75,8 @@ pub struct Mark {
     /// Index into `Word::letters` of the vowel.
     pub letter: usize,
     pub at: Range<usize>,
+    /// What a `+` or an acute leaves at `at` when it goes: a stored U+0344 also holds a diaeresis.
+    pub rest: &'static str,
 }
 
 pub struct Stresses {
@@ -93,12 +101,14 @@ pub fn stressed(text: &str, word: &Word) -> Stresses {
         match ch.c {
             PLUS => {
                 if read.get(i + 1).is_some_and(|next| is_vowel(next.c)) {
-                    marks.push(Mark { kind: Kind::Plus, letter, at: ch.at.clone() });
+                    marks.push(Mark { kind: Kind::Plus, letter, at: ch.at.clone(), rest: "" });
                 }
             }
             ACUTE => {
                 if letter > 0 && is_vowel(word.letters[letter - 1].c) {
-                    marks.push(Mark { kind: Kind::Acute, letter: letter - 1, at: ch.at.clone() });
+                    // Only U+0344 holds an acute after something else: the diaeresis NFC joined to the letter.
+                    let rest = if ch.later { "\u{308}" } else { "" };
+                    marks.push(Mark { kind: Kind::Acute, letter: letter - 1, at: ch.at.clone(), rest });
                 }
             }
             _ => letter += 1,
@@ -114,7 +124,7 @@ pub fn stressed(text: &str, word: &Word) -> Stresses {
     if marks.is_empty()
         && let Some(letter) = hidden.take()
     {
-        marks.push(Mark { kind: Kind::Capital, letter, at: letters[letter].at.clone() });
+        marks.push(Mark { kind: Kind::Capital, letter, at: letters[letter].at.clone(), rest: "" });
     }
     Stresses { marks, hidden }
 }
@@ -221,7 +231,7 @@ fn hold_phonemes(chars: &mut Vec<Char>) {
             && is_phonemes(&chars[i + 1..i + 1 + len].iter().map(|ch| ch.c).collect::<String>())
         {
             let at = chars[i].at.start..chars[i + 1 + len].at.end;
-            chars.splice(i..i + len + 2, [Char { c: HELD, at }]);
+            chars.splice(i..i + len + 2, [Char { c: HELD, at, later: false }]);
         }
         i += 1;
     }
@@ -274,7 +284,11 @@ fn compose_segment(text: &str, segment: Range<usize>, out: &mut Vec<Char>) {
     let mut decomposed = Vec::new();
     for (i, c) in text[segment.clone()].char_indices() {
         let at = segment.start + i..segment.start + i + c.len_utf8();
-        decompose_canonical(c, |c| decomposed.push(Char { c, at: at.clone() }));
+        let mut later = false;
+        decompose_canonical(c, |c| {
+            decomposed.push(Char { c, at: at.clone(), later });
+            later = true;
+        });
     }
     for marks in decomposed.split_mut(|ch| canonical_combining_class(ch.c) == 0) {
         marks.sort_by_key(|ch| canonical_combining_class(ch.c));
@@ -409,6 +423,52 @@ mod tests {
         let text = "е\u{308}\u{301}";
         assert_eq!(letters(text), [('ё', "е\u{308}")]);
         assert_eq!(marks(text), [(Kind::Acute, 0, "\u{301}")]);
+    }
+
+    /// The stored text with every mark of its words taken out.
+    fn unmarked(text: &str) -> String {
+        let marks: Vec<Mark> = words(text).iter().flat_map(|w| stressed(text, w).marks).collect();
+        let mut out = text.to_owned();
+        for mark in marks.iter().rev() {
+            out.replace_range(mark.at.clone(), mark.rest);
+        }
+        out
+    }
+
+    #[test]
+    fn a_mark_that_goes_leaves_the_rest_of_its_stored_character() {
+        for (text, left) in [("е\u{344}лка", "е\u{308}лка"), ("Укра+і\u{344}", "Укра+і\u{308}")] {
+            let left = left.replace('+', "");
+            assert_eq!(unmarked(text), left, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_stored_character_read_in_two_words_belongs_to_the_first() {
+        assert_eq!(stored("е\u{344}\u{323}а"), ["е\u{344}", "а"]);
+    }
+
+    #[test]
+    fn a_stored_character_that_also_ends_a_word_is_outside_the_next() {
+        assert_eq!(stored("я\u{344}мука"), ["я", "мука"]);
+        assert_eq!(stored("á\u{323}а"), ["а"]);
+    }
+
+    #[test]
+    fn no_two_words_share_stored_bytes() {
+        let signs = [
+            'е', 'я', 'ѓ', 'á', '+', ' ', '[', '\u{301}', '\u{300}', '\u{308}', '\u{323}', '\u{344}', '\u{345}',
+            '\u{e000}',
+        ];
+        let mut texts = vec![String::new()];
+        for _ in 0..4 {
+            texts = texts.iter().flat_map(|text| signs.map(|sign| format!("{text}{sign}"))).collect();
+            for text in &texts {
+                let ranges: Vec<_> = words(text).into_iter().map(|w| w.range).collect();
+                assert!(ranges.iter().all(|r| text.get(r.clone()).is_some()), "{text:?} {ranges:?}");
+                assert!(ranges.windows(2).all(|pair| pair[0].end <= pair[1].start), "{text:?} {ranges:?}");
+            }
+        }
     }
 
     #[test]

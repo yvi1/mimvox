@@ -34,6 +34,7 @@ const NOTO_REGULAR: &[u8] = include_bytes!("../../../crates/desktop/assets/fonts
 const NOTO_BOLD: &[u8] = include_bytes!("../../../crates/desktop/assets/fonts/NotoSans-Bold.ttf");
 const ICON_PNG: &[u8] = include_bytes!("../../../crates/desktop/assets/icon.png");
 
+mod fake_engine;
 mod isolation;
 mod session;
 

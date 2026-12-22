@@ -48,7 +48,7 @@ it in the same task.
 
 ## 4. The stress button (stress-marks, stress-placement, design D1, D3, D4)
 
-- [ ] 4.1 [senior-qa] Fit the harness to a text box that shows what it holds: the letter locator (`support/letters.py`) no longer maps a `+` to a drawn accent, and the README and unused stress-click helpers follow. Harness tests red first
+- [x] 4.1 [senior-qa] Fit the harness to a text box that shows what it holds: the letter locator (`support/letters.py`) no longer maps a `+` to a drawn accent, and the README and unused stress-click helpers follow. Harness tests red first
 - [ ] 4.2 `Given the Speak language is <…>`, `Given the text box holds "…"`, `Then the text box shows "…"`, `Then the stored text is "…"` — [senior-qa]
 - [ ] 4.3 stress-placement: `Then the stress button is <…>` (define it for `shown` and `hidden` only, so it does not clash with `greyed out`) — [senior-qa] red: no such element → [senior-dev] green: `icons::STRESS` (`stroke_icon!`); the `speak-stress` button between the Clear/Open group and Marks, shown when `applies(language)`; the platform value in the app's state with `stress_keys` (design D5), wired to the driver's `set_platform` by senior-qa; `speak.stress_button` in all 16 locales → commit
 - [ ] 4.4 `Given exact Ukrainian stress is on`, `Given the caret is just before the … of "…"` (also `the last "о"`, `first "е"`, `fourth vowel`, `"+"`), `Given the caret is just after the "…" of "…"`, `Given the caret is at the end of the text`, `Given the "…" of "…" is selected` — [senior-qa]

@@ -152,6 +152,43 @@ def test_a_button_that_does_not_exist_cannot_be_pressed(app):
         app.press_button("speak-stress")
 
 
+# Outside the sandbox: a release lookup on GitHub, the desktop's file dialog and its file manager.
+@pytest.mark.parametrize("key", ["version-button", "speak-open-file", "reveal1"])
+def test_a_button_outside_the_scope_of_a_run_is_not_pressed(app, key):
+    with pytest.raises(DriverError, match=f'"{key}" is outside the driver\'s scope'):
+        app.press_button(key)
+
+
+@pytest.mark.parametrize(
+    "press",
+    [
+        pytest.param(AppDriver.press_space, id="space"),
+        pytest.param(lambda app: app.key(named="Enter", physical="Enter"), id="enter"),
+        pytest.param(lambda app: app.type_text(" "), id="typed-space"),
+    ],
+)
+def test_the_keyboard_does_not_press_a_button_outside_the_scope(app, press):
+    app.tab_to("version-button")
+    with pytest.raises(DriverError, match='"version-button" is outside the driver\'s scope'):
+        press(app)
+
+
+# An arrow presses the neighbour in a group of tabs, so it would leave the Speak screen.
+def test_an_arrow_does_not_press_a_tab_outside_the_scope(app):
+    app.tab_to("Speak")
+    with pytest.raises(DriverError, match='"Speak" is outside the driver\'s scope'):
+        app.key(named="Right", physical="ArrowRight")
+    assert app.element("speak-text") is not None
+
+
+def test_tab_and_escape_still_work_on_an_element_outside_the_scope(app):
+    app.tab_to("version-button")
+    app.key(named="Escape", physical="Escape")
+    app.tab_to("speak-marks")
+    app.press_space()
+    assert app.element("speak-mark-laugh") is not None
+
+
 def test_a_button_is_enabled_when_the_app_enables_it(app):
     undo = app.element("speak-undo")
     assert undo.enabled is False

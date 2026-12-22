@@ -319,8 +319,9 @@ replacement. The patch skips that early return when two things hold:
 Selection then falls through to the existing word selection over the display text, which already treats `му́ка` as
 one word. The regression test for `п’є́.` shows whether that selection also joins letters across an apostrophe. If it
 does not, Patch 7 also extends the selection over the apostrophe and the letters beyond it. Rune's word selection
-stops at U+E000, a private-use character, so Patch 7 always extends the selection over a U+E000 and the letters
-beyond it.
+stops at U+E000, a private-use character, so Patch 7 extends the selection over a U+E000 and the letters beyond it,
+but only when the next letter belongs to the same engine **word** by D2's word rule. In `он+а\uE000X.` the selection
+stays `он+а` in stored bytes: the engine reads only `она`, and the Latin `X` ends the **word**.
 
 The patched lines carry `PATCH` comments, and `crates/desktop/vendor/README.md` gets a "Patch 7" section. The
 regression tests (`му́ка`, `Він п’є́.`, `Это мо̀я́.` and `Это он\uE000а́.`) live in `crates/desktop` and use the

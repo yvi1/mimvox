@@ -81,8 +81,10 @@ impl Driver {
     }
 
     /// What `shell::settle` runs for the Speak screen, then what the fake engine answered to what that asked. The rest
-    /// of `shell::settle` starts audio, the engine, the API server and the update check.
+    /// of `shell::settle` starts audio, the engine, the API server and the update check. The runtime applies queued
+    /// input in a frame, so the frames run first and the app settles on what the input did.
     pub fn settle(&mut self) -> Result<(), String> {
+        self.frames();
         for _ in 0..8 {
             self.rt.update_if(|s, _| crate::ui::speak::settle(s));
             self.engine.sync(&mut self.rt)?;

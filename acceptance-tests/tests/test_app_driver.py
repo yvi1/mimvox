@@ -236,3 +236,10 @@ def test_generate_asks_the_engine_and_the_text_is_saved(app):
 def test_an_unknown_command_is_an_error(app):
     with pytest.raises(DriverError, match="unknown command"):
         app._ask("fly")
+
+
+def test_a_keyboard_edit_is_in_the_file_the_driver_reads_right_after_it(app):
+    app.set_text("мука")
+    app.key(named="Backspace", physical="Backspace")
+    assert app.text_box().stored_text == "мук"
+    assert app.speak_text_file() == "мук"

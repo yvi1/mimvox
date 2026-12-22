@@ -38,7 +38,7 @@ text, shown for Ukrainian, Russian and Belarusian only, no Rune patch, and no Ct
   - The **stress hint** (`speak.stress_hint`, `speak.stress_exact`) stays as it is, in Text and in Book. It now also
     shows for Belarusian, with a Belarusian example (`з+амак`).
   - In Text mode, a new **action line** follows the **stress hint** and names Ctrl/Cmd+'.
-  - The guide under **Marks** (`speak.guide_stress_text`, `speak.guide_stress_exact`) names the action.
+  - For a **stress language**, the guide under **Marks** adds one line that names the shortcut; its two lines stay.
   - The button gets a tooltip and a label. Each new or changed text is in all 16 locales.
 - Not in this change: drawing a typed `+` as an accent; Ctrl/Cmd+click; a screen-reader announcement of the result;
   automatic stress placement; engine or Rune changes; reading **secondary stress marks**; Edit's line editors; Book
@@ -77,7 +77,7 @@ text, shown for Ukrainian, Russian and Belarusian only, no Rune patch, and no Ct
 - Fonts: U+0301 must sit over Cyrillic vowels, capitals included, in the app's font on Windows, macOS and Linux.
 - Engine (Python): no behaviour change; new tests only. It already reads `+` and U+0301 in `uk`, `ru` and `be`
   (`take_marks`; `holos_worker.py` for HolosTTS). The API and the MCP server never see the text box.
-- Texts and docs: the **action line**, the two guide texts, the button's tooltip and label in the 16 files of
+- Texts and docs: the **action line**, the guide's shortcut line, the button's tooltip and label in the 16 files of
   `crates/desktop/locales/`; `docs/usage.md` ("Word stress (Ukrainian)" and its hint paragraph, and the list of the
   text box's head buttons); a line in `CHANGELOG.md` and in each of the 15 `docs/changelog/CHANGELOG_<XX>.md`.
 - Upstream process: the owner agreed in #488. The PR comes from `upstream/master` with screenshots in its first

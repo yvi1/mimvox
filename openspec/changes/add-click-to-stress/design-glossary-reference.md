@@ -16,3 +16,4 @@
 | action line | `glossary/business.md` | `speak.stress_action` in Text mode (D7). |
 | shared stress cases | `glossary/technical.md` | `engine/tests/stress_cases.json`, read by Rust and Python tests (D2). |
 | headless app driver | `glossary/technical.md` | Fork-only driver for the acceptance tests (D8). |
+| capital mark | `glossary/business.md` | Which capital the action lowercases. |

@@ -44,6 +44,7 @@ from steps.speak import (
     tooltip_names,
     user_copies_all_the_text,
     user_generates_speech,
+    user_opens_the_guide,
     user_points_at_the_stress_button,
     user_presses_ctrl_with_the_apostrophe_key,
     user_presses_the_stress_button,
@@ -1314,3 +1315,18 @@ def test_the_no_action_line_step_fails_on_a_window_that_draws_nothing(app):
     app.drawn_texts = list
     with pytest.raises(AssertionError, match="Style → Language is not drawn"):
         no_action_line_is_shown(context)
+
+
+@pytest.mark.parametrize("language", ["Ukrainian", "English"])
+def test_the_guide_step_opens_the_guide(app, language):
+    context = context_of(app)
+    speak_language_is(context, language)
+    assert not context.speak.guide_is_shown()
+    user_opens_the_guide(context)
+    assert context.speak.guide_is_shown()
+
+
+def test_the_guide_step_fails_when_the_guide_does_not_open(app):
+    app.open_guide = lambda: None
+    with pytest.raises(AssertionError, match="the guide under Marks is not on the screen"):
+        user_opens_the_guide(context_of(app))

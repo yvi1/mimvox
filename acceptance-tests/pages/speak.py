@@ -47,6 +47,10 @@ def action_line(keys: str) -> str:
     return f"Or {_ACTION_WORDS} and press {keys}."
 
 
+# The guide under Marks.
+GUIDE = "speak-guide-menu-panel"
+
+
 def _parent(path: str) -> str:
     return path.rpartition("/")[0]
 
@@ -156,6 +160,14 @@ class SpeakScreen:
         """The lines of Style → Language, seen or not, that are neither the stress hint nor the exact-stress caption."""
         lines = self._language_column(self.app.elements())
         return [e.text or "" for e in lines if e.role == "text" and not is_stress_caption(e.text or "")]
+
+    def open_guide(self) -> None:
+        """Clicks Marks, then its item for the guide."""
+        self.app.open_guide()
+
+    def guide_is_shown(self) -> bool:
+        panel = self.app.element(GUIDE)
+        return panel is not None and panel.can_be_seen
 
     def choose_mode(self, mode: str) -> None:
         """Switches Speak to `Text` or `Book` mode."""

@@ -462,6 +462,10 @@ fn reading(word: &Word) -> (String, Vec<usize>) {
             places.push(place);
         }
     }
+    // The engine reads a NUL that ends a word as one more stress, past the last letter.
+    if word.read[word.run.end - 1].c == PLUS {
+        places.push(usize::MAX);
+    }
     (letters, places)
 }
 
@@ -1492,6 +1496,25 @@ mod tests {
     }
 
     #[test]
+    fn a_vowel_of_a_word_that_ends_in_a_nul_is_no_target() {
+        for text in ["м|ука\0. далі", "м|ука\0", "з|амОк\0. далі", "м|ука\0\u{e000}\u{300} а"]
+        {
+            assert_eq!(aimed(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_vowel_whose_edit_would_leave_a_nul_at_the_end_of_its_word_is_no_target() {
+        // The acute keeps the NUL from ending the word.
+        assert_eq!(aimed("мук|а\0\u{301}"), None);
+    }
+
+    #[test]
+    fn a_stress_can_be_removed_from_a_word_that_ends_in_a_nul() {
+        assert_pressed(&[("м|у\u{301}ка\0. далі", "м|ука\0. далі")]);
+    }
+
+    #[test]
     fn a_name_after_a_space_keeps_its_capital_vowel_as_a_target() {
         assert_eq!(aimed("от Мин|Обор").as_deref(), Some("от Мин{О}бор"));
     }
@@ -1687,9 +1710,18 @@ mod tests {
         assert_eq!(pressed("\u{212a} он|а\u{212a}"), "\u{212a} он|а\u{301}\u{212a}");
     }
 
-    /// The stored byte of each stressed vowel.
+    /// The stored byte of each stress of a word, with the one the engine reads from a NUL that ends it.
+    fn word_stressed_at(text: &str, word: &Word) -> Vec<usize> {
+        let mut at: Vec<usize> = stressed(word).vowels().into_iter().map(|i| word.letters[i].at.start).collect();
+        let stored = text[word.range.clone()].trim_end_matches(UNREAD);
+        if stored.ends_with('\0') {
+            at.push(word.range.start + stored.len() - 1);
+        }
+        at
+    }
+
     fn stressed_at(text: &str) -> Vec<usize> {
-        words(text).iter().flat_map(|w| stressed(w).vowels().into_iter().map(|i| w.letters[i].at.start)).collect()
+        words(text).iter().flat_map(|w| word_stressed_at(text, w)).collect()
     }
 
     /// The letters of each word, without apostrophes: a `´` read as one can go.
@@ -1715,7 +1747,7 @@ mod tests {
         let own: Vec<usize> = words(text)
             .iter()
             .filter(|w| w.letters.iter().any(|l| l.at.start == at))
-            .flat_map(|w| stressed(w).vowels().into_iter().map(|i| w.letters[i].at.start))
+            .flat_map(|w| word_stressed_at(text, w))
             .collect();
         let mut meant = stressed_at(text);
         meant.retain(|&other| other != at && (remove || !own.contains(&other)));

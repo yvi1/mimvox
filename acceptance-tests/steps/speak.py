@@ -5,6 +5,15 @@ from behave import given, then, when
 from pages.speak import STRESS_NAME, stress_button_naming
 
 
+@given("the app's language is English")
+def app_language_is_english(context):
+    context.speak.use_english()
+    heading = context.speak.language_heading()
+    assert heading == ["Language", "What the text is written in"], (
+        f"the app is not in English: Style → Language is headed {heading}"
+    )
+
+
 @given("the Speak language is {language}")
 def speak_language_is(context, language):
     context.speak.choose_language(language)

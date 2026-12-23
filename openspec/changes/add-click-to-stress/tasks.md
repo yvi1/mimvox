@@ -128,6 +128,6 @@ it in the same task.
 - [x] 11.1 Run the full suite: every scenario passes, zero pending or undefined steps, HTML report written
 - [x] 11.2 Run CONTRIBUTING "Checks": ruff format and check, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `uv run --group test pytest`
 - [x] 11.3 Code review of the whole change in a new Codex worker; send findings to their owners and run the tests again
-- [ ] 11.4 Run `openspec validate add-click-to-stress --type change --strict` before archive. OpenSpec 2.4.1 warns about each fenced-Gherkin `Scenario:` (it wants WHEN and THEN outside the fence), so agree with the user how to handle those warnings
+- [x] 11.4 Run `openspec validate add-click-to-stress --type change --strict` before archive. OpenSpec 2.4.1 warns about each fenced-Gherkin `Scenario:` (it wants WHEN and THEN outside the fence), so agree with the user how to handle those warnings. Run on 2026-12-23: warnings only (the fenced `Scenario:` blocks and two long requirements); the user accepted them as they are, without rewriting the specs
 - [ ] 11.5 Branch from `upstream/master` and pick only the code commits. Done when `git diff --stat upstream/master...HEAD` shows no fork-only path (`openspec/`, `acceptance-tests/`, `adr/`, `glossary/`, `docs/superpowers/`, agent folders). Write short PR text with the screenshots in the first comment. Ask the user before pushing or opening the PR
 - [ ] 11.6 Update `docs/superpowers/README.md` with the state of the change, the issue and the PR

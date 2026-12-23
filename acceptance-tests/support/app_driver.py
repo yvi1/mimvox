@@ -54,6 +54,13 @@ class Element:
     disabled: bool | None
     # How solid it is drawn: 1 unless it, or what holds it, is faded.
     opacity: float
+    # `[x, y, width, height]`: what the clips around it leave of it.
+    visible: tuple[float, float, float, float]
+
+    @property
+    def can_be_seen(self) -> bool:
+        _, _, width, height = self.visible
+        return width > 0 and height > 0 and self.opacity > 0
 
     @property
     def enabled(self) -> bool:
@@ -239,6 +246,7 @@ class AppDriver:
                 focused=e["focused"],
                 disabled=e["disabled"],
                 opacity=e["opacity"],
+                visible=tuple(e["visible"]),
             )
             for e in self._ask("elements", **arguments)["elements"]
         ]

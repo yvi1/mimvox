@@ -109,7 +109,7 @@ it in the same task.
 ## 10. Checks by hand
 
 - [x] 10.1 Go through CONTRIBUTING "Licence matters at each release" and confirm that nothing in it is touched: models, Commercial mode, the mark, prices and what the app sends all stay as they are. Note the new direct dependencies `unicode-normalization` (MIT or Apache-2.0) and `unicode-general-category` (Apache-2.0), both already in `Cargo.lock`
-- [ ] 10.2 Ask the user to check by hand on macOS:
+- [x] 10.2 Ask the user to check by hand on macOS:
   - ⌘+' on the US, Russian, Ukrainian and Belarusian layouts;
   - the shortcut does nothing while an input method is composing;
   - holding the shortcut changes the accent once;

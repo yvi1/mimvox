@@ -87,7 +87,7 @@ it in the same task.
 
 - [x] 8.1 `Given the app's language is English` — [senior-qa]
 - [x] 8.2 `Given Speak is in <…> mode` (also `Text mode`), `Given exact Ukrainian stress is off` — [senior-qa]
-- [ ] 8.3 stress-hint: `Then the stress hint reads "…"` — [senior-qa] red for Belarusian → [senior-dev] green: `be` joins the Russian branch of `language_row` with `з+амак` → commit
+- [x] 8.3 stress-hint: `Then the stress hint reads "…"` — [senior-qa] red for Belarusian → [senior-dev] green: `be` joins the Russian branch of `language_row` with `з+амак` → commit
 - [x] 8.4 stress-hint: `Then no stress hint is shown` — [senior-qa]
 - [ ] 8.5 stress-hint: `Then the action line names "…"` — [senior-qa] red → [senior-dev] green: `speak.stress_action` through `tf`, in all 16 locales, in Text mode for a stress language, after the hint or `speak.stress_exact`; [senior-qa] makes the harness test in `tests/test_app_driver.py` assert the two caption alternatives apart from the action line, and runs the harness pytest → commit
 - [ ] 8.6 stress-hint: `Then the action line is shown` — [senior-qa]

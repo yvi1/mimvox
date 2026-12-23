@@ -57,7 +57,7 @@ it in the same task.
 - [x] 4.7 stress-placement: `Then the selection is the "…" of "…"`, `Then the caret ends up just before/after the "…" of "…"` — [senior-qa] red if the caret or selection moves → [senior-dev] green → commit
 - [x] 4.8 stress-marks: `When the user selects all the text and copies it`, `Then the clipboard holds "…"`, `When the user generates speech`, `Then the engine is asked to speak "…"`, `Then speak-text.txt holds "…"` — [senior-qa] with the driver's own clipboard, fake engine and data folder; expected green after 4.5
 - [x] 4.9 stress-placement: `When the user reaches the stress button with Tab and presses Space`, `Then the text box has the keyboard focus` — [senior-qa] red or green → [senior-dev] if red, the enabled button is in the Tab order and Space presses it → commit
-- [ ] 4.10 Code review of group 4
+- [x] 4.10 Code review of group 4
 
 ## 5. The stress shortcut (stress-placement, design D4)
 

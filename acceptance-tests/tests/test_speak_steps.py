@@ -814,6 +814,49 @@ def test_the_tooltip_step_fails_on_the_tooltip_of_another_button(app):
         tooltip_names(context, "Ctrl+'")
 
 
+class Renamed:
+    """The real driver, which reports the stress button and its tooltip as naming other keys."""
+
+    def __init__(self, process, keys):
+        self.process = process
+        self.name = f"Stress this vowel ({keys})"
+
+    def request(self, command):
+        answer = self.process.request(command)
+        for element in answer.get("elements", []):
+            if element["key"] == "speak-stress":
+                element.update(label=self.name, help=self.name)
+        if command["cmd"] == "tooltip" and answer["text"] is not None:
+            answer["text"] = self.name
+        return answer
+
+
+# The app takes neither Shift nor Alt with the shortcut, though each chord here ends in the platform's keys.
+OTHER_CHORDS = [
+    (platform, keys, f"{extra}+{keys}")
+    for platform, keys in [("Windows", "Ctrl+'"), ("Linux", "Ctrl+'"), ("macOS", "Cmd+'")]
+    for extra in ("Shift", "Alt")
+]
+
+
+@pytest.mark.parametrize(("platform", "keys", "chord"), OTHER_CHORDS)
+def test_the_tooltip_step_fails_on_a_chord_with_one_more_modifier(app, platform, keys, chord):
+    context = pointing_on(app, platform)
+    user_points_at_the_stress_button(context)
+    app.process = Renamed(app.process, chord)
+    with pytest.raises(AssertionError, match="does not name"):
+        tooltip_names(context, keys)
+
+
+@pytest.mark.parametrize(("platform", "keys", "chord"), OTHER_CHORDS)
+def test_the_platform_step_fails_on_a_chord_with_one_more_modifier(app, platform, keys, chord):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    app.process = Renamed(app.process, chord)
+    with pytest.raises(AssertionError, match="does not name its shortcut"):
+        app_runs_on(context, platform)
+
+
 def test_the_pointing_step_fails_when_there_is_no_stress_button(app):
     context = context_of(app)
     speak_language_is(context, "English")

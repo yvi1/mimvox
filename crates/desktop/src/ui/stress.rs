@@ -439,7 +439,8 @@ fn with_marks(text: &str, word: &Word, marks: &[Mark], letter: usize) -> Range<u
     {
         end += c.len_utf8();
     }
-    start..end
+    // As in the word, a held sign belongs only with a mark beyond it.
+    start..at.end + text[at.end..end].trim_end_matches(HELD).len()
 }
 
 fn is_vowel(c: char) -> bool {
@@ -1021,6 +1022,21 @@ mod tests {
     #[test]
     fn a_caret_between_a_vowel_and_its_marks_is_on_that_vowel() {
         assert_eq!(aimed("о|\u{301}о").as_deref(), Some("{о}\u{301}о"));
+    }
+
+    #[test]
+    fn a_held_sign_with_no_mark_beyond_it_is_no_part_of_the_vowel() {
+        for text in ["а\u{e000}|.", "|а\u{e000}|.", "а\u{300}\u{e000}|.", "а\u{301}\u{e000}|"] {
+            assert_eq!(aimed(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_held_sign_before_a_mark_is_part_of_the_vowel() {
+        for marks in ["\u{e000}\u{301}", "\u{e000}\u{300}", "\u{e000}\u{340}\u{e000}\u{301}"] {
+            let after = format!("а{marks}|.");
+            assert_eq!(aimed(&after), Some(format!("{{а}}{marks}.")), "{after:?}");
+        }
     }
 
     #[test]

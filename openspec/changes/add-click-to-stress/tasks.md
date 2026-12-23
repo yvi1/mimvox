@@ -112,10 +112,12 @@ it in the same task.
 - [ ] 10.2 Ask the user to check by hand on macOS:
   - ⌘+' on the US, Russian, Ukrainian and Belarusian layouts;
   - the shortcut does nothing while an input method is composing;
+  - holding the shortcut changes the accent once;
   - accents in `за́мок`, `ЗА́МОК` and `а̀втомо̀того́нщих` are not clipped;
   - optionally, the `--inspect-socket` check
 - [ ] 10.3 Check by hand on Linux, and ask the user to check on Windows. Both are needed; a system not yet checked stays listed as pending in `docs/superpowers/README.md`:
   - Ctrl+' and Ctrl+Э or Ctrl+Є;
+  - holding the shortcut changes the accent once;
   - on Windows' US-International layout, Ctrl+' sets the stress and the next letter typed comes out plain;
   - the same accent screenshot.
 

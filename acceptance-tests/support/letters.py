@@ -2,7 +2,7 @@
 
 The text box shows the stored text as it is, so a spec names its letters: a typed `+` is a character of its own, and an
 accented vowel is the vowel and then its acute. Where a word ends and what a vowel is follow the engine's preparation:
-NFC, no U+E000, no graves. A starter followed by a starter that NFC would join (Hangul) is not joined.
+NFC, no U+E000, no graves. No word starts or ends where NFC composes or moves characters across.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from itertools import islice
 
 ACUTE = "\u0301"
 GRAVE = "\u0300"
@@ -50,7 +49,7 @@ class Span:
 
 
 def _clusters(stored: str) -> list[tuple[int, str]]:
-    """Each starter with the combining marks after it, as `(start index, text)`: the units NFC works on."""
+    """Each starter with the combining marks after it, as `(start index, text)`."""
     clusters: list[tuple[int, str]] = []
     for i, c in enumerate(stored):
         if clusters and unicodedata.combining(c):
@@ -61,9 +60,9 @@ def _clusters(stored: str) -> list[tuple[int, str]]:
     return clusters
 
 
-def _prepared(cluster: str) -> str:
-    """What the engine reads of a cluster: its NFC, with no U+E000 and no grave left."""
-    return "".join(c for c in unicodedata.normalize("NFC", cluster) if c not in (HELD, GRAVE))
+def _prepared(text: str) -> str:
+    """What the engine reads of a text: its NFC, with no U+E000 and no grave left."""
+    return "".join(c for c in unicodedata.normalize("NFC", text) if c not in (HELD, GRAVE))
 
 
 def _kind(c: str, taken_plus: bool) -> str | None:
@@ -73,34 +72,31 @@ def _kind(c: str, taken_plus: bool) -> str | None:
     return "other" if c.isalnum() else None
 
 
-def _word_kinds(text: str) -> list[tuple[str | None, ...]]:
-    """For each character of `text`, the word kinds of the prepared characters it stands for.
+def _word_kinds(read: str) -> list[str | None]:
+    """The word kind of each character of a prepared text.
 
     The engine's words are runs of Cyrillic letters and of each `+` that `_PLUS` takes, so a Latin letter or a digit
-    beside one is another word's and ends it, and so does any other `+` or a combining mark that is no acute. What the
-    preparation leaves nothing of stands for no kinds.
+    beside one is another word's and ends it, and so does any other `+` or a combining mark that is no acute.
     """
-    clusters = [cluster for _, cluster in _clusters(text)]
-    pluses = {m.start() for m in _PLUS.finditer("".join(map(_prepared, clusters)))}
-    kinds: list[tuple[str | None, ...]] = []
-    at = 0
-    for cluster in clusters:
-        prepared = _prepared(cluster)
-        read = [_kind(c, at + i in pluses) for i, c in enumerate(prepared)]
-        if read[:1] == ["other"]:
-            read = ["other"] * len(read)  # a mark on a Latin letter or a digit is part of its word
-        # NFC moves and joins marks: kinds go out in the engine's order, the first one for each joined character too.
-        taken = iter(read[:1] * (sum(len(_prepared(c)) for c in cluster) - len(read)) + read)
-        kinds += [tuple(islice(taken, len(_prepared(c)))) for c in cluster]
-        at += len(prepared)
+    pluses = {m.start() for m in _PLUS.finditer(read)}
+    kinds: list[str | None] = []
+    for i, c in enumerate(read):
+        kind = _kind(c, i in pluses)
+        if kind is None and unicodedata.combining(c) and kinds[-1:] == ["other"]:
+            kind = "other"  # a mark on a Latin letter or a digit is part of its word
+        kinds.append(kind)
     return kinds
 
 
-def _inside_a_word(kinds: list[tuple[str | None, ...]], at: int) -> bool:
-    """Whether one word goes on across position `at`, as the engine sees it with the removed characters gone."""
-    before = next((read[-1] for read in reversed(kinds[:at]) if read), None)
-    after = next((read[0] for read in kinds[at:] if read), None)
-    return before is not None and before == after
+def _can_bound_a_word(stored: str, at: int) -> bool:
+    """Whether a word of the engine can start or end at position `at` of the stored text."""
+    before, after, read = _prepared(stored[:at]), _prepared(stored[at:]), _prepared(stored)
+    if before + after != read:
+        return False  # NFC composes or moves characters across `at`
+    if not before or not after:
+        return True
+    kinds = _word_kinds(read)
+    return kinds[len(before) - 1] is None or kinds[len(before) - 1] != kinds[len(before)]
 
 
 def _occurrences(text: str, part: str) -> list[int]:
@@ -113,11 +109,10 @@ def _occurrences(text: str, part: str) -> list[int]:
 
 def _context(stored: str, context: str) -> tuple[int, int]:
     """Where `context` stands in the text: whole words at its ends, once."""
-    kinds = _word_kinds(stored)
     found = [
         at
         for at in _occurrences(stored, context)
-        if not _inside_a_word(kinds, at) and not _inside_a_word(kinds, at + len(context))
+        if _can_bound_a_word(stored, at) and _can_bound_a_word(stored, at + len(context))
     ]
     if not found:
         msg = f'no "{context}" in the text "{stored}"'

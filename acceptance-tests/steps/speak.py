@@ -67,6 +67,12 @@ def letters_are_selected(context, letter, word):
     _select(context, span.start, span.end)
 
 
+@given("the keyboard focus is outside the text box")
+def keyboard_focus_is_outside_the_text_box(context):
+    context.speak.leave_text_box()
+    assert not context.speak.text_box_has_focus(), "the text box still has the keyboard focus"
+
+
 def _can_be_seen(button):
     assert button.can_be_seen, (
         f"nothing of the stress button can be seen: opacity {button.opacity}, visible area {button.visible}"
@@ -102,6 +108,11 @@ def user_presses_the_stress_button(context):
 @when("the user presses the stress shortcut")
 def user_presses_the_stress_shortcut(context):
     context.speak.press_stress_shortcut()
+
+
+@when('the user presses Ctrl with the key that types "\'" on that layout')
+def user_presses_ctrl_with_the_apostrophe_key(context):
+    context.speak.press_ctrl_with_apostrophe_key()
 
 
 @when("the user reaches the stress button with Tab and presses Space")

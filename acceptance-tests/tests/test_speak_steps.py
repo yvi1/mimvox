@@ -16,6 +16,7 @@ from steps.speak import (
     clipboard_holds,
     engine_is_asked_to_speak,
     exact_ukrainian_stress_is_on,
+    keyboard_focus_is_outside_the_text_box,
     keyboard_layout_is,
     letters_are_selected,
     selection_is,
@@ -30,6 +31,7 @@ from steps.speak import (
     text_box_shows,
     user_copies_all_the_text,
     user_generates_speech,
+    user_presses_ctrl_with_the_apostrophe_key,
     user_presses_the_stress_button,
     user_presses_the_stress_button_from_the_keyboard,
     user_presses_the_stress_shortcut,
@@ -643,3 +645,39 @@ def test_without_keyboard_steps_the_shortcut_step_uses_a_us_keyboard(app):
     assert seen is not None
     assert (seen.key, seen.physical_key) == (r"Command('\'')", "Quote")
     assert seen.event_mods == seen.held_mods == PRIMARY_MODS[context.speak.platform]
+
+
+def test_the_outside_focus_step_takes_the_keyboard_from_the_text_box_and_keeps_the_caret(app):
+    context = aimed_at_muka(app)
+    keyboard_focus_is_outside_the_text_box(context)
+    assert not context.speak.text_box_has_focus()
+    assert app.text_box().caret == len("м".encode())
+
+
+def test_the_outside_focus_step_fails_when_the_text_box_keeps_the_focus(app):
+    context = context_of(app)
+    app.set_focus = lambda *, on: None
+    with pytest.raises(AssertionError, match="still has the keyboard focus"):
+        keyboard_focus_is_outside_the_text_box(context)
+
+
+# A French keyboard types the apostrophe with its 4 key. With macOS, Ctrl is not the key of the app's shortcuts.
+@pytest.mark.parametrize(
+    ("platform", "mods"),
+    [("Windows", PRIMARY_MODS["Windows"]), ("Linux", PRIMARY_MODS["Linux"]), ("macOS", frozenset({"ctrl"}))],
+)
+def test_the_apostrophe_step_presses_the_french_four_key_with_ctrl(app, platform, mods):
+    context = keyboard_outside_the_text_box(app, platform, "French")
+    user_presses_ctrl_with_the_apostrophe_key(context)
+    seen = app.window_key()
+    assert seen is not None
+    assert (seen.key, seen.physical_key) == (r"Command('\'')", "Digit4")
+    assert seen.event_mods == seen.held_mods == mods
+
+
+def test_the_apostrophe_step_refuses_a_layout_whose_apostrophe_key_the_table_lacks(app):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    keyboard_layout_is(context, "German")
+    with pytest.raises(UnknownKeyboard):
+        user_presses_ctrl_with_the_apostrophe_key(context)

@@ -10,6 +10,9 @@ from support.letters import Span, locate
 HEAD = "speak-head"
 STRESS_BUTTON = "speak-stress"
 TEXT_BOX = "speak-text"
+# Style → Language: its row of title, caption and choice. The captions about the language follow it, in its column.
+LANGUAGE_ROW = "speak-lang"
+LANGUAGE_CHIP = "speak-lang-chip"
 MODEL_NAME = "speak-model-chip-name"
 # The model that reads with exact Ukrainian stress; its name is not translated.
 EXACT_STRESS_MODEL = "HolosTTS"
@@ -64,6 +67,21 @@ class SpeakScreen:
         chip = self.app.element("speak-lang-chip-name")
         shown = chip.text if chip else None
         return next((name for name, own in _OWN_NAMES.items() if own == shown), shown)
+
+    def use_english(self) -> None:
+        """Sets the language of the app's own texts to English."""
+        self.app.set_app_language("en")
+
+    def _language_row(self, elements: list[Element]) -> Element:
+        row = next((e for e in elements if e.key == LANGUAGE_ROW), None)
+        assert row is not None, "the screen has no Style → Language"
+        return row
+
+    def language_heading(self) -> list[str]:
+        """What is drawn as the title and caption of Style → Language, beside its choice."""
+        row = self._language_row(self.app.elements()).path
+        chip = f"{row}/{LANGUAGE_CHIP}/"
+        return [t.text for t in self.app.drawn_texts() if t.path.startswith(f"{row}/") and not t.path.startswith(chip)]
 
     def turn_on_exact_stress(self) -> None:
         self.app.set_exact_stress(on=True)

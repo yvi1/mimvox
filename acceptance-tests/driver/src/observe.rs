@@ -22,6 +22,7 @@ impl Driver {
                 json!({ "ok": true, "elements": self.elements(within) })
             }
             "tooltip" => json!({ "ok": true, "text": self.rt.help_tooltip().map(|(text, _)| text) }),
+            "drawn_texts" => json!({ "ok": true, "texts": self.drawn_texts() }),
             "accessibility" => json!({ "ok": true, "tree": self.rt.accessibility_json() }),
             "clipboard" => json!({ "ok": true, "text": self.clipboard.text().map(|t| t.to_string()) }),
             "window_key" => json!({ "ok": true, "window_key": crate::session::last_window_key().map(|k| json!({
@@ -54,6 +55,12 @@ impl Driver {
             "selection": { "start": start, "end": end },
             "focused": field.is_some_and(|f| f.focused),
         })
+    }
+
+    /// Every text the window draws, from the runtime's text fits.
+    fn drawn_texts(&self) -> Vec<Value> {
+        let fits = self.rt.text_fits().into_iter();
+        fits.map(|fit| json!({ "path": fit.path, "text": fit.text, "elided": fit.elided })).collect()
     }
 
     /// The live element with this key.

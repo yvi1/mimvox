@@ -7,6 +7,7 @@ import pytest
 import pages.speak
 from pages.speak import SpeakScreen
 from steps.speak import (
+    app_language_is_english,
     app_runs_on,
     caret_ends_up_just_after,
     caret_ends_up_just_before,
@@ -896,3 +897,18 @@ def test_the_reading_step_fails_when_the_screen_has_no_text_box_head(app):
     app.set_mode("book")
     with pytest.raises(AssertionError, match="no text box head"):
         screen_reader_reads_the_text_box_head(context_of(app))
+
+
+@pytest.mark.parametrize("before", ["en", "uk"])
+def test_the_app_language_step_leaves_the_screen_in_english(app, before):
+    app.set_app_language(before)
+    context = context_of(app)
+    app_language_is_english(context)
+    assert context.speak.language_heading() == ["Language", "What the text is written in"]
+
+
+def test_the_app_language_step_fails_when_the_app_keeps_another_language(app):
+    app.set_app_language("uk")
+    app.set_app_language = lambda _code: None
+    with pytest.raises(AssertionError, match="Style → Language is headed \\['Мова', 'Якою мовою написано текст'\\]"):
+        app_language_is_english(context_of(app))

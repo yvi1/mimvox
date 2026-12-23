@@ -111,6 +111,10 @@ class SpeakScreen:
             if _parent(e.path) == column and e.role == "text" and e.can_be_seen and e.path in drawn
         ]
 
+    def stress_captions(self) -> list[str]:
+        """Every caption about word stress the window draws, wherever it is."""
+        return [t.text for t in self.app.drawn_texts() if is_stress_caption(t.text)]
+
     def choose_mode(self, mode: str) -> None:
         """Switches Speak to `Text` or `Book` mode."""
         self.app.set_mode(mode.lower())

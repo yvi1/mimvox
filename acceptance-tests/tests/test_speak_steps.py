@@ -138,6 +138,15 @@ def test_the_keyboard_steps_pass_on_a_stress_put_with_tab_and_space(app):
     text_box_has_the_keyboard_focus(context)
 
 
+# Each scenario where the shortcut changes nothing differs from these steps in one condition.
+def test_the_shortcut_step_stresses_the_vowel_when_nothing_stands_in_its_way(app):
+    context = aimed_at_muka(app)
+    user_presses_the_stress_shortcut(context)
+    stored_text_is(context, "му́ка")
+    with pytest.raises(AssertionError, match='the stored text is "му́ка", not "мука"'):
+        stored_text_is(context, "мука")
+
+
 def test_the_focus_step_fails_when_space_is_not_pressed_on_the_stress_button(app):
     context = aimed_at_muka(app)
     app.press_space = lambda: None

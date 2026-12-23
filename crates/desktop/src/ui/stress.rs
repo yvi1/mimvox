@@ -56,6 +56,7 @@ pub struct Word {
     run: Range<usize>,
 }
 
+#[cfg(test)]
 pub fn words(text: &str) -> Vec<Word> {
     pieces(text).into_iter().flat_map(|piece| piece_words(text, piece)).collect()
 }
@@ -103,6 +104,7 @@ pub struct Mark {
     pub letter: usize,
     pub at: Range<usize>,
     /// What a `+` or an acute leaves at `at` when it goes: a stored U+0344 also holds a diaeresis.
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests read it"))]
     pub rest: &'static str,
 }
 
@@ -112,6 +114,7 @@ pub struct Stresses {
     pub hidden: Option<usize>,
 }
 
+#[cfg(test)]
 impl Stresses {
     pub fn vowels(&self) -> Vec<usize> {
         let mut vowels: Vec<usize> = self.marks.iter().map(|mark| mark.letter).collect();

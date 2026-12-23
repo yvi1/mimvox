@@ -47,7 +47,6 @@ pub mod shell;
 pub mod speak;
 pub mod speed;
 pub mod stats;
-#[cfg_attr(not(test), expect(dead_code, reason = "the Stress action is not wired to the UI yet"))]
 pub mod stress;
 pub mod theme;
 pub mod train;

@@ -518,11 +518,13 @@ fn pluses_and_acutes(text: &str, word: &Word, only: Option<usize>) -> Vec<(Range
     let (mut letters, mut acuted) = (0, false);
     for (i, ch) in read.iter().enumerate().take(word.run.end).skip(word.run.start) {
         match ch.c {
-            PLUS => {
+            // A stored NUL is read as a `+` too, and is no mark.
+            PLUS if &text[ch.at.clone()] == "+" => {
                 if read.get(i + 1).is_some_and(|next| is_vowel(next.c)) && goes(letters) {
                     changes.push((ch.at.clone(), String::new()));
                 }
             }
+            PLUS => {}
             // One before the first letter sits on a sign outside the word.
             ACUTE => {
                 if letters > 0 && goes(letters - 1) {
@@ -1419,6 +1421,17 @@ mod tests {
         assert_eq!(aimed("|у\u{301}\u{306}"), None);
     }
 
+    #[test]
+    fn a_stored_nul_is_never_removed() {
+        // The engine reads a NUL as a `+`, but it is no mark: it stays beside the accent put on its own vowel.
+        assert_eq!(pressed("м\0|ука"), "м\0|у\u{301}ка");
+    }
+
+    #[test]
+    fn a_vowel_that_a_stored_nul_leaves_no_single_stress_is_no_target() {
+        assert_eq!(aimed("м\0ук|а"), None);
+    }
+
     /// The text and its `|` after the Stress action.
     fn pressed(marked: &str) -> String {
         let (mut text, selection) = parse(marked);
@@ -1663,7 +1676,7 @@ mod tests {
     fn every_vowel(check: impl Fn(&str, usize, &Vowel, &Edit, &str) -> bool) {
         let signs = [
             'а', 'е', 'у', 'О', 'Е', ' ', '+', '2', '´', 'ˊ', '\'', '\u{301}', '\u{300}', '\u{306}', '\u{308}',
-            '\u{323}', '\u{340}', '\u{341}', '\u{344}', '\u{e000}',
+            '\u{323}', '\u{340}', '\u{341}', '\u{344}', '\u{e000}', '\0',
         ];
         let mut texts = vec![String::new()];
         let mut wrong = Vec::new();

@@ -1621,12 +1621,6 @@ mod tests {
         assert_eq!(pressed("\u{212a} он|а\u{212a}"), "\u{212a} он|а\u{301}\u{212a}");
     }
 
-    /// A text without what the Stress action may change: marks, graves and case.
-    fn skeleton(text: &str) -> String {
-        let marks = ['+', '´', 'ˊ', ACUTE, '\u{341}', '\u{1ffd}', GRAVE, '\u{340}'];
-        text.replace('\u{344}', "\u{308}").chars().filter(|c| !marks.contains(c)).flat_map(char::to_lowercase).collect()
-    }
-
     /// The stored byte of each stressed vowel.
     fn stressed_at(text: &str) -> Vec<usize> {
         words(text).iter().flat_map(|w| stressed(w).vowels().into_iter().map(|i| w.letters[i].at.start)).collect()

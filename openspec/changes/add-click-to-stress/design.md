@@ -238,6 +238,11 @@ s.speak.text.undo_group(|t| {
 
 The handler runs only for an eligible **target vowel** (D2), whichever trigger starts it.
 
+A **target vowel** is also not eligible when its edit cannot give the right reading: read again, the new text would
+not have the intended stress, would have a second main stress in the **word**, or would split or join **words**, as can
+happen when removing a mark lets NFC join a sign to a letter or turns a literal `+` into a mark. The button is then
+greyed out and the shortcut changes nothing.
+
 Alternative: editing only the bytes that change (several inserts and deletes). Rejected: the same result with more
 code. A word-sized replacement is already one undo step.
 

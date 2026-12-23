@@ -356,32 +356,39 @@ fn compose_segment(text: &str, segment: Range<usize>, out: &mut Vec<Char>) {
 }
 
 /// The vowel the Stress action acts on.
-pub struct Vowel {
-    word: Word,
+struct Vowel<'a> {
+    word: &'a Word,
     letter: usize,
 }
 
-impl Vowel {
+impl Vowel<'_> {
     /// Its stored bytes, without its marks.
     fn at(&self) -> Range<usize> {
         self.word.letters[self.letter].at.clone()
     }
 }
 
-/// The target vowel of a selection, which an empty one has at its caret.
-pub fn target(text: &str, selection: Range<usize>) -> Option<Vowel> {
-    pointed(text, selection).filter(|vowel| reads_as_meant(text, vowel, &action(text, vowel)))
+/// The Stress action's edit on the target vowel of a selection, which an empty one has at its caret.
+pub fn target(text: &str, selection: Range<usize>) -> Option<Edit> {
+    let words = words_around(text, &selection);
+    let vowel = pointed(text, &words, selection)?;
+    let edit = action(text, &vowel);
+    reads_as_meant(text, &words, &vowel, &edit).then_some(edit)
 }
 
-/// The vowel the selection points at, if it takes an acute.
-fn pointed(text: &str, selection: Range<usize>) -> Option<Vowel> {
-    let caret = selection.start;
-    // Only the piece around the selection can hold its vowel. Reading all of 200 000 characters took 45 ms.
-    let words: Vec<Word> = pieces(text)
+/// The words of the piece around the selection, the only one that can hold its vowel. Reading all of 200 000
+/// characters took 45 ms.
+fn words_around(text: &str, selection: &Range<usize>) -> Vec<Word> {
+    pieces(text)
         .into_iter()
         .filter(|piece| piece.start <= selection.start && selection.end <= piece.end)
         .flat_map(|piece| piece_words(text, piece))
-        .collect();
+        .collect()
+}
+
+/// The vowel the selection points at, if it takes an acute.
+fn pointed<'a>(text: &str, words: &'a [Word], selection: Range<usize>) -> Option<Vowel<'a>> {
+    let caret = selection.start;
     let mut found = None;
     for (n, word) in words.iter().enumerate() {
         let marks = stressed(word).marks;
@@ -403,8 +410,8 @@ fn pointed(text: &str, selection: Range<usize>) -> Option<Vowel> {
         }
     }
     let (n, letter) = found?;
-    let word = words.into_iter().nth(n)?;
-    takes_acute(text, &word, letter).then_some(Vowel { word, letter })
+    let word = &words[n];
+    takes_acute(text, word, letter).then_some(Vowel { word, letter })
 }
 
 /// A word of the stored text replaced by a new one.
@@ -448,17 +455,17 @@ fn reading(word: &Word) -> (String, Vec<usize>) {
 }
 
 /// Whether the new text reads as meant: the same words, and the vowel's stress put or taken away with no other mark
-/// made or lost.
-fn reads_as_meant(text: &str, vowel: &Vowel, edit: &Edit) -> bool {
+/// made or lost. `words` are those of the old text around the vowel.
+fn reads_as_meant(text: &str, words: &[Word], vowel: &Vowel, edit: &Edit) -> bool {
     // Nothing the edit changes is read across a space, so what lies between two reads as it does in the whole text.
     let start = text[..edit.range.start].trim_end_matches(|c| !is_space(c)).len();
     let end = text[edit.range.end..].find(is_space).map_or(text.len(), |i| edit.range.end + i);
     let new = [&text[start..edit.range.start], &edit.word, &text[edit.range.end..end]].concat();
     let at = vowel.word.range.start;
     // From the whole text: cut at a space, a name can look like it starts a sentence.
-    let remove = removes(&stressed(&vowel.word).marks, vowel.letter);
-    let meant = piece_words(text, start..end).into_iter().map(|word| {
-        let (letters, mut places) = reading(&word);
+    let remove = removes(&stressed(vowel.word).marks, vowel.letter);
+    let meant = words.iter().filter(|word| (start..end).contains(&word.range.start)).map(|word| {
+        let (letters, mut places) = reading(word);
         if word.range.start == at {
             let target = word.letters[..vowel.letter].iter().filter(|letter| letter.c != '\'').count();
             if remove {
@@ -472,9 +479,9 @@ fn reads_as_meant(text: &str, vowel: &Vowel, edit: &Edit) -> bool {
     meant.eq(piece_words(&new, 0..new.len()).iter().map(reading))
 }
 
-/// The Stress action on a target vowel: takes its mark away, or moves the word's stress to it.
-pub fn action(text: &str, vowel: &Vowel) -> Edit {
-    let word = &vowel.word;
+/// The Stress action on a vowel: takes its mark away, or moves the word's stress to it.
+fn action(text: &str, vowel: &Vowel) -> Edit {
+    let word = vowel.word;
     let Stresses { marks, hidden } = stressed(word);
     let capital = hidden.or_else(|| marks.iter().find(|mark| mark.kind == Kind::Capital).map(|mark| mark.letter));
     let remove = removes(&marks, vowel.letter);
@@ -507,7 +514,7 @@ fn moved_to(text: &str, vowel: &Vowel) -> Vec<(Range<usize>, String)> {
             .filter(|&(_, c)| c != HELD)
             .map(|(i, c)| (accent + i..accent + i + c.len_utf8(), String::new())),
     );
-    changes.extend(pluses_and_acutes(text, &vowel.word, None));
+    changes.extend(pluses_and_acutes(text, vowel.word, None));
     changes
 }
 
@@ -1134,7 +1141,8 @@ mod tests {
     /// The text with the target vowel in braces.
     fn aimed(marked: &str) -> Option<String> {
         let (mut text, selection) = parse(marked);
-        let at = target(&text, selection)?.at();
+        target(&text, selection.clone())?;
+        let at = pointed(&text, &words_around(&text, &selection), selection)?.at();
         text.insert(at.end, '}');
         text.insert(at.start, '{');
         Some(text)
@@ -1361,7 +1369,7 @@ mod tests {
     fn every_caret_stays_between_its_letters_when_a_stress_is_removed() {
         // A `+` and an acute on the target `а`, which hide the capital `О` with its grave.
         let text = "да з+а\u{301}мО\u{300}к.";
-        let edit = action(text, &target(text, 9..9).unwrap());
+        let edit = target(text, 9..9).unwrap();
         let mut new = text.to_owned();
         new.replace_range(edit.range.clone(), &edit.word);
         assert_eq!(new, "да замо\u{300}к.");
@@ -1443,7 +1451,7 @@ mod tests {
     /// The text and its `|` after the Stress action.
     fn pressed(marked: &str) -> String {
         let (mut text, selection) = parse(marked);
-        let edit = action(&text, &target(&text, selection.clone()).unwrap());
+        let edit = target(&text, selection.clone()).unwrap();
         text.replace_range(edit.range.clone(), &edit.word);
         if !selection.is_empty() {
             text.insert(edit.map(selection.end), '|');
@@ -1566,7 +1574,7 @@ mod tests {
     fn every_caret_stays_between_its_letters_when_marks_go() {
         // A `+` and an acute on the first `а`, a capital and a grave on the target `О`.
         let text = "да з+а\u{301}мО\u{300}к.";
-        let edit = action(text, &target(text, 15..15).unwrap());
+        let edit = target(text, 15..15).unwrap();
         let mut new = text.to_owned();
         new.replace_range(edit.range.clone(), &edit.word);
         assert_eq!(new, "да замо\u{301}к.");
@@ -1679,7 +1687,7 @@ mod tests {
 
     /// Whether the engine reads the target vowel as stressed, so that the action removes its mark.
     fn is_stressed(vowel: &Vowel) -> bool {
-        stressed(&vowel.word).marks.iter().any(|mark| mark.letter == vowel.letter && mark.kind != Kind::Plus)
+        stressed(vowel.word).marks.iter().any(|mark| mark.letter == vowel.letter && mark.kind != Kind::Plus)
     }
 
     /// Every vowel a caret points at in many short texts, with its edit and the new text. `check` says whether what
@@ -1697,7 +1705,8 @@ mod tests {
         // After a word too, where a capital is read otherwise than at the start of a text.
         for text in &texts.iter().flat_map(|text| [text.clone(), format!("у {text}")]).collect::<Vec<_>>() {
             for caret in boundaries(text) {
-                let Some(vowel) = pointed(text, caret..caret) else { continue };
+                let words = words_around(text, &(caret..caret));
+                let Some(vowel) = pointed(text, &words, caret..caret) else { continue };
                 let edit = action(text, &vowel);
                 let mut new = text.clone();
                 new.replace_range(edit.range.clone(), &edit.word);
@@ -1722,7 +1731,7 @@ mod tests {
 
     /// Whether some edit that takes out any of the word's acutes and `+` marks would read right.
     fn some_edit_reads_right(text: &str, vowel: &Vowel) -> bool {
-        let word = &vowel.word;
+        let word = vowel.word;
         let Stresses { marks, hidden } = stressed(word);
         let capital = hidden.or_else(|| marks.iter().find(|mark| mark.kind == Kind::Capital).map(|mark| mark.letter));
         // A stored NUL is read as a `+`, but is never removed.

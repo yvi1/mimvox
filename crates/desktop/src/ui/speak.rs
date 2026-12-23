@@ -848,8 +848,7 @@ pub fn replace_text(t: &mut TextEdit, text: &str) {
 /// The Stress action on the text box, as one undo step that keeps the caret and selection.
 fn stress_vowel(t: &mut TextEdit) {
     let (start, end) = t.range();
-    if let Some(vowel) = stress::target(&t.text, start..end) {
-        let edit = stress::action(&t.text, &vowel);
+    if let Some(edit) = stress::target(&t.text, start..end) {
         let (anchor, focus) = (edit.map(t.anchor), edit.map(t.focus));
         t.undo_group(|t| {
             t.set_selection(edit.range.start, edit.range.end);

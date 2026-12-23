@@ -9,6 +9,7 @@ import pytest
 import pages.speak
 from pages.speak import SpeakScreen
 from steps.speak import (
+    action_line_is_shown,
     action_line_names,
     app_language_is_english,
     app_runs_on,
@@ -1183,6 +1184,13 @@ def test_the_action_line_steps_pass_on_the_line_of_the_platform(app, platform, k
     speak_language_is(context, "Russian")
     with_action_lines(context, action_line_saying(keys))
     action_line_names(context, keys)
+    action_line_is_shown(context)
+
+
+def test_the_action_line_steps_pass_after_the_exact_stress_caption(app):
+    context = speaking(app, "Ukrainian", exact=True)
+    with_action_lines(context, action_line_saying(context.speak.stress_keys()))
+    action_line_is_shown(context)
 
 
 # Each differs from the complete line: in the chord, in a part of the sentence, or in being worded another way.
@@ -1204,6 +1212,16 @@ def test_the_action_line_step_fails_on_a_line_that_is_not_the_whole_one(app, lin
     with_action_lines(context, line)
     with pytest.raises(AssertionError, match="does not stand right after the stress caption"):
         action_line_names(context, "Ctrl+'")
+
+
+# `is shown` names no keys: it takes those of the platform the app runs on.
+def test_the_shown_step_fails_on_the_keys_of_another_platform(app):
+    context = context_of(app)
+    app_runs_on(context, "macOS")
+    speak_language_is(context, "Russian")
+    with_action_lines(context, action_line_saying("Ctrl+'"))
+    with pytest.raises(AssertionError, match="does not stand right after"):
+        action_line_is_shown(context)
 
 
 # Not there, under the voice's note instead of right after the hint, laid out but not drawn, or drawn out of sight.

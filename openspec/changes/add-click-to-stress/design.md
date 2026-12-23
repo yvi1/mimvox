@@ -394,9 +394,13 @@ text (D2). Neither changes engine code.
   differently, because a piece starts only before a letter, and an acute can then keep a stress the `+` form loses.
   NFC moves a dot below ahead of an acute, so `она̣́` loses its accent while `он+ạ` keeps a stress] → The user accepted
   it; the engine does not change. The spec's rule leaves both out.
-- [Accepted known gap: a NUL at the very end of a text makes `take_marks` return a vowel index past the word, and
-  `normalize` raises `IndexError`, when the last word has a capital stress, as `замОк`] → An engine bug that exists
-  without this change. The user accepted it; the app reads the capital as the stress and does not crash.
+- [Known engine gap: a NUL that ends a word, anywhere in the text, makes `take_marks` return a vowel index past the
+  word, with or without a capital stress. `normalize` then raises `IndexError` for OmniVoice and the other models that
+  get a capital; HolosTTS, Chatterbox and Russian ZONOS3-Mini get an acute after the last letter] → An engine bug that
+  exists without this change; the engine does not change. No vowel of such a word can take a stress through the Stress
+  action, which would give it a second one; removing a mark stays possible. The app does not crash, and reads a capital
+  there as the stress (`замОк`), which the engine does not. The user accepted the case of a NUL at the very end with a
+  capital stress; the wider case, found in review, awaits the user's answer.
 - [A dead key may stay pending in the system after the app takes Ctrl+' on Windows' US-International layout] → A
   check by hand on that layout: the next letter typed after the shortcut must come out plain.
 - [Tooltip key name on non-US keyboards (Ä on German, ù on French)] → The shortcut follows the key's place, and the

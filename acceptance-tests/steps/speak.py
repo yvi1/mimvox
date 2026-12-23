@@ -136,7 +136,7 @@ def stress_button_is_greyed_out(context):
 
 @then('the stress hint reads "{caption}"')
 def stress_hint_reads(context, caption):
-    captions = context.speak.language_captions()
+    captions = context.speak.captions_under_language()
     shown = [c.text for c in captions]
     # The first caption under Language: the action line may follow it.
     assert shown[:1] == [caption], (

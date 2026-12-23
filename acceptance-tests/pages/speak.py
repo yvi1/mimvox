@@ -148,15 +148,17 @@ class SpeakScreen:
         return [t.text for t in self.app.drawn_texts() if t.path.startswith(f"{row}/") and not t.path.startswith(chip)]
 
     def language_captions(self) -> list[DrawnText]:
-        """The captions drawn under Style → Language, top to bottom: its own lines of text, not what its boxes say."""
-        elements = self.app.elements()
-        column = _parent(self._language_row(elements).path)
+        """The captions drawn in the column of Style → Language, top to bottom, not what its boxes say."""
+        return self._drawn_lines(self._language_column(self.app.elements()))
+
+    def captions_under_language(self) -> list[DrawnText]:
+        """Those of `language_captions` that come after the row of Style → Language."""
+        return self._drawn_lines(self._under_language_row(self.app.elements()))
+
+    def _drawn_lines(self, elements: list[Element]) -> list[DrawnText]:
+        """What the window draws of the lines of text among `elements` that can be seen."""
         drawn = {t.path: t for t in self.app.drawn_texts()}
-        return [
-            drawn[e.path]
-            for e in elements
-            if _parent(e.path) == column and e.role == "text" and e.can_be_seen and e.path in drawn
-        ]
+        return [drawn[e.path] for e in elements if e.role == "text" and e.can_be_seen and e.path in drawn]
 
     def stress_captions(self) -> list[str]:
         """Every caption about word stress the window draws, wherever it is."""
@@ -171,13 +173,15 @@ class SpeakScreen:
         column = _parent(self._language_row(elements).path)
         return [e for e in elements if _parent(e.path) == column]
 
+    def _under_language_row(self, elements: list[Element]) -> list[Element]:
+        column = self._language_column(elements)
+        return column[column.index(self._language_row(elements)) + 1 :]
+
     def line_after_stress_caption(self) -> DrawnText | None:
-        """The caption drawn right under the stress hint or the exact-stress caption, or `None`."""
-        lines = self._language_column(self.app.elements())
-        drawn = {t.path: t for t in self.app.drawn_texts()}
-        for caption, below in pairwise(lines):
-            if is_stress_caption(caption.text or ""):
-                return drawn.get(below.path) if below.role == "text" and below.can_be_seen else None
+        """The caption drawn right after a stress caption that is itself drawn under Style → Language, or `None`."""
+        for above, below in pairwise(self._under_language_row(self.app.elements())):
+            if any(is_stress_caption(t.text) for t in self._drawn_lines([above])):
+                return next(iter(self._drawn_lines([below])), None)
         return None
 
     def action_line_mentions(self) -> list[str]:

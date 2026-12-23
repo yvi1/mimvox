@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from itertools import islice
 
 ACUTE = "\u0301"
 GRAVE = "\u0300"
@@ -19,7 +20,6 @@ _CYR = "а-яёіїєґўА-ЯЁІЇЄҐЎ"
 _APOS = "'’ʼ"
 _PLUS = re.compile(r"(?:(?<=[" + _CYR + _APOS + r"])|(?<![\w+]))\+(?=[" + VOWELS + r"])")
 _WORD_EXTRAS = frozenset(_APOS + ACUTE + "´ˊ")
-_REMOVED = "removed"
 
 _ORDINALS = {
     "first": 1,
@@ -66,37 +66,40 @@ def _prepared(cluster: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFC", cluster) if c not in (HELD, GRAVE))
 
 
-def _word_kinds(text: str) -> list[str | None]:
-    """For each character of `text`, the kind of word it belongs to once prepared, or `None` for what is no word.
+def _kind(c: str, taken_plus: bool) -> str | None:
+    """The kind of word a prepared character belongs to, or `None` for what is no word."""
+    if taken_plus or c in _WORD_EXTRAS or re.match(r"[" + _CYR + r"]", c):
+        return "engine"
+    return "other" if c.isalnum() else None
+
+
+def _word_kinds(text: str) -> list[tuple[str | None, ...]]:
+    """For each character of `text`, the word kinds of the prepared characters it stands for.
 
     The engine's words are runs of Cyrillic letters and of each `+` that `_PLUS` takes, so a Latin letter or a digit
-    beside one is another word's and ends it, and so does any other `+`; a character of a combining mark is of its
-    cluster's. What the preparation leaves nothing of is `_REMOVED`.
+    beside one is another word's and ends it, and so does any other `+` or a combining mark that is no acute. What the
+    preparation leaves nothing of stands for no kinds.
     """
     clusters = [cluster for _, cluster in _clusters(text)]
     pluses = {m.start() for m in _PLUS.finditer("".join(map(_prepared, clusters)))}
-    kinds: list[str | None] = []
+    kinds: list[tuple[str | None, ...]] = []
     at = 0
     for cluster in clusters:
         prepared = _prepared(cluster)
-        first = prepared[:1]
-        if not first:
-            kind = _REMOVED
-        elif at in pluses or first in _WORD_EXTRAS or re.match(r"[" + _CYR + r"]", first):
-            kind = "engine"
-        elif first.isalnum():
-            kind = "other"
-        else:
-            kind = None
-        kinds += [kind] * len(cluster)
+        read = [_kind(c, at + i in pluses) for i, c in enumerate(prepared)]
+        if read[:1] == ["other"]:
+            read = ["other"] * len(read)  # a mark on a Latin letter or a digit is part of its word
+        # NFC moves and joins marks: kinds go out in the engine's order, the first one for each joined character too.
+        taken = iter(read[:1] * (sum(len(_prepared(c)) for c in cluster) - len(read)) + read)
+        kinds += [tuple(islice(taken, len(_prepared(c)))) for c in cluster]
         at += len(prepared)
     return kinds
 
 
-def _inside_a_word(kinds: list[str | None], at: int) -> bool:
+def _inside_a_word(kinds: list[tuple[str | None, ...]], at: int) -> bool:
     """Whether one word goes on across position `at`, as the engine sees it with the removed characters gone."""
-    before = next((kind for kind in reversed(kinds[:at]) if kind != _REMOVED), None)
-    after = next((kind for kind in kinds[at:] if kind != _REMOVED), None)
+    before = next((read[-1] for read in reversed(kinds[:at]) if read), None)
+    after = next((read[0] for read in kinds[at:] if read), None)
     return before is not None and before == after
 
 

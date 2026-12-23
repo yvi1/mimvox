@@ -271,3 +271,27 @@ def test_the_plus_that_stays_in_its_word_is_the_one_the_engine_takes():
     engine = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(engine)
     assert letters._PLUS.pattern == engine._PLUS.pattern
+
+
+DOT_BELOW = "\u0323"
+SPLIT_BY_A_SIGN = "му" + DOT_BELOW + "ка"
+
+
+def test_a_combining_sign_on_a_vowel_ends_the_word_after_it():
+    span = locate(SPLIT_BY_A_SIGN, '"а"', "ка")
+    assert (picked(SPLIT_BY_A_SIGN, span), span.start) == ("а", len(("му" + DOT_BELOW + "к").encode()))
+
+
+def test_a_word_after_a_combining_sign_counts_toward_ambiguity():
+    with pytest.raises(LocatorError, match="occurs 2 times"):
+        locate(SPLIT_BY_A_SIGN + " ка", '"а"', "ка")
+
+
+def test_a_sign_that_nfc_moves_past_a_breve_ends_the_word_after_both():
+    stored = "му" + DOT_BELOW + BREVE + "ка"
+    assert locate_fragment(stored, "ка").start == len(("му" + DOT_BELOW + BREVE).encode())
+
+
+def test_a_mark_on_a_latin_letter_does_not_end_its_word():
+    with pytest.raises(LocatorError, match="no "):
+        locate_fragment("a" + DOT_BELOW + "\u0330b", "a" + DOT_BELOW)

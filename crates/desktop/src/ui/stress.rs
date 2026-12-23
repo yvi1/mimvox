@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_normalization::char::{canonical_combining_class, compose, decompose_canonical};
-use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
+use unicode_normalization::{IsNormalized, is_nfc_quick};
 
 use crate::state::Platform;
 
@@ -309,6 +309,17 @@ fn nfc(text: &str) -> Vec<Char> {
     out
 }
 
+/// A code point the engine's Unicode 16 has not assigned: to its NFC, a starter that joins nothing.
+fn is_newer(c: char) -> bool {
+    get_general_category(c) == GeneralCategory::Unassigned
+}
+
+/// The class the engine's NFC sorts by: `unicode-normalization` has a later Unicode, which classes newer marks.
+fn combining_class(c: char) -> u8 {
+    let class = canonical_combining_class(c);
+    if class != 0 && is_newer(c) { 0 } else { class }
+}
+
 /// Whether NFC never joins `c` with what comes before it.
 fn starts_segment(c: char) -> bool {
     let mut first = None;
@@ -318,7 +329,7 @@ fn starts_segment(c: char) -> bool {
     [Some(c), first]
         .into_iter()
         .flatten()
-        .all(|c| canonical_combining_class(c) == 0 && is_nfc_quick([c].into_iter()) != IsNormalized::Maybe)
+        .all(|c| combining_class(c) == 0 && is_nfc_quick([c].into_iter()) != IsNormalized::Maybe)
 }
 
 fn compose_segment(text: &str, segment: Range<usize>, out: &mut Vec<Char>) {
@@ -331,13 +342,13 @@ fn compose_segment(text: &str, segment: Range<usize>, out: &mut Vec<Char>) {
             later = true;
         });
     }
-    for marks in decomposed.split_mut(|ch| canonical_combining_class(ch.c) == 0) {
-        marks.sort_by_key(|ch| canonical_combining_class(ch.c));
+    for marks in decomposed.split_mut(|ch| combining_class(ch.c) == 0) {
+        marks.sort_by_key(|ch| combining_class(ch.c));
     }
     let mut starter = None::<usize>;
     let mut last_class = 0;
     for ch in decomposed {
-        let class = canonical_combining_class(ch.c);
+        let class = combining_class(ch.c);
         if let Some(s) = starter
             && (s + 1 == out.len() || last_class < class)
             && let Some(c) = compose(out[s].c, ch.c)
@@ -570,8 +581,13 @@ fn replaced(text: &str, range: Range<usize>, mut changes: Vec<(Range<usize>, Str
 /// Whether the engine would read a stress from an acute after the vowel.
 fn takes_acute(text: &str, word: &Word, letter: usize) -> bool {
     // NFC moves a mark of a lower class ahead of the acute; U+0F73 has class 0 but decomposes into two such marks.
-    let acute = canonical_combining_class(ACUTE);
-    let marks = text[word.letters[letter].at.start..].nfd().skip(1).map(canonical_combining_class);
+    let acute = combining_class(ACUTE);
+    let decomposed = text[word.letters[letter].at.start..].chars().flat_map(|c| {
+        let mut parts = Vec::new();
+        decompose_canonical(c, |part| parts.push(part));
+        parts
+    });
+    let marks = decomposed.skip(1).map(combining_class);
     !lone_capital(&word.letters) && marks.take_while(|&class| class != 0).all(|class| class >= acute)
 }
 
@@ -616,6 +632,8 @@ fn in_word(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use unicode_normalization::UnicodeNormalization;
+
     use super::*;
 
     /// Each word as its stored text and its letters.
@@ -1072,19 +1090,43 @@ mod tests {
         assert_eq!(name_vowels(&text), [3]);
     }
 
+    /// What the engine's tests digest of Python's characters.
+    #[derive(serde::Deserialize)]
+    struct Engine {
+        fnv1a: String,
+        nfc_fnv1a: String,
+    }
+
+    fn engine() -> Engine {
+        serde_json::from_str(include_str!("../../../../engine/tests/stress_classes.json")).unwrap()
+    }
+
+    /// 64-bit FNV-1a over the bytes of each code point.
+    fn fnv1a<B: AsRef<[u8]>>(per_character: impl Fn(char) -> B) -> String {
+        let digest = ('\0'..=char::MAX).fold(0xcbf2_9ce4_8422_2325_u64, |digest, c| {
+            per_character(c)
+                .as_ref()
+                .iter()
+                .fold(digest, |digest, &byte| (digest ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3))
+        });
+        format!("{digest:016x}")
+    }
+
     #[test]
     fn every_code_point_is_classed_as_python_classes_it() {
-        #[derive(serde::Deserialize)]
-        struct Classes {
-            fnv1a: String,
-        }
-        let engine: Classes =
-            serde_json::from_str(include_str!("../../../../engine/tests/stress_classes.json")).unwrap();
-        let digest = ('\0'..=char::MAX).fold(0xcbf2_9ce4_8422_2325_u64, |digest, c| {
-            let flags = u8::from(is_word(c)) | u8::from(is_letter(c)) << 1 | u8::from(is_space(c)) << 2;
-            (digest ^ u64::from(flags)).wrapping_mul(0x100_0000_01b3)
-        });
-        assert_eq!(format!("{digest:016x}"), engine.fnv1a);
+        let flags = |c| [u8::from(is_word(c)) | u8::from(is_letter(c)) << 1 | u8::from(is_space(c)) << 2];
+        assert_eq!(fnv1a(flags), engine().fnv1a);
+    }
+
+    #[test]
+    fn every_code_point_is_normalized_as_python_normalizes_it() {
+        let normalized = |c: char| {
+            let mut nfd = String::new();
+            decompose_canonical(c, |part| nfd.push(part));
+            let composed: String = nfc(&c.to_string()).iter().map(|ch| ch.c).collect();
+            format!("{} {nfd} {composed}\n", combining_class(c))
+        };
+        assert_eq!(fnv1a(normalized), engine().nfc_fnv1a);
     }
 
     /// Far above one pass over the text in a debug build, far below a pass per word or per phoneme group.
@@ -1245,6 +1287,11 @@ mod tests {
     }
 
     #[test]
+    fn a_sign_newer_than_the_engines_unicode_does_not_keep_an_acute_off_its_vowel() {
+        assert_eq!(aimed("|а\u{1add}").as_deref(), Some("{а}\u{1add}"));
+    }
+
+    #[test]
     fn a_vowel_takes_an_acute_only_where_nfc_leaves_it_after_the_vowel() {
         let word = words("у").remove(0);
         let mut wrong = Vec::new();
@@ -1257,7 +1304,8 @@ mod tests {
                     continue;
                 }
                 let accented = format!("у\u{301}{sign}{tail}");
-                let read = accented.nfc().take(2).eq(['у', '\u{301}']);
+                // The engine leaves a sign it does not know where it is, unlike the newer tables used here.
+                let read = is_newer(sign) || accented.nfc().take(2).eq(['у', '\u{301}']);
                 if takes_acute(&text, &word, 0) != read {
                     wrong.push(text.escape_unicode().to_string());
                 }

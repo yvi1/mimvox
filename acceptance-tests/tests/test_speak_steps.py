@@ -1,5 +1,6 @@
 """The steps on the Speak screen, against a real driver: each passes when the app agrees and fails when it does not."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -31,6 +32,7 @@ from steps.speak import (
     stress_button_is_greyed_out,
     stress_button_is_hidden,
     stress_button_is_shown,
+    stress_hint_reads,
     text_box_has_the_keyboard_focus,
     text_box_holds,
     text_box_shows,
@@ -957,3 +959,111 @@ def test_the_exact_stress_off_step_passes_where_there_is_no_exact_stress(app, la
     context = context_of(app)
     speak_language_is(context, language)
     exact_ukrainian_stress_is_off(context)
+
+
+RU_HINT = "Wrong stress? Type + before the stressed vowel: м+ука."
+UK_HINT = "Wrong stress? Type + before the stressed vowel: співак+ом."
+EXACT_CAPTION = "A + before a vowel changes a word's stress: співак+ом."
+
+
+def speaking(app, language, mode="Text", *, exact=False):
+    context = context_of(app)
+    speak_language_is(context, language)
+    (exact_ukrainian_stress_is_on if exact else exact_ukrainian_stress_is_off)(context)
+    speak_is_in_mode(context, mode)
+    return context
+
+
+@pytest.mark.parametrize(
+    ("language", "mode", "exact", "caption"),
+    [
+        ("Russian", "Text", False, RU_HINT),
+        ("Russian", "Book", False, RU_HINT),
+        ("Ukrainian", "Text", False, UK_HINT),
+        ("Ukrainian", "Text", True, EXACT_CAPTION),
+    ],
+)
+def test_the_hint_step_passes_on_the_caption_under_the_language(app, language, mode, exact, caption):
+    stress_hint_reads(speaking(app, language, mode, exact=exact), caption)
+
+
+# Parts of the caption, another language's example and the other caption: each is close to what is drawn.
+@pytest.mark.parametrize(
+    "caption",
+    [
+        "Wrong stress? Type + before the stressed vowel: ",
+        "Type + before the stressed vowel: співак+ом.",
+        "Wrong stress? Type + before the stressed vowel: співак+ом",
+        RU_HINT,
+        EXACT_CAPTION,
+    ],
+    ids=["no example", "no question", "no full stop", "another example", "the exact-stress caption"],
+)
+def test_the_hint_step_fails_on_a_text_the_caption_does_not_read(app, caption):
+    context = speaking(app, "Ukrainian")
+    with pytest.raises(AssertionError, match="the stress hint does not read"):
+        stress_hint_reads(context, caption)
+
+
+def test_the_hint_step_fails_when_no_caption_is_drawn(app):
+    context = speaking(app, "English")
+    with pytest.raises(AssertionError, match=r"under Style → Language the app writes \[\]"):
+        stress_hint_reads(context, RU_HINT)
+
+
+# The hint is in the element tree and in the app, but nobody can read it.
+def test_the_hint_step_fails_on_a_caption_the_window_does_not_draw(app):
+    context = speaking(app, "Russian")
+    app.drawn_texts = list
+    with pytest.raises(AssertionError, match=r"under Style → Language the app writes \[\]"):
+        stress_hint_reads(context, RU_HINT)
+
+
+def altered_captions(app, alter):
+    """The real driver's drawn texts, with `alter` applied to those under Style → Language that read `RU_HINT`."""
+    drawn = app.drawn_texts
+    app.drawn_texts = lambda: [alter(t) if t.text == RU_HINT else t for t in drawn()]
+
+
+def test_the_hint_step_fails_on_a_caption_cut_short(app):
+    context = speaking(app, "Russian")
+    altered_captions(app, lambda t: replace(t, elided=True))
+    with pytest.raises(AssertionError, match="is cut short"):
+        stress_hint_reads(context, RU_HINT)
+
+
+class Followed:
+    """The real driver, which reports one more caption right under the one that reads `RU_HINT`."""
+
+    def __init__(self, process, caption):
+        self.process = process
+        self.caption = caption
+
+    def request(self, command):
+        answer = self.process.request(command)
+        if command["cmd"] == "elements":
+            elements = answer["elements"]
+            at = next((i for i, e in enumerate(elements) if e["text"] == RU_HINT), None)
+            if at is not None:
+                extra = {**elements[at], "path": f"{elements[at]['path']}-next", "text": self.caption}
+                elements.insert(at + 1, extra)
+        if command["cmd"] == "drawn_texts":
+            for drawn in [t for t in answer["texts"] if t["text"] == RU_HINT]:
+                answer["texts"].append({**drawn, "path": f"{drawn['path']}-next", "text": self.caption})
+        return answer
+
+
+@pytest.mark.parametrize("second", [RU_HINT, UK_HINT, EXACT_CAPTION], ids=["twice", "another example", "exact"])
+def test_the_hint_step_fails_on_a_second_stress_caption(app, second):
+    context = speaking(app, "Russian")
+    app.process = Followed(app.process, second)
+    with pytest.raises(AssertionError, match="a second stress caption follows"):
+        stress_hint_reads(context, RU_HINT)
+
+
+# The action line will follow the hint in the same style.
+def test_the_hint_step_takes_another_caption_after_the_hint(app):
+    context = speaking(app, "Russian")
+    app.process = Followed(app.process, "Or put the caret before the stressed vowel and press Ctrl+'.")
+    stress_hint_reads(context, RU_HINT)
+    assert len(context.speak.language_captions()) == 2

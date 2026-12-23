@@ -2,7 +2,12 @@
 
 from behave import given, then, when
 
-from pages.speak import STRESS_NAME, action_line, is_stress_caption, stress_button_naming
+from pages.speak import (
+    STRESS_NAME,
+    action_line,
+    is_stress_caption,
+    stress_button_naming,
+)
 
 
 @given("the app's language is English")
@@ -178,6 +183,12 @@ def no_action_line_is_shown(context):
     assert not written, f"the window writes an action line or names the shortcut: {written}"
     others = context.speak.other_language_lines()
     assert not others, f"Style → Language writes more than the stress caption: {others}"
+
+
+@when("the user opens the guide under Marks")
+def user_opens_the_guide(context):
+    context.speak.open_guide()
+    assert context.speak.guide_is_shown(), "the guide under Marks is not on the screen"
 
 
 @when("the user points at the stress button")

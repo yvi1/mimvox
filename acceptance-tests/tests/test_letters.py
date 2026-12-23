@@ -295,3 +295,53 @@ def test_a_sign_that_nfc_moves_past_a_breve_ends_the_word_after_both():
 def test_a_mark_on_a_latin_letter_does_not_end_its_word():
     with pytest.raises(LocatorError, match="no "):
         locate_fragment("a" + DOT_BELOW + "\u0330b", "a" + DOT_BELOW)
+
+
+DIAERESIS = "\u0308"
+
+
+@pytest.mark.parametrize(
+    ("stored", "fragment"),
+    [
+        # "ў" takes its breve across the dot below, so no word starts or ends between the two.
+        ("му" + DOT_BELOW + BREVE + "ка", "му"),
+        ("му" + DOT_BELOW + BREVE + "ка", "му" + DOT_BELOW),
+        ("му" + DOT_BELOW + BREVE + "ка", DOT_BELOW + BREVE + "ка"),
+        ("му" + DOT_BELOW + BREVE + "ка", BREVE + "ка"),
+        # "ё" across two marks.
+        ("е" + DOT_BELOW + "\u0330" + DIAERESIS + ".", "е" + DOT_BELOW),
+        ("е" + DOT_BELOW + "\u0330" + DIAERESIS + ".", "\u0330" + DIAERESIS + "."),
+        # NFC moves the dot below ahead of the acute, which the engine then reads with "ка".
+        ("му" + ACUTE + DOT_BELOW + "ка", "му" + ACUTE),
+        ("му" + ACUTE + DOT_BELOW + "ка", DOT_BELOW + "ка"),
+        ("му" + ACUTE + DOT_BELOW + "ка", "ка"),
+        # An acute after a marked Latin letter is still the engine's.
+        ("a" + DOT_BELOW + ACUTE + "ка", "ка"),
+    ],
+)
+def test_no_word_starts_or_ends_where_nfc_reads_across(stored, fragment):
+    with pytest.raises(LocatorError, match="no "):
+        locate_fragment(stored, fragment)
+
+
+@pytest.mark.parametrize(
+    ("stored", "fragment", "before"),
+    [
+        ("му" + DOT_BELOW + BREVE + "ка", "му" + DOT_BELOW + BREVE, ""),
+        ("му" + DOT_BELOW + BREVE + "ка", "ка", "му" + DOT_BELOW + BREVE),
+        ("му" + ACUTE + DOT_BELOW + "ка", "му", ""),
+        ("му" + ACUTE + BREVE + "ка", "му" + ACUTE, ""),
+        ("му" + ACUTE + BREVE + "ка", "ка", "му" + ACUTE + BREVE),
+    ],
+)
+def test_a_word_starts_and_ends_where_the_engines_word_does(stored, fragment, before):
+    span = locate_fragment(stored, fragment)
+    start = len(before.encode())
+    assert (span.start, span.end) == (start, start + len(fragment.encode()))
+
+
+def test_the_first_vowel_is_not_taken_from_half_of_a_composed_letter():
+    stored = "му" + DOT_BELOW + BREVE + "ка"
+    with pytest.raises(LocatorError, match="no "):
+        locate(stored, "first vowel", "му" + DOT_BELOW)
+    assert picked(stored, locate(stored, "first vowel", stored)) == "а"

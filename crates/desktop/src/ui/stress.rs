@@ -481,7 +481,10 @@ fn pluses_and_acutes(text: &str, word: &Word, only: Option<usize>) -> Vec<(Range
                 }
             }
             // A `´` behind an acute is read as an apostrophe, and would be read as the stress once that acute goes.
-            '\'' if acuted && &text[ch.at.clone()] != "'" => changes.push((ch.at.clone(), String::new())),
+            '\'' if acuted && &text[ch.at.clone()] != "'" => {
+                changes.push((ch.at.clone(), String::new()));
+                letters += 1;
+            }
             _ => (letters, acuted) = (letters + 1, false),
         }
     }
@@ -1337,6 +1340,11 @@ mod tests {
             ("м+|у|\u{301}ка", "м|у|ка"),
             ("зам|О|к", "зам|о|к"),
         ]);
+    }
+
+    #[test]
+    fn a_spacing_acute_that_goes_still_counts_as_a_letter() {
+        assert_pressed(&[("а´´о´´|у", "аоу\u{301}|"), ("а´´|о´´у", "а´´|оу")]);
     }
 
     /// The text and its `|` after the Stress action.

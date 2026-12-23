@@ -1,8 +1,9 @@
 """The Speak screen: its Style language, its text box and the head above it."""
 
+import re
 from dataclasses import dataclass
 
-from support.app_driver import AppDriver, Element
+from support.app_driver import AppDriver, DrawnText, Element
 from support.keyboards import HOST_PLATFORM, UnknownKeyboard, apostrophe_key, resolve, shortcut_key
 from support.languages import LANGUAGE_CODES
 from support.letters import Span, locate
@@ -23,6 +24,20 @@ EXACT_STRESS_MODEL = "HolosTTS"
 _OWN_NAMES = {"English": "English", "Russian": "Русский", "Ukrainian": "Українська", "Belarusian": "Беларуская"}
 # How the stress button's name starts in English, the driver's app language; the keys follow.
 STRESS_NAME = "Stress this vowel"
+
+
+# The English captions about word stress, whole: the stress hint with any example, and the exact-stress caption.
+_STRESS_CAPTION = re.compile(
+    r"Wrong stress\? Type \+ before the stressed vowel: \S+\.|A \+ before a vowel changes a word's stress: \S+\."
+)
+
+
+def is_stress_caption(text: str) -> bool:
+    return _STRESS_CAPTION.fullmatch(text) is not None
+
+
+def _parent(path: str) -> str:
+    return path.rpartition("/")[0]
 
 
 def stress_button_naming(keys: str) -> str:
@@ -84,6 +99,17 @@ class SpeakScreen:
         row = self._language_row(self.app.elements()).path
         chip = f"{row}/{LANGUAGE_CHIP}/"
         return [t.text for t in self.app.drawn_texts() if t.path.startswith(f"{row}/") and not t.path.startswith(chip)]
+
+    def language_captions(self) -> list[DrawnText]:
+        """The captions drawn under Style → Language, top to bottom: its own lines of text, not what its boxes say."""
+        elements = self.app.elements()
+        column = _parent(self._language_row(elements).path)
+        drawn = {t.path: t for t in self.app.drawn_texts()}
+        return [
+            drawn[e.path]
+            for e in elements
+            if _parent(e.path) == column and e.role == "text" and e.can_be_seen and e.path in drawn
+        ]
 
     def choose_mode(self, mode: str) -> None:
         """Switches Speak to `Text` or `Book` mode."""

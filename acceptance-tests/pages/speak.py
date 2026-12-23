@@ -1,7 +1,7 @@
 """The Speak screen: its Style language, its text box and the head above it."""
 
-from support.app_driver import AppDriver, Element
-from support.keyboards import HOST_PLATFORM, resolve, shortcut_key
+from support.app_driver import CTRL, PRIMARY, AppDriver, Element
+from support.keyboards import HOST_PLATFORM, apostrophe_key, resolve, shortcut_key
 from support.languages import LANGUAGE_CODES
 from support.letters import Span, locate
 
@@ -76,6 +76,16 @@ class SpeakScreen:
     def press_stress_shortcut(self) -> None:
         """Holds the platform's shortcut key and presses the key where a US keyboard has the apostrophe."""
         shortcut_key(self.platform, self.layout).send(self.app)
+
+    def press_ctrl_with_apostrophe_key(self) -> None:
+        """Holds Ctrl and presses the key that types an apostrophe on the layout."""
+        # On macOS Ctrl is a key of its own; elsewhere it is the platform's shortcut key.
+        modifier = CTRL if self.platform == "macOS" else PRIMARY
+        apostrophe_key(self.platform, self.layout).send(self.app, mods=[modifier])
+
+    def leave_text_box(self) -> None:
+        """Clicks on plain content of the screen, outside the text box."""
+        self.app.set_focus(on=False)
 
     def tab_to_stress_button(self) -> None:
         """Presses Tab from where the focus is until the stress button has it; a greyed-out one never gets it."""

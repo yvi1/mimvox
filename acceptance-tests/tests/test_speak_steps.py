@@ -705,3 +705,35 @@ def test_the_apostrophe_step_refuses_a_layout_whose_apostrophe_key_the_table_lac
     keyboard_layout_is(context, "German")
     with pytest.raises(UnknownKeyboard, match="where German types an apostrophe"):
         user_presses_ctrl_with_the_apostrophe_key(context)
+
+
+# Controls for the rows without a target vowel: at a vowel nearby the same steps must report the press.
+@pytest.mark.parametrize(
+    ("text", "place", "stressed"),
+    [
+        ("взгляд", lambda c: caret_is_just_before(c, '"я"', "взгляд"), "взгля́д"),
+        ("мука", lambda c: letters_are_selected(c, '"у"', "мука"), "му́ка"),
+        ("о", lambda c: caret_is_just_before(c, '"о"', "о"), "о́"),
+    ],
+    ids=["another caret", "one vowel selected", "a small letter"],
+)
+def test_the_unchanged_steps_fail_where_there_is_a_target_vowel(app, text, place, stressed):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    text_box_holds(context, text)
+    place(context)
+    with pytest.raises(AssertionError, match="not greyed out: the app has it enabled"):
+        stress_button_is_greyed_out(context)
+    user_presses_the_stress_button(context)
+    with pytest.raises(AssertionError, match=f'the stored text is "{stressed}", not "{text}"'):
+        stored_text_is(context, text)
+
+
+def test_the_unchanged_text_step_fails_when_the_shortcut_finds_a_target_vowel(app):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    text_box_holds(context, "взгляд")
+    caret_is_just_before(context, '"я"', "взгляд")
+    user_presses_the_stress_shortcut(context)
+    with pytest.raises(AssertionError, match='the stored text is "взгля́д", not "взгляд"'):
+        stored_text_is(context, "взгляд")

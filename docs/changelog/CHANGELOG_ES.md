@@ -22,8 +22,8 @@
   vocal, y ZONOS3-Mini la sigue más a menudo.
 * **Botón para el acento:** en Hablar, en el modo Texto y con ucraniano, ruso o bielorruso, coloca el cursor antes de
   una vocal: el nuevo botón **а́** o **Ctrl+'** (**Cmd+'** en macOS) le pone una tilde de verdad o la quita. La pista
-  sobre la acentuación ahora aparece también en bielorruso, y una línea debajo de ella y en **Cómo escribir el texto**
-  indica el atajo.
+  sobre la acentuación ahora aparece también al elegir el bielorruso, y una línea debajo de ella y en **Cómo escribir el
+  texto** indica el atajo.
 
 ## 0.13.3
 

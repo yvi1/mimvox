@@ -993,7 +993,8 @@ a US keyboard has the apostrophe, whatever your layout types there. A line under
 - Either one puts a real accent into the text (`му́ка`). On a vowel that already has one, or a capital that marks the
   stress, it removes the mark.
 - A word keeps one main stress, so stressing another vowel moves it.
-- A **+** you type stays as typed; the button or the shortcut on its vowel turns it into the accent.
+- A **+** you type stays as typed. If it marks a vowel without an accent, the button or the shortcut on that vowel turns
+  it into the accent.
 - The button is greyed out when there is no vowel to act on. Holding the shortcut changes the stress only once.
 
 ### Streaming playback

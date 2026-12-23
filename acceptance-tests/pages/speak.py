@@ -152,6 +152,11 @@ class SpeakScreen:
                 texts.setdefault(element.path, element.text)
         return [t for t in texts.values() if _ACTION_WORDS in t.lower() or any(keys in t for keys in _SHORTCUTS)]
 
+    def other_language_lines(self) -> list[str]:
+        """The lines of Style → Language, seen or not, that are neither the stress hint nor the exact-stress caption."""
+        lines = self._language_column(self.app.elements())
+        return [e.text or "" for e in lines if e.role == "text" and not is_stress_caption(e.text or "")]
+
     def choose_mode(self, mode: str) -> None:
         """Switches Speak to `Text` or `Book` mode."""
         self.app.set_mode(mode.lower())

@@ -25,6 +25,7 @@ from steps.speak import (
     keyboard_focus_is_outside_the_text_box,
     keyboard_layout_is,
     letters_are_selected,
+    no_action_line_is_shown,
     no_stress_hint_is_shown,
     screen_reader_names_the_stress_button,
     screen_reader_reads_the_text_box_head,
@@ -1260,3 +1261,56 @@ def test_the_action_line_step_fails_on_a_second_action_line(app, keys):
     with_action_lines(context, action_line_saying("Ctrl+'"), action_line_saying(keys))
     with pytest.raises(AssertionError, match="writes another action line"):
         action_line_names(context, "Ctrl+'")
+
+
+@pytest.mark.parametrize(("language", "mode"), [("Russian", "Book"), ("English", "Text")])
+def test_the_no_action_line_step_passes_where_there_is_no_stress_action(app, language, mode):
+    context = context_of(app)
+    speak_language_is(context, language)
+    speak_is_in_mode(context, mode)
+    no_action_line_is_shown(context)
+
+
+# A line under the language, whatever it says of the action.
+STRAY_LINES = {
+    "the line": action_line_saying("Ctrl+'"),
+    "another chord": action_line_saying("Shift+Cmd+'"),
+    "no keys": "Or put the caret before the stressed vowel.",
+    "the keys alone": "Ctrl+'",
+    "other words": "Or use the button above.",
+}
+
+
+@pytest.mark.parametrize("line", STRAY_LINES.values(), ids=STRAY_LINES)
+@pytest.mark.parametrize(("language", "mode"), [("Russian", "Book"), ("English", "Text")])
+def test_the_no_action_line_step_fails_on_a_line_under_the_language(app, language, mode, line):
+    context = context_of(app)
+    speak_language_is(context, language)
+    speak_is_in_mode(context, mode)
+    with_action_lines(context, line)
+    with pytest.raises(AssertionError, match=r"writes (an action line|more than the stress caption)"):
+        no_action_line_is_shown(context)
+
+
+@pytest.mark.parametrize("how", [{"drawn": None}, {"element": {"visible": [0, 0, 0, 0]}}], ids=["not drawn", "unseen"])
+def test_the_no_action_line_step_fails_on_a_line_that_is_only_laid_out(app, how):
+    context = speaking(app, "Russian", "Book")
+    with_action_lines(context, action_line_saying("Ctrl+'"), **how)
+    with pytest.raises(AssertionError, match="writes an action line"):
+        no_action_line_is_shown(context)
+
+
+@pytest.mark.parametrize("text", [action_line_saying("Ctrl+'"), "Press Cmd+'."], ids=["line", "keys"])
+def test_the_no_action_line_step_fails_on_a_line_elsewhere_on_the_screen(app, text):
+    context = speaking(app, "Russian", "Book")
+    drawn = app.drawn_texts
+    app.drawn_texts = lambda: [*drawn(), DrawnText("root/elsewhere", text, elided=False)]
+    with pytest.raises(AssertionError, match="writes an action line"):
+        no_action_line_is_shown(context)
+
+
+def test_the_no_action_line_step_fails_on_a_window_that_draws_nothing(app):
+    context = speaking(app, "English")
+    app.drawn_texts = list
+    with pytest.raises(AssertionError, match="Style → Language is not drawn"):
+        no_action_line_is_shown(context)

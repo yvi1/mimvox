@@ -171,6 +171,15 @@ def action_line_is_shown(context):
     _action_line_reads(context, action_line(context.speak.stress_keys()))
 
 
+@then("no action line is shown")
+def no_action_line_is_shown(context):
+    assert context.speak.language_heading(), "Style → Language is not drawn"
+    written = context.speak.action_line_mentions()
+    assert not written, f"the window writes an action line or names the shortcut: {written}"
+    others = context.speak.other_language_lines()
+    assert not others, f"Style → Language writes more than the stress caption: {others}"
+
+
 @when("the user points at the stress button")
 def user_points_at_the_stress_button(context):
     context.speak.point_at_stress_button()

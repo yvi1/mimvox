@@ -8,6 +8,7 @@ arrives at all.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -20,6 +21,8 @@ if TYPE_CHECKING:
 
 APOSTROPHE = "'"
 PLATFORMS = ("Windows", "Linux", "macOS")
+# The platform of the machine the suite runs on, which the driver's app starts with.
+HOST_PLATFORM = {"win32": "Windows", "darwin": "macOS"}.get(sys.platform, "Linux")
 # The character each layout puts on the physical key `Quote`, with no modifier.
 LAYOUTS = {
     "English US": APOSTROPHE,
@@ -62,7 +65,8 @@ def _name(table: dict[str, object] | tuple[str, ...], name: str, what: str) -> s
     raise UnknownKeyboard(msg)
 
 
-def _resolve(platform: str, layout: str) -> tuple[str, str]:
+def resolve(platform: str, layout: str) -> tuple[str, str]:
+    """The table's own spelling of a platform and layout; `UnknownKeyboard` when it lacks them."""
     platform, layout = _name(PLATFORMS, platform, "platform"), _name(LAYOUTS, layout, "layout")
     if layout == "English US International" and platform != _US_INTERNATIONAL[0]:
         msg = f"no {layout} on {platform}; the table has it on {_US_INTERNATIONAL[0]} only"
@@ -72,7 +76,7 @@ def _resolve(platform: str, layout: str) -> tuple[str, str]:
 
 def shortcut_key(platform: str, layout: str) -> KeyPress:
     """The press of the stress shortcut: the key `Quote`, whatever the layout types on it."""
-    platform, layout = _resolve(platform, layout)
+    platform, layout = resolve(platform, layout)
     base = LAYOUTS[layout]
     if (platform, layout) == _US_INTERNATIONAL:
         return KeyPress("Quote", None, None)
@@ -81,7 +85,7 @@ def shortcut_key(platform: str, layout: str) -> KeyPress:
 
 def apostrophe_key(platform: str, layout: str) -> KeyPress:
     """The press of the key that types an apostrophe: `Quote` on a US keyboard, `Digit4` on a French one."""
-    platform, layout = _resolve(platform, layout)
+    platform, layout = resolve(platform, layout)
     if layout == "French":
         return KeyPress("Digit4", APOSTROPHE, APOSTROPHE)
     if layout == "English US":

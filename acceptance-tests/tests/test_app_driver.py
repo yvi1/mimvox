@@ -128,8 +128,15 @@ def test_a_logical_key_with_its_physical_key_reaches_the_window_with_both(app, p
     assert seen.held_mods == HOST_PRIMARY
 
 
-# What the app does with a physical press alone shows only once it binds one (the Quote key); until then the driver's
-# refusal of a key it does not know is the one thing to observe of the command.
+# The stress shortcut is the one thing the app does with a physical press alone.
+def test_a_physical_press_with_no_logical_event_reaches_the_text_box(app):
+    app.set_language("ru")
+    app.set_text("мука")
+    app.set_selection(2, 2)
+    app.physical_press("Quote", [PRIMARY])
+    assert app.text_box().stored_text == "му́ка"
+
+
 def test_a_layout_key_the_driver_does_not_know_is_refused(app):
     with pytest.raises(DriverError, match="no physical key"):
         app.physical_press("Hyperspace")

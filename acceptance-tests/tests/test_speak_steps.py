@@ -52,6 +52,7 @@ from steps.speak import (
     user_presses_the_stress_shortcut,
     user_redoes_once,
     user_undoes_once,
+    word_stress_section_does_not_name,
     word_stress_section_names,
 )
 from support.app_driver import AppDriver, DrawnText
@@ -1462,3 +1463,58 @@ def test_the_guide_naming_step_fails_when_an_old_line_has_changed(app, number):
     context.speak.app.drawn_texts = lambda: [replace(t, text="Reworded.") if t.text == old else t for t in drawn()]
     with pytest.raises(AssertionError, match="does not draw its lines"):
         word_stress_section_names(context, "+", "Ctrl+'")
+
+
+def test_the_no_shortcut_step_passes_in_a_language_without_stress_marks(app):
+    word_stress_section_does_not_name(reading_the_guide(app, "English"), "Ctrl+'")
+
+
+NAMING_LINES = {
+    "the line": shortcut_line("Ctrl+'"),
+    "another chord": shortcut_line("Shift+Ctrl+'"),
+    "the other platform's keys": shortcut_line("Cmd+'"),
+    "the keys alone": "Ctrl+'",
+    "no keys": "In the text box, you can put or remove the accent on a vowel.",
+}
+
+
+@pytest.mark.parametrize("outside", [False, True], ids=["in the section", "elsewhere in the guide"])
+@pytest.mark.parametrize("line", NAMING_LINES.values(), ids=NAMING_LINES)
+def test_the_no_shortcut_step_fails_on_a_guide_that_names_the_shortcut(app, line, outside):
+    context = reading_the_guide(app, "English")
+    with_guide_lines(context, *(() if outside else (line,)), elsewhere=(line,) if outside else ())
+    with pytest.raises(AssertionError, match="the guide names a stress shortcut"):
+        word_stress_section_does_not_name(context, "Ctrl+'")
+
+
+@pytest.mark.parametrize(
+    "how",
+    [{"drawn": None}, {"element": {"visible": [0, 0, 0, 0]}}],
+    ids=["not drawn", "unseen"],
+)
+def test_the_no_shortcut_step_fails_on_a_line_that_is_only_laid_out(app, how):
+    context = reading_the_guide(app, "English")
+    with_guide_lines(context, shortcut_line("Ctrl+'"), **how)
+    with pytest.raises(AssertionError, match="the guide names a stress shortcut"):
+        word_stress_section_does_not_name(context, "Ctrl+'")
+
+
+def test_the_no_shortcut_step_fails_on_another_line_in_the_section(app):
+    context = reading_the_guide(app, "English")
+    with_guide_lines(context, "Or use the button above the text.")
+    with pytest.raises(AssertionError, match="does not draw its lines"):
+        word_stress_section_does_not_name(context, "Ctrl+'")
+
+
+def test_the_no_shortcut_step_fails_on_a_section_that_is_not_drawn(app):
+    context = reading_the_guide(app, "English")
+    app.drawn_texts = list
+    with pytest.raises(AssertionError, match="does not draw its lines"):
+        word_stress_section_does_not_name(context, "Ctrl+'")
+
+
+def test_the_no_shortcut_step_fails_when_the_guide_is_not_open(app):
+    context = context_of(app)
+    speak_language_is(context, "English")
+    with pytest.raises(AssertionError, match="has 0 Word stress sections"):
+        word_stress_section_does_not_name(context, "Ctrl+'")

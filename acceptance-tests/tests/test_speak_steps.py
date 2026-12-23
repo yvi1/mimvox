@@ -558,11 +558,21 @@ def test_the_platform_step_fails_when_the_app_keeps_another_platform(app, platfo
         app_runs_on(context, platform)
 
 
-# With no stress button the app names the shortcut nowhere, so there is nothing to see the platform by.
-def test_the_platform_step_fails_when_there_is_no_stress_button(app):
+# The specs name the platform before the Speak language, while the English screen has no button to name the keys.
+@pytest.mark.parametrize(("platform", "keys"), [("Windows", "Ctrl+'"), ("Linux", "Ctrl+'"), ("macOS", "Cmd+'")])
+def test_the_platform_step_needs_no_speak_language(app, platform, keys):
     context = context_of(app)
-    with pytest.raises(AssertionError, match="head has no stress button"):
-        app_runs_on(context, "macOS")
+    app.set_platform("linux" if platform == "macOS" else "macos")
+    app_runs_on(context, platform)
+    speak_language_is(context, "Russian")
+    assert context.speak.stress_button().label == f"Stress this vowel ({keys})"
+
+
+def test_the_platform_step_passes_on_a_screen_with_no_text_box_head(app):
+    context = context_of(app)
+    app.set_mode("book")
+    app_runs_on(context, "macOS")
+    assert context.speak.platform == "macOS"
 
 
 def test_the_layout_step_chooses_the_layout_of_the_users_keyboard(app):
@@ -670,23 +680,28 @@ def test_the_outside_focus_step_fails_when_the_text_box_keeps_the_focus(app):
         keyboard_focus_is_outside_the_text_box(context)
 
 
-# A French keyboard types the apostrophe with its 4 key. With macOS, Ctrl is not the key of the app's shortcuts.
-@pytest.mark.parametrize(
-    ("platform", "mods"),
-    [("Windows", PRIMARY_MODS["Windows"]), ("Linux", PRIMARY_MODS["Linux"]), ("macOS", frozenset({"ctrl"}))],
-)
-def test_the_apostrophe_step_presses_the_french_four_key_with_ctrl(app, platform, mods):
-    context = keyboard_outside_the_text_box(app, platform, "French")
+def test_the_apostrophe_step_presses_the_french_four_key_with_ctrl(app):
+    context = keyboard_outside_the_text_box(app, "Windows", "French")
     user_presses_ctrl_with_the_apostrophe_key(context)
     seen = app.window_key()
     assert seen is not None
     assert (seen.key, seen.physical_key) == (r"Command('\'')", "Digit4")
-    assert seen.event_mods == seen.held_mods == mods
+    assert seen.event_mods == seen.held_mods == PRIMARY_MODS["Windows"]
+
+
+# The specs have this gesture on Windows only: with macOS's Control an apostrophe arrives as text, not as a command.
+@pytest.mark.parametrize("platform", ["Linux", "macOS"])
+def test_the_apostrophe_step_refuses_another_platform_than_windows(app, platform):
+    context = keyboard_outside_the_text_box(app, platform, "French")
+    with pytest.raises(UnknownKeyboard, match=f"on Windows only, not on {platform}"):
+        user_presses_ctrl_with_the_apostrophe_key(context)
+    assert app.window_key() is None
 
 
 def test_the_apostrophe_step_refuses_a_layout_whose_apostrophe_key_the_table_lacks(app):
     context = context_of(app)
     speak_language_is(context, "Russian")
+    app_runs_on(context, "Windows")
     keyboard_layout_is(context, "German")
-    with pytest.raises(UnknownKeyboard):
+    with pytest.raises(UnknownKeyboard, match="where German types an apostrophe"):
         user_presses_ctrl_with_the_apostrophe_key(context)

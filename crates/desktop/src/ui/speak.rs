@@ -862,22 +862,27 @@ fn stress_vowel(t: &mut TextEdit) {
 
 /// The Stress shortcut, matched by where the key sits: layouts give it other characters, or none.
 fn stress_press(s: &mut AppState, ev: &PhysicalInput) -> bool {
-    let PhysicalInput::Key { key: PhysicalKeyCode::Quote, mods, pressed: true, .. } = ev else { return false };
-    stress_shortcut(s, *mods)
+    let PhysicalInput::Key { key: PhysicalKeyCode::Quote, mods, pressed: true, repeat, .. } = ev else {
+        return false;
+    };
+    stress_shortcut(s, *mods, *repeat)
 }
 
 /// The press of a script or a host that sends no physical key.
 fn stress_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    tx.physical_key().is_none() && ev.key == Key::Command('\'') && stress_shortcut(s, ev.mods)
+    tx.physical_key().is_none() && ev.key == Key::Command('\'') && stress_shortcut(s, ev.mods, tx.key_repeat())
 }
 
 /// False leaves the key to the input method, or to the app in a language without stresses.
-fn stress_shortcut(s: &mut AppState, mods: Mods) -> bool {
+fn stress_shortcut(s: &mut AppState, mods: Mods, repeat: bool) -> bool {
     let chord = mods.cmd && !mods.shift && !mods.alt;
     if !chord || s.speak.text.is_composing() || !stress::applies(&language(s)) {
         return false;
     }
-    stress_vowel(&mut s.speak.text);
+    // A held shortcut must not switch the accent on and off.
+    if !repeat {
+        stress_vowel(&mut s.speak.text);
+    }
     true
 }
 
@@ -2566,6 +2571,38 @@ mod shortcut_tests {
         let _heavy = heavy();
         let mut rt = speak();
         rt.physical_input(quote(primary(), false));
+        rt.frame(0.1);
+        assert_eq!(rt.state.speak.text.text, "мука");
+    }
+
+    /// Writes `!` for any key the text box leaves to the app.
+    fn mark_keys_left_to_the_app(rt: &mut Runtime<AppState>) {
+        rt.on_key = Some(|s, _, _| {
+            s.speak.text.insert("!");
+            true
+        });
+    }
+
+    #[test]
+    fn an_auto_repeat_of_the_stress_shortcut_is_claimed_without_acting() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        mark_keys_left_to_the_app(&mut rt);
+        let mut held = quote(primary(), true);
+        if let PhysicalInput::Key { repeat, .. } = &mut held {
+            *repeat = true;
+        }
+        rt.physical_key_input(held, KeyEvent { key: Key::Command('э'), mods: primary() }, Some('э'));
+        rt.frame(0.1);
+        assert_eq!(rt.state.speak.text.text, "мука");
+    }
+
+    #[test]
+    fn an_auto_repeat_with_no_physical_key_is_claimed_without_acting() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        mark_keys_left_to_the_app(&mut rt);
+        rt.repeat_key(KeyEvent { key: Key::Command('\''), mods: primary() });
         rt.frame(0.1);
         assert_eq!(rt.state.speak.text.text, "мука");
     }

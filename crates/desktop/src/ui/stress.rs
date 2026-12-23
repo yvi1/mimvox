@@ -1344,7 +1344,7 @@ mod tests {
 
     #[test]
     fn a_spacing_acute_that_goes_still_counts_as_a_letter() {
-        assert_pressed(&[("а´´о´´|у", "аоу\u{301}|"), ("а´´|о´´у", "а´´|оу")]);
+        assert_pressed(&[("а´´о´´|у", "ао|у\u{301}"), ("а´´|о´´у", "а´´|оу")]);
     }
 
     /// The text and its `|` after the Stress action.

@@ -2,7 +2,7 @@
 
 from behave import given, then, when
 
-from pages.speak import STRESS_NAME
+from pages.speak import STRESS_NAME, stress_button_naming
 
 
 @given("the Speak language is {language}")
@@ -20,7 +20,7 @@ def app_runs_on(context, platform):
         return
     keys = "Cmd+'" if context.speak.platform == "macOS" else "Ctrl+'"
     named = context.speak.stress_button().label or ""
-    assert keys in named, f"the app does not name its shortcut {keys} on {platform}: {named!r}"
+    assert named == stress_button_naming(keys), f"the app does not name its shortcut {keys} on {platform}: {named!r}"
 
 
 @given("the keyboard layout is {layout}")
@@ -115,7 +115,8 @@ def tooltip_names(context, keys):
     assert tooltip is not None, "no tooltip is on show"
     own = context.speak.stress_button().help
     assert tooltip == own, f'the tooltip on show, "{tooltip}", is not the stress button\'s, "{own}"'
-    assert keys in tooltip, f'the stress button\'s tooltip "{tooltip}" does not name "{keys}"'
+    named = stress_button_naming(keys)
+    assert tooltip == named, f'the stress button\'s tooltip "{tooltip}" does not name "{keys}" as "{named}" does'
 
 
 @when("a screen reader reads the text box head")

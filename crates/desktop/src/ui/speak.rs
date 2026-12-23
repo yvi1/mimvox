@@ -1589,8 +1589,9 @@ fn language_row(s: &AppState, p: Palette) -> El {
         if !super::setuprun::has(s, "ukrainian") && usable(s, "holos") {
             c = c.child(super::setuprun::install_line(s, p, "ukrainian", &t("speak.exact_stress")));
         }
-    } else if code == "ru" {
-        c = c.child(text(tf("speak.stress_hint", &[("word", &"м+ука")])).font(ty::CAPTION).color(p.text_faint).wrap());
+    } else if code == "ru" || code == "be" {
+        let word = if code == "ru" { "м+ука" } else { "з+амак" };
+        c = c.child(text(tf("speak.stress_hint", &[("word", &word)])).font(ty::CAPTION).color(p.text_faint).wrap());
     }
     // The voice is copied from its clip and the clip's words, which Whisper writes down badly in these languages.
     if let Some(clip) = voice.map(|v| if v.references.contains(&code) { code.as_str() } else { v.lang() })
@@ -2442,6 +2443,8 @@ mod text_tests {
             assert!(!shown("en", book).contains(&ru), "book {book}");
             let texts = shown("uk", book);
             assert!(texts.iter().any(|x| uk.contains(x)) && !texts.contains(&ru), "book {book}: {texts:?}");
+            let texts = shown("be", book);
+            assert!(texts.contains(&tf("speak.stress_hint", &[("word", &"з+амак")])), "book {book}: {texts:?}");
         }
     }
 

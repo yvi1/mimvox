@@ -22,6 +22,7 @@ impl Driver {
                 json!({ "ok": true, "elements": self.elements(within) })
             }
             "tooltip" => json!({ "ok": true, "text": self.rt.help_tooltip().map(|(text, _)| text) }),
+            "accessibility" => json!({ "ok": true, "tree": self.rt.accessibility_json() }),
             "clipboard" => json!({ "ok": true, "text": self.clipboard.text().map(|t| t.to_string()) }),
             "window_key" => json!({ "ok": true, "window_key": crate::session::last_window_key().map(|k| json!({
                 "key": k.key, "physical_key": k.physical, "event_mods": mod_names(k.event), "held_mods": mod_names(k.held),

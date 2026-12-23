@@ -74,7 +74,7 @@ it in the same task.
 - [x] 6.3 stress-placement: Rule `Capitals count only where the engine reads them` — [senior-qa] record the rows already green, and prove the rest red for the right reason → [senior-dev] green → commit
 - [x] 6.4 stress-placement: Rule `Without a target vowel nothing changes` — [senior-qa] all rows (`взгляд`, `му`, `О`), `2угол` and the shortcut scenario green for the right reason
 - [x] 6.5 stress-placement: `When the user undoes once`, `When the user redoes once` — [senior-qa] `Redo keeps the caret where it was` is red if the selection is restored outside the undo group → [senior-dev] green → commit
-- [ ] 6.6 Code review of group 6
+- [x] 6.6 Code review of group 6
 
 ## 7. Finding and naming the stress button (stress-placement, design D5)
 

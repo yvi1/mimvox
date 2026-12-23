@@ -143,8 +143,8 @@ def stress_hint_reads(context, caption):
         f'the stress hint does not read "{caption}": under Style → Language the app writes {shown}'
     )
     assert captions[0].readable, f'the stress hint "{caption}" is cut short on the screen: {captions[0]}'
-    others = [text for text in shown[1:] if is_stress_caption(text)]
-    assert not others, f"a second stress caption follows the stress hint: {others}"
+    stress = [c.text for c in context.speak.language_captions() if is_stress_caption(c.text)]
+    assert stress == [caption], f"there is a second stress caption in the column of Style → Language: {stress}"
 
 
 @then("no stress hint is shown")

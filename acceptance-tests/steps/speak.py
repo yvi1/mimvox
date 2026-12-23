@@ -212,6 +212,14 @@ def word_stress_section_names(context, mark, keys):
     assert named == [line], f"the guide names the shortcut in more than its one line: {named}"
 
 
+@then('its Word stress section does not name "{keys}"')
+def word_stress_section_does_not_name(context, keys):
+    named = context.speak.guide_shortcut_mentions(keys)
+    assert not named, f"the guide names a stress shortcut: {named}"
+    # With the section not drawn, the absence of a shortcut would say nothing about the app.
+    _word_stress_section_draws(context, word_stress_section("+"))
+
+
 @when("the user points at the stress button")
 def user_points_at_the_stress_button(context):
     context.speak.point_at_stress_button()

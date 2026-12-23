@@ -7,6 +7,7 @@ import pytest
 import pages.speak
 from pages.speak import SpeakScreen
 from steps.speak import (
+    app_runs_on,
     caret_ends_up_just_after,
     caret_ends_up_just_before,
     caret_is_at_the_end,
@@ -15,6 +16,7 @@ from steps.speak import (
     clipboard_holds,
     engine_is_asked_to_speak,
     exact_ukrainian_stress_is_on,
+    keyboard_layout_is,
     letters_are_selected,
     selection_is,
     speak_language_is,
@@ -33,6 +35,7 @@ from steps.speak import (
 )
 from support.app_driver import AppDriver
 from support.driver_process import DriverError, DriverProcess
+from support.keyboards import UnknownKeyboard
 from support.letters import LocatorError
 
 
@@ -520,3 +523,51 @@ def test_the_saved_text_step_fails_on_another_text(app):
     text_box_holds(context, "мука")
     with pytest.raises(AssertionError, match=r'speak-text\.txt holds "мука", not "му́ка"'):
         speak_text_file_holds(context, "му́ка")
+
+
+@pytest.mark.parametrize(("platform", "keys"), [("Windows", "Ctrl+'"), ("Linux", "Ctrl+'"), ("macOS", "Cmd+'")])
+def test_the_platform_step_leaves_the_app_naming_that_platforms_keys(app, platform, keys):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    # From the other platform's keys, so the step cannot pass on what the app already says.
+    app.set_platform("linux" if platform == "macOS" else "macos")
+    app_runs_on(context, platform)
+    assert context.speak.stress_button().label == f"Stress this vowel ({keys})"
+    assert context.speak.platform == platform
+
+
+@pytest.mark.parametrize(("platform", "other"), [("macOS", "linux"), ("Linux", "macos"), ("Windows", "macos")])
+def test_the_platform_step_fails_when_the_app_keeps_another_platform(app, platform, other):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    app.set_platform(other)
+    app.set_platform = lambda _platform: None
+    with pytest.raises(AssertionError, match=r"the app does not name its shortcut"):
+        app_runs_on(context, platform)
+
+
+# With no stress button the app names the shortcut nowhere, so there is nothing to see the platform by.
+def test_the_platform_step_fails_when_there_is_no_stress_button(app):
+    context = context_of(app)
+    with pytest.raises(AssertionError, match="head has no stress button"):
+        app_runs_on(context, "macOS")
+
+
+def test_the_layout_step_chooses_the_layout_of_the_users_keyboard(app):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    app_runs_on(context, "macOS")
+    keyboard_layout_is(context, "Belarusian")
+    assert (context.speak.platform, context.speak.layout) == ("macOS", "Belarusian")
+
+
+@pytest.mark.parametrize(
+    ("platform", "layout"), [("Linux", "Klingon"), ("macOS", "English US International")], ids=["layout", "pair"]
+)
+def test_the_layout_step_refuses_a_keyboard_the_table_lacks(app, platform, layout):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    app_runs_on(context, platform)
+    with pytest.raises(UnknownKeyboard):
+        keyboard_layout_is(context, layout)
+    assert context.speak.layout == "English US"

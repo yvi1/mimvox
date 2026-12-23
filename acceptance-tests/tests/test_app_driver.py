@@ -6,6 +6,11 @@ from support.app_driver import PRIMARY, SHIFT, AppDriver
 from support.driver_process import DriverError, DriverProcess
 
 RU_HINT = "Wrong stress? Type + before the stressed vowel: м+ука."
+UK_HINT = "Wrong stress? Type + before the stressed vowel: співак+ом."
+UK_EXACT_CAPTION = "A + before a vowel changes a word's stress: співак+ом."
+HOST_ACTION_LINE = "Or put the caret before the stressed vowel and press {}.".format(
+    "Cmd+'" if sys.platform == "darwin" else "Ctrl+'"
+)
 
 
 @pytest.fixture
@@ -254,12 +259,14 @@ def test_the_speak_language_changes_the_stress_caption(app):
 
 
 def test_exact_ukrainian_stress_changes_the_caption(app):
+    def captions():
+        """What the window writes about stress, but for the action line, which may follow either caption."""
+        return [t for t in app.texts() if "stress" in t.lower() and t != HOST_ACTION_LINE]
+
     app.set_language("uk")
-    exact = [t for t in app.texts() if "stress" in t.lower()]
+    assert captions() == [UK_EXACT_CAPTION]
     app.set_exact_stress(on=False)
-    plain = [t for t in app.texts() if "stress" in t.lower()]
-    assert exact != plain
-    assert len(exact) == len(plain) == 1
+    assert captions() == [UK_HINT]
 
 
 def test_the_drawn_texts_are_what_the_window_writes(app):

@@ -9,6 +9,7 @@ import pytest
 import pages.speak
 from pages.speak import SpeakScreen
 from steps.speak import (
+    action_line_names,
     app_language_is_english,
     app_runs_on,
     caret_ends_up_just_after,
@@ -1123,3 +1124,121 @@ def test_the_no_hint_step_fails_on_a_screen_without_the_language_choice(app, mon
     monkeypatch.setattr(pages.speak, "LANGUAGE_ROW", "no-such-row")
     with pytest.raises(AssertionError, match="the screen has no Style → Language"):
         no_stress_hint_is_shown(context)
+
+
+def action_line_saying(keys):
+    return f"Or put the caret before the stressed vowel and press {keys}."
+
+
+class ActionLines:
+    """The real driver, which reports these lines, and no action line of the app's own, under Style → Language.
+
+    They stand right after the stress caption, or at the end of the column when there is none or `last` is set.
+    `drawn` and `element` alter what is reported of them; `drawn=None` leaves them laid out and not drawn.
+    """
+
+    def __init__(self, process, *lines, last=False, drawn=(), element=()):
+        self.process = process
+        self.lines = lines
+        self.last = last
+        self.drawn = None if drawn is None else dict(drawn)
+        self.element = dict(element)
+
+    def request(self, command):
+        answer = self.process.request(command)
+        if command["cmd"] not in ("elements", "drawn_texts"):
+            return answer
+        elements = self.process.request({"cmd": "elements"})["elements"]
+        row = next(e["path"] for e in elements if e["key"] == "speak-lang")
+        column = row.rpartition("/")[0]
+        paths = [f"{column}/#action{n}" for n in range(len(self.lines))]
+        own = {e["path"] for e in elements if (e["text"] or "").startswith("Or put the caret")}
+        if command["cmd"] == "drawn_texts":
+            texts = [t for t in answer["texts"] if t["path"] not in own]
+            if self.drawn is not None:
+                for path, line in zip(paths, self.lines, strict=True):
+                    texts.append({"path": path, "text": line, "elided": False, **self.drawn})
+            return {**answer, "texts": texts}
+        kept = [e for e in answer["elements"] if e["path"] not in own]
+        children = [i for i, e in enumerate(kept) if e["path"].rpartition("/")[0] == column]
+        caption = next((i for i in children if pages.speak.is_stress_caption(kept[i]["text"] or "")), None)
+        at = len(kept) if self.last or caption is None else caption + 1
+        template = next(e for e in kept if e["path"] == f"{row}/#0/#1")
+        added = [
+            {**template, "path": path, "text": line, **self.element}
+            for path, line in zip(paths, self.lines, strict=True)
+        ]
+        return {**answer, "elements": [*kept[:at], *added, *kept[at:]]}
+
+
+def with_action_lines(context, *lines, **how):
+    context.speak.app.process = ActionLines(context.speak.app.process, *lines, **how)
+    return context
+
+
+@pytest.mark.parametrize(("platform", "keys"), [("Windows", "Ctrl+'"), ("Linux", "Ctrl+'"), ("macOS", "Cmd+'")])
+def test_the_action_line_steps_pass_on_the_line_of_the_platform(app, platform, keys):
+    context = context_of(app)
+    app_runs_on(context, platform)
+    speak_language_is(context, "Russian")
+    with_action_lines(context, action_line_saying(keys))
+    action_line_names(context, keys)
+
+
+# Each differs from the complete line: in the chord, in a part of the sentence, or in being worded another way.
+WRONG_LINES = {
+    "Shift too": action_line_saying("Shift+Ctrl+'"),
+    "Alt too": action_line_saying("Alt+Ctrl+'"),
+    "the other platform's keys": action_line_saying("Cmd+'"),
+    "no full stop": action_line_saying("Ctrl+'").removesuffix("."),
+    "no opening": "Press Ctrl+'.",
+    "more after it": action_line_saying("Ctrl+'") + " Or Cmd+'.",
+}
+
+
+@pytest.mark.parametrize("line", WRONG_LINES.values(), ids=WRONG_LINES)
+def test_the_action_line_step_fails_on_a_line_that_is_not_the_whole_one(app, line):
+    context = context_of(app)
+    app_runs_on(context, "Windows")
+    speak_language_is(context, "Russian")
+    with_action_lines(context, line)
+    with pytest.raises(AssertionError, match="does not stand right after the stress caption"):
+        action_line_names(context, "Ctrl+'")
+
+
+# Not there, under the voice's note instead of right after the hint, laid out but not drawn, or drawn out of sight.
+MISPLACED = {
+    "missing": ((), {}),
+    "at the end of the column": ((action_line_saying("Ctrl+'"),), {"last": True}),
+    "not drawn": ((action_line_saying("Ctrl+'"),), {"drawn": None}),
+    "out of sight": ((action_line_saying("Ctrl+'"),), {"element": {"visible": [600, 20, 0, 0]}}),
+}
+
+
+@pytest.mark.parametrize(("lines", "how"), MISPLACED.values(), ids=MISPLACED)
+def test_the_action_line_step_fails_on_a_line_that_is_not_right_after_the_hint(app, lines, how):
+    context = context_of(app)
+    app_runs_on(context, "Windows")
+    speak_language_is(context, "Russian")
+    with_action_lines(context, *lines, **how)
+    with pytest.raises(AssertionError, match="does not stand right after"):
+        action_line_names(context, "Ctrl+'")
+
+
+def test_the_action_line_step_fails_on_a_line_cut_short(app):
+    context = context_of(app)
+    app_runs_on(context, "Windows")
+    speak_language_is(context, "Russian")
+    with_action_lines(context, action_line_saying("Ctrl+'"), drawn={"elided": True})
+    with pytest.raises(AssertionError, match="is cut short"):
+        action_line_names(context, "Ctrl+'")
+
+
+@pytest.mark.parametrize("keys", ["Ctrl+'", "Cmd+'"])
+def test_the_action_line_step_fails_on_a_second_action_line(app, keys):
+    context = context_of(app)
+    app_runs_on(context, "Windows")
+    speak_language_is(context, "Russian")
+    with_action_lines(context, action_line_saying("Ctrl+'"), action_line_saying(keys))
+    with pytest.raises(AssertionError, match="writes another action line"):
+        action_line_names(context, "Ctrl+'")

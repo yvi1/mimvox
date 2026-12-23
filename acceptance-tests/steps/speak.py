@@ -2,7 +2,7 @@
 
 from behave import given, then, when
 
-from pages.speak import STRESS_NAME, is_stress_caption, stress_button_naming
+from pages.speak import STRESS_NAME, action_line, is_stress_caption, stress_button_naming
 
 
 @given("the app's language is English")
@@ -147,6 +147,23 @@ def no_stress_hint_is_shown(context):
     assert not shown, f"a language without stress marks has no caption, but Style → Language writes {shown}"
     elsewhere = context.speak.stress_captions()
     assert not elsewhere, f"the window writes a stress caption: {elsewhere}"
+
+
+def _action_line_reads(context, line):
+    shown = [c.text for c in context.speak.language_captions()]
+    below = context.speak.line_after_stress_caption()
+    assert getattr(below, "text", None) == line, (
+        f'the action line "{line}" does not stand right after the stress caption: under Style → Language the app '
+        f"writes {shown}"
+    )
+    assert not below.elided, f'the action line "{line}" is cut short on the screen'
+    written = context.speak.action_line_mentions()
+    assert written == [line], f"the window writes another action line or names the shortcut elsewhere: {written}"
+
+
+@then('the action line names "{keys}"')
+def action_line_names(context, keys):
+    _action_line_reads(context, action_line(keys))
 
 
 @when("the user points at the stress button")

@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 
 from support.app_driver import AppDriver, DrawnText, Element
 from support.keyboards import HOST_PLATFORM, UnknownKeyboard, apostrophe_key, resolve, shortcut_key
@@ -34,6 +35,16 @@ _STRESS_CAPTION = re.compile(
 
 def is_stress_caption(text: str) -> bool:
     return _STRESS_CAPTION.fullmatch(text) is not None
+
+
+# What a stray or reworded action line would still write: these words of it, or a stress shortcut.
+_ACTION_WORDS = "put the caret before the stressed vowel"
+_SHORTCUTS = ("Ctrl+'", "Cmd+'")
+
+
+def action_line(keys: str) -> str:
+    """The whole action line in English (design D7): a part of it would let `Shift+Ctrl+'` pass for `Ctrl+'`."""
+    return f"Or {_ACTION_WORDS} and press {keys}."
 
 
 def _parent(path: str) -> str:
@@ -114,6 +125,28 @@ class SpeakScreen:
     def stress_captions(self) -> list[str]:
         """Every caption about word stress the window draws, wherever it is."""
         return [t.text for t in self.app.drawn_texts() if is_stress_caption(t.text)]
+
+    def _language_column(self, elements: list[Element]) -> list[Element]:
+        """What stands in the column of Style → Language, top to bottom, its boxes included."""
+        column = _parent(self._language_row(elements).path)
+        return [e for e in elements if _parent(e.path) == column]
+
+    def line_after_stress_caption(self) -> DrawnText | None:
+        """The caption drawn right under the stress hint or the exact-stress caption, or `None`."""
+        lines = self._language_column(self.app.elements())
+        drawn = {t.path: t for t in self.app.drawn_texts()}
+        for caption, below in pairwise(lines):
+            if is_stress_caption(caption.text or ""):
+                return drawn.get(below.path) if below.role == "text" and below.can_be_seen else None
+        return None
+
+    def action_line_mentions(self) -> list[str]:
+        """Every text of the window, drawn or only laid out, that words the action line or names a stress shortcut."""
+        texts = {t.path: t.text for t in self.app.drawn_texts()}
+        for element in self.app.elements():
+            if element.text:
+                texts.setdefault(element.path, element.text)
+        return [t for t in texts.values() if _ACTION_WORDS in t.lower() or any(keys in t for keys in _SHORTCUTS)]
 
     def choose_mode(self, mode: str) -> None:
         """Switches Speak to `Text` or `Book` mode."""

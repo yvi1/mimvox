@@ -93,8 +93,8 @@ it in the same task.
 - [x] 8.6 stress-hint: `Then the action line is shown` — [senior-qa]
 - [x] 8.7 stress-hint: `Then no action line is shown` — [senior-qa]
 - [x] 8.8 stress-hint: `When the user opens the guide under Marks` — [senior-qa]
-- [ ] 8.9 stress-hint: `Then its Word stress section names "…", a capital vowel, the acute accent and "…"` — [senior-qa] red → [senior-dev] green: `speak.guide_stress_keys` through `tf`, shown only when `applies(language)`, in all 16 locales; the two existing lines stay → commit
-- [ ] 8.10 stress-hint: `Then its Word stress section does not name "…"` — [senior-qa] expected green if 8.9 gates the line; if red, [senior-dev] gates it
+- [x] 8.9 stress-hint: `Then its Word stress section names "…", a capital vowel, the acute accent and "…"` — [senior-qa] red → [senior-dev] green: `speak.guide_stress_keys` through `tf`, shown only when `applies(language)`, in all 16 locales; the two existing lines stay → commit
+- [x] 8.10 stress-hint: `Then its Word stress section does not name "…"` — [senior-qa] expected green if 8.9 gates the line; if red, [senior-dev] gates it
 - [ ] 8.11 stress-hint: `Given the 16 locales of the app` — [senior-qa]
 - [ ] 8.12 stress-hint: `When the stress texts of each locale are checked` — [senior-qa]
 - [ ] 8.13 stress-hint: `Then every locale has each stress text with the English text's placeholders` — [senior-qa] expected green, since each key arrived with its translations

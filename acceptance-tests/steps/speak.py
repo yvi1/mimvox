@@ -117,6 +117,23 @@ def user_presses_ctrl_with_the_apostrophe_key(context):
     context.speak.press_ctrl_with_apostrophe_key()
 
 
+def _changes_the_text(context, press, name):
+    # A press with nothing to take back or bring again would leave a later check of the text or caret passing.
+    before = context.speak.stored_text()
+    press()
+    assert context.speak.stored_text() != before, f'{name} left the text "{before}" as it was'
+
+
+@when("the user undoes once")
+def user_undoes_once(context):
+    _changes_the_text(context, context.speak.undo, "Undo")
+
+
+@when("the user redoes once")
+def user_redoes_once(context):
+    _changes_the_text(context, context.speak.redo, "Redo")
+
+
 @when("the user reaches the stress button with Tab and presses Space")
 def user_presses_the_stress_button_from_the_keyboard(context):
     context.speak.tab_to_stress_button()

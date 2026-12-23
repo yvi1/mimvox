@@ -92,6 +92,14 @@ class SpeakScreen:
         """Clicks on plain content of the screen, outside the text box."""
         self.app.set_focus(on=False)
 
+    def undo(self) -> None:
+        """Presses the Undo shortcut once, where the keyboard focus is."""
+        self.app.undo()
+
+    def redo(self) -> None:
+        """Presses the Redo shortcut once, where the keyboard focus is."""
+        self.app.redo()
+
     def tab_to_stress_button(self) -> None:
         """Presses Tab from where the focus is until the stress button has it; a greyed-out one never gets it."""
         self.app.tab_to(STRESS_BUTTON)

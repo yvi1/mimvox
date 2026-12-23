@@ -27,7 +27,7 @@ def app_runs_on(context, platform):
     # Only the stress button names a shortcut, and the specs name the platform before the language that brings it.
     if not context.speak.offers_stress_button():
         return
-    keys = "Cmd+'" if context.speak.platform == "macOS" else "Ctrl+'"
+    keys = context.speak.stress_keys()
     named = context.speak.stress_button().label or ""
     assert named == stress_button_naming(keys), f"the app does not name its shortcut {keys} on {platform}: {named!r}"
 
@@ -164,6 +164,11 @@ def _action_line_reads(context, line):
 @then('the action line names "{keys}"')
 def action_line_names(context, keys):
     _action_line_reads(context, action_line(keys))
+
+
+@then("the action line is shown")
+def action_line_is_shown(context):
+    _action_line_reads(context, action_line(context.speak.stress_keys()))
 
 
 @when("the user points at the stress button")

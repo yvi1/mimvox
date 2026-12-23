@@ -126,6 +126,10 @@ class SpeakScreen:
         """Every caption about word stress the window draws, wherever it is."""
         return [t.text for t in self.app.drawn_texts() if is_stress_caption(t.text)]
 
+    def stress_keys(self) -> str:
+        """The keys of the stress shortcut as the app names them on the user's platform."""
+        return "Cmd+'" if self.platform == "macOS" else "Ctrl+'"
+
     def _language_column(self, elements: list[Element]) -> list[Element]:
         """What stands in the column of Style → Language, top to bottom, its boxes included."""
         column = _parent(self._language_row(elements).path)

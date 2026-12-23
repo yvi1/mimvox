@@ -2785,6 +2785,21 @@ mod undo_tests {
     }
 
     #[test]
+    fn a_moved_stress_keeps_the_selection_through_undo_and_redo() {
+        // The `а` of `з+амОк`, selected backwards, after a `+` that goes and before a capital that is lowercased.
+        let mut t = TextEdit::new("з+амОк");
+        t.set_selection(5, 3);
+        stress_vowel(&mut t);
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("за\u{301}мок", 6, 2));
+        t.undo();
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("з+амОк", 5, 3));
+        t.redo();
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("за\u{301}мок", 6, 2));
+        t.undo();
+        assert!(!can_undo(&t));
+    }
+
+    #[test]
     fn a_stress_press_without_a_target_only_focuses_the_text_box() {
         let mut t = TextEdit::new("мрк");
         stress_vowel(&mut t);

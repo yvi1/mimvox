@@ -47,8 +47,32 @@ def action_line(keys: str) -> str:
     return f"Or {_ACTION_WORDS} and press {keys}."
 
 
-# The guide under Marks.
+# The guide under Marks. Its sections have no key: a section is what holds its title.
 GUIDE = "speak-guide-menu-panel"
+_WORD_STRESS = "Word stress"
+# What a stray or reworded shortcut line of the guide would still write, or a stress shortcut.
+_SHORTCUT_LINE_WORDS = "put or remove the accent"
+
+
+def word_stress_section(mark: str) -> list[str]:
+    """The guide's Word stress section in English without a shortcut: its title, its two lines and their example."""
+    return [
+        _WORD_STRESS,
+        (
+            f"Put {mark} before the stressed vowel, or write that vowel as a capital or with an acute accent. "
+            "Works in Ukrainian, Russian and Belarusian."
+        ),
+        "співак+ом · співакОм · співако\u0301м",
+        "Exact Ukrainian stress (HolosTTS) sets the stress itself; if a word comes out wrong, a + fixes it.",
+    ]
+
+
+def guide_shortcut_line(keys: str) -> str:
+    """The whole line the guide adds in a stress language, in English (design D7)."""
+    return (
+        f"In the text box, press {keys} to put or remove the accent on a vowel, "
+        "also to fix a word that Exact Ukrainian stress got wrong."
+    )
 
 
 def _parent(path: str) -> str:
@@ -67,6 +91,14 @@ class Spoken:
     key: str | None
     role: str
     name: str | None
+
+
+@dataclass(frozen=True)
+class GuideLine:
+    """One text of the guide: what it says, and what the window draws of it, `None` when nothing of it can be seen."""
+
+    written: str
+    drawn: DrawnText | None
 
 
 def _under(node: dict) -> list[dict]:
@@ -168,6 +200,24 @@ class SpeakScreen:
     def guide_is_shown(self) -> bool:
         panel = self.app.element(GUIDE)
         return panel is not None and panel.can_be_seen
+
+    def word_stress_lines(self) -> list[GuideLine]:
+        """The texts of the guide's Word stress section, its title first, top to bottom."""
+        elements = [e for e in self.app.elements(within=GUIDE) if e.role == "text"]
+        titles = [e.path for e in elements if e.text == _WORD_STRESS]
+        assert len(titles) == 1, f"the guide on the screen has {len(titles)} Word stress sections"
+        section = _parent(titles[0])
+        drawn = {t.path: t for t in self.app.drawn_texts()}
+        return [
+            GuideLine(e.text or "", drawn.get(e.path) if e.can_be_seen else None)
+            for e in elements
+            if e.path.startswith(f"{section}/")
+        ]
+
+    def guide_shortcut_mentions(self, keys: str) -> list[str]:
+        """Every text of the guide, seen or not, that words its shortcut line or names `keys` or a stress shortcut."""
+        marks = (_SHORTCUT_LINE_WORDS, keys, *_SHORTCUTS)
+        return [t for t in self.app.texts(within=GUIDE) if any(mark in t for mark in marks)]
 
     def choose_mode(self, mode: str) -> None:
         """Switches Speak to `Text` or `Book` mode."""

@@ -5,8 +5,10 @@ from behave import given, then, when
 from pages.speak import (
     STRESS_NAME,
     action_line,
+    guide_shortcut_line,
     is_stress_caption,
     stress_button_naming,
+    word_stress_section,
 )
 
 
@@ -189,6 +191,25 @@ def no_action_line_is_shown(context):
 def user_opens_the_guide(context):
     context.speak.open_guide()
     assert context.speak.guide_is_shown(), "the guide under Marks is not on the screen"
+
+
+def _word_stress_section_draws(context, expected):
+    lines = context.speak.word_stress_lines()
+    drawn = [line.drawn.text if line.drawn else None for line in lines]
+    assert drawn == expected, (
+        f"the guide's Word stress section does not draw its lines: it draws {drawn}, not {expected}"
+    )
+    cut = [line.written for line in lines if line.drawn.elided]
+    assert not cut, f"the guide's Word stress section cuts these lines short on the screen: {cut}"
+
+
+@then('its Word stress section names "{mark}", a capital vowel, the acute accent and "{keys}"')
+def word_stress_section_names(context, mark, keys):
+    line = guide_shortcut_line(keys)
+    # The first line names the mark, the capital vowel and the acute accent; the shortcut's line follows the old two.
+    _word_stress_section_draws(context, [*word_stress_section(mark), line])
+    named = context.speak.guide_shortcut_mentions(keys)
+    assert named == [line], f"the guide names the shortcut in more than its one line: {named}"
 
 
 @when("the user points at the stress button")

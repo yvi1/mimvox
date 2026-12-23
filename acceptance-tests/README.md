@@ -118,6 +118,13 @@ the repository root with the root project's Python, which calls `normalize` with
 `backends.all_backends()`, and with none. An engine that cannot be imported or cannot prepare a text fails the `When`
 step. The `Then` step fails for every backend, by name, whose two texts differ or are empty.
 
+## The locale files
+
+The scenario on the stress texts needs no driver either. `support/locale_texts.py` reads the 16 files of
+`crates/desktop/locales/` itself, since the app would show the English text where a locale lacks one. It fails on a
+missing or unknown locale file, a file the app cannot load, and a stress text that is missing, empty or with other
+placeholders than the English one.
+
 ## Isolation
 
 A driver run never touches the user's draft, settings, clipboard or models. Before it builds the app's state, the driver
@@ -148,7 +155,7 @@ fake engine) and removes a folder of that name and place.
 | `environment.py` | behave hooks: build the driver once, start and stop one per scenario. |
 | `behave.ini` | The report formatters and output files. |
 | `steps/`, `pages/` | Step definitions and page objects; steps hold no selectors, only intent. |
-| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the shared stress cases and their runs, the engine's forms, the HTML formatter. |
+| `support/` | The driver process, the driver client, the letter locator, the keyboard table, the shared stress cases and their runs, the engine's forms, the locale texts, the HTML formatter. |
 | `driver/` | The headless app driver and its fake engine. |
 | `tests/` | pytest tests of the harness. |
 | `.gherkin-lintrc` | The pinned lint rules. |

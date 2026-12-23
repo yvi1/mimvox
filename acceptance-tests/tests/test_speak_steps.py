@@ -1135,6 +1135,72 @@ def action_line_saying(keys):
     return f"Or put the caret before the stressed vowel and press {keys}."
 
 
+class RowUnderTheCaptions:
+    """The real driver, which reports the row of Style → Language under the app's two captions, not above them."""
+
+    def __init__(self, process):
+        self.process = process
+
+    def request(self, command):
+        answer = self.process.request(command)
+        if command["cmd"] != "elements":
+            return answer
+        row = next(e for e in answer["elements"] if e["key"] == "speak-lang")
+        others = [e for e in answer["elements"] if e is not row]
+        captions = ("Wrong stress?", "Or put the caret")
+        last = max(i for i, e in enumerate(others) if (e["text"] or "").startswith(captions))
+        return {**answer, "elements": [*others[: last + 1], row, *others[last + 1 :]]}
+
+
+@pytest.mark.parametrize(
+    ("step", "expected", "message"),
+    [
+        (stress_hint_reads, RU_HINT, "the stress hint does not read"),
+        (action_line_names, "Ctrl+'", "does not stand right after the stress caption"),
+    ],
+    ids=["hint", "action line"],
+)
+def test_the_caption_steps_fail_on_captions_above_the_language_row(app, step, expected, message):
+    context = context_of(app)
+    app_runs_on(context, "Windows")
+    speak_language_is(context, "Russian")
+    app.process = RowUnderTheCaptions(app.process)
+    with pytest.raises(AssertionError, match=message):
+        step(context, expected)
+
+
+class HintRedrawn:
+    """The real driver, which reports the hint that reads `RU_HINT` as drawn another way; `drawn=False`: not at all."""
+
+    def __init__(self, process, *, drawn=True, **element):
+        self.process = process
+        self.drawn = drawn
+        self.element = element
+
+    def request(self, command):
+        answer = self.process.request(command)
+        if command["cmd"] == "drawn_texts" and not self.drawn:
+            return {**answer, "texts": [t for t in answer["texts"] if t["text"] != RU_HINT]}
+        for element in answer.get("elements", []):
+            if element["text"] == RU_HINT:
+                element.update(self.element)
+        return answer
+
+
+@pytest.mark.parametrize(
+    "how",
+    [{"drawn": False}, {"visible": [600, 20, 0, 0]}, {"opacity": 0}],
+    ids=["not drawn", "out of sight", "transparent"],
+)
+def test_the_action_line_step_fails_after_a_hint_nobody_can_see(app, how):
+    context = context_of(app)
+    app_runs_on(context, "Windows")
+    speak_language_is(context, "Russian")
+    app.process = HintRedrawn(app.process, **how)
+    with pytest.raises(AssertionError, match="does not stand right after the stress caption"):
+        action_line_names(context, "Ctrl+'")
+
+
 class ActionLines:
     """The real driver, which reports these lines, and no action line of the app's own, under Style → Language.
 

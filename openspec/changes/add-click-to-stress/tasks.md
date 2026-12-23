@@ -125,8 +125,8 @@ it in the same task.
 
 ## 11. Completion
 
-- [ ] 11.1 Run the full suite: every scenario passes, zero pending or undefined steps, HTML report written
-- [ ] 11.2 Run CONTRIBUTING "Checks": ruff format and check, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `uv run --group test pytest`
+- [x] 11.1 Run the full suite: every scenario passes, zero pending or undefined steps, HTML report written
+- [x] 11.2 Run CONTRIBUTING "Checks": ruff format and check, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `uv run --group test pytest`
 - [ ] 11.3 Code review of the whole change in a new Codex worker; send findings to their owners and run the tests again
 - [ ] 11.4 Run `openspec validate add-click-to-stress --type change --strict` before archive. OpenSpec 2.4.1 warns about each fenced-Gherkin `Scenario:` (it wants WHEN and THEN outside the fence), so agree with the user how to handle those warnings
 - [ ] 11.5 Branch from `upstream/master` and pick only the code commits. Done when `git diff --stat upstream/master...HEAD` shows no fork-only path (`openspec/`, `acceptance-tests/`, `adr/`, `glossary/`, `docs/superpowers/`, agent folders). Write short PR text with the screenshots in the first comment. Ask the user before pushing or opening the PR

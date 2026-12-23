@@ -278,6 +278,29 @@ def test_the_drawn_texts_are_what_the_window_writes(app):
     assert RU_HINT not in [d.text for d in app.drawn_texts()]
 
 
+def drawn_hint(app):
+    return next(t for t in app.drawn_texts() if t.text == UK_HINT)
+
+
+def ukrainian_hint_in_view(app):
+    """Ukrainian without exact stress: the side column is then taller than the window, so it scrolls."""
+    app.set_language("uk")
+    app.set_exact_stress(on=False)
+
+
+def test_a_caption_in_view_is_readable(app):
+    ukrainian_hint_in_view(app)
+    assert drawn_hint(app).readable
+
+
+# 111 points leave about half of the caption under the column's top edge; 140 leave none of it.
+@pytest.mark.parametrize("points", [111, 140], ids=["partly", "wholly"])
+def test_a_caption_scrolled_out_of_view_is_not_readable(app, points):
+    ukrainian_hint_in_view(app)
+    app.wheel("side", -points)
+    assert not drawn_hint(app).readable
+
+
 def test_the_app_language_changes_the_apps_own_texts(app):
     app.set_language("ru")
     assert "Language" in app.texts()

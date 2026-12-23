@@ -156,9 +156,16 @@ class SpeakScreen:
         return self._drawn_lines(self._under_language_row(self.app.elements()))
 
     def _drawn_lines(self, elements: list[Element]) -> list[DrawnText]:
-        """What the window draws of the lines of text among `elements` that can be seen."""
-        drawn = {t.path: t for t in self.app.drawn_texts()}
-        return [drawn[e.path] for e in elements if e.role == "text" and e.can_be_seen and e.path in drawn]
+        """What the window draws of the lines of text among `elements` that the user can scroll to and see."""
+        return [line for e in elements if e.role == "text" and (line := self._read(e)) is not None]
+
+    def _read(self, element: Element) -> DrawnText | None:
+        """What the window draws of `element` once the user has scrolled to it, or `None` when none of it is seen."""
+        self.app.reveal(element.path)
+        now = next((e for e in self.app.elements() if e.path == element.path), None)
+        if now is None or not now.can_be_seen:
+            return None
+        return next((t for t in self.app.drawn_texts() if t.path == element.path), None)
 
     def stress_captions(self) -> list[str]:
         """Every caption about word stress the window draws, wherever it is."""
@@ -178,9 +185,9 @@ class SpeakScreen:
         return column[column.index(self._language_row(elements)) + 1 :]
 
     def line_after_stress_caption(self) -> DrawnText | None:
-        """The caption drawn right after a stress caption that is itself drawn under Style → Language, or `None`."""
+        """The caption drawn right after a stress caption that reads whole under Style → Language, or `None`."""
         for above, below in pairwise(self._under_language_row(self.app.elements())):
-            if any(is_stress_caption(t.text) for t in self._drawn_lines([above])):
+            if any(t.readable and is_stress_caption(t.text) for t in self._drawn_lines([above])):
                 return next(iter(self._drawn_lines([below])), None)
         return None
 
@@ -211,12 +218,7 @@ class SpeakScreen:
         titles = [e.path for e in elements if e.text == _WORD_STRESS]
         assert len(titles) == 1, f"the guide on the screen has {len(titles)} Word stress sections"
         section = _parent(titles[0])
-        drawn = {t.path: t for t in self.app.drawn_texts()}
-        return [
-            GuideLine(e.text or "", drawn.get(e.path) if e.can_be_seen else None)
-            for e in elements
-            if e.path.startswith(f"{section}/")
-        ]
+        return [GuideLine(e.text or "", self._read(e)) for e in elements if e.path.startswith(f"{section}/")]
 
     def guide_shortcut_mentions(self, keys: str) -> list[str]:
         """Every text of the guide, seen or not, that words its shortcut line or names `keys` or a stress shortcut."""
@@ -334,6 +336,13 @@ class SpeakScreen:
     def shown_text(self) -> str | None:
         """The text the app draws in the text box, or `None` when the screen has no text box."""
         return self.app.text_box().drawn_text
+
+    def shown_text_is_readable(self) -> bool:
+        """Whether all the text box draws can be read; an empty one has nothing to read."""
+        if not self.shown_text():
+            return True
+        line = self._read(next(e for e in self.app.elements() if e.key == TEXT_BOX))
+        return line is not None and line.readable
 
     def find_letters(self, letter: str, word: str) -> Span:
         """Where `letter` of `word` stands in the text the app holds, as the specs name them."""

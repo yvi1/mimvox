@@ -22,6 +22,8 @@ ALT = "alt"
 CTRL = "ctrl"
 # Well above the focusable elements of the window, so only a focus that never comes round gets there.
 TAB_LIMIT = 100
+# How far the layout's rounding, in points, may put a text past the edge of its box or of the view.
+_ROUNDING = 0.5
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,22 @@ class DrawnText:
     path: str
     text: str
     elided: bool
+    # `[width, height]` of the whole text as laid out.
+    ink: tuple[float, float]
+    # `[x0, y0, x1, y1]` in window points: the box it draws in, and what the clips and the window leave in view.
+    box: tuple[float, float, float, float]
+    clip: tuple[float, float, float, float]
+
+    @property
+    def readable(self) -> bool:
+        """Whether all of it can be read now: whole, inside its box, and none of the box outside the view."""
+        x0, y0, x1, y1 = self.box
+        left, top, right, bottom = self.clip
+        width, height = self.ink
+        fits = width <= x1 - x0 + _ROUNDING and height <= y1 - y0 + _ROUNDING
+        in_view = x0 >= left - _ROUNDING and y0 >= top - _ROUNDING
+        in_view = in_view and x1 <= right + _ROUNDING and y1 <= bottom + _ROUNDING
+        return fits and in_view and not self.elided
 
 
 @dataclass(frozen=True)
@@ -212,6 +230,14 @@ class AppDriver:
     def open_guide(self) -> None:
         self._ask("open_guide")
 
+    def reveal(self, path: str) -> None:
+        """Scrolls as a user would until the text at `path` is in view, as far as the window scrolls."""
+        self._ask("reveal", path=path)
+
+    def wheel(self, key: str, dy: float) -> None:
+        """Turns the wheel over the element with this key; a positive `dy` moves the content down."""
+        self._ask("wheel", key=key, dy=dy)
+
     def select_all(self) -> None:
         self.key(command="a", mods=[PRIMARY], physical="KeyA")
 
@@ -274,7 +300,10 @@ class AppDriver:
 
     def drawn_texts(self) -> list[DrawnText]:
         """Every text the window draws, the text box's included."""
-        return [DrawnText(t["path"], t["text"], t["elided"]) for t in self._ask("drawn_texts")["texts"]]
+        return [
+            DrawnText(t["path"], t["text"], t["elided"], tuple(t["ink"]), tuple(t["box"]), tuple(t["clip"]))
+            for t in self._ask("drawn_texts")["texts"]
+        ]
 
     def window_key(self) -> WindowKey | None:
         """The last key the focused control left to the window (focus outside the text box), or `None` if none came."""

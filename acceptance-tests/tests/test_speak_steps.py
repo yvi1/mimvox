@@ -16,6 +16,7 @@ from steps.speak import (
     caret_is_just_before,
     clipboard_holds,
     engine_is_asked_to_speak,
+    exact_ukrainian_stress_is_off,
     exact_ukrainian_stress_is_on,
     keyboard_focus_is_outside_the_text_box,
     keyboard_layout_is,
@@ -23,6 +24,7 @@ from steps.speak import (
     screen_reader_names_the_stress_button,
     screen_reader_reads_the_text_box_head,
     selection_is,
+    speak_is_in_mode,
     speak_language_is,
     speak_text_file_holds,
     stored_text_is,
@@ -912,3 +914,46 @@ def test_the_app_language_step_fails_when_the_app_keeps_another_language(app):
     app.set_app_language = lambda _code: None
     with pytest.raises(AssertionError, match="Style → Language is headed \\['Мова', 'Якою мовою написано текст'\\]"):
         app_language_is_english(context_of(app))
+
+
+@pytest.mark.parametrize(("mode", "before"), [("Text", "book"), ("Book", "text")])
+def test_the_mode_step_leaves_speak_in_that_mode(app, mode, before):
+    app.set_mode(before)
+    context = context_of(app)
+    speak_is_in_mode(context, mode)
+    assert context.speak.mode() == mode
+
+
+@pytest.mark.parametrize(("mode", "before", "shown"), [("Text", "book", "Book"), ("Book", "text", "Text")])
+def test_the_mode_step_fails_when_speak_stays_in_the_other_mode(app, mode, before, shown):
+    app.set_mode(before)
+    app.set_mode = lambda _mode: None
+    with pytest.raises(AssertionError, match=f"Speak is in {shown} mode, not {mode} mode"):
+        speak_is_in_mode(context_of(app), mode)
+
+
+def test_the_mode_step_refuses_a_mode_speak_does_not_have(app):
+    with pytest.raises(AssertionError, match="Speak has no Audio mode"):
+        speak_is_in_mode(context_of(app), "Audio")
+
+
+def test_the_exact_stress_off_step_turns_it_off(app):
+    app.set_language("uk")
+    context = context_of(app)
+    assert context.speak.reads_with_exact_stress()
+    exact_ukrainian_stress_is_off(context)
+    assert not context.speak.reads_with_exact_stress()
+
+
+def test_the_exact_stress_off_step_fails_when_the_app_keeps_it_on(app):
+    app.set_language("uk")
+    app.set_exact_stress = lambda *, on: None
+    with pytest.raises(AssertionError, match="exact Ukrainian stress is still on"):
+        exact_ukrainian_stress_is_off(context_of(app))
+
+
+@pytest.mark.parametrize("language", ["Russian", "Belarusian"])
+def test_the_exact_stress_off_step_passes_where_there_is_no_exact_stress(app, language):
+    context = context_of(app)
+    speak_language_is(context, language)
+    exact_ukrainian_stress_is_off(context)

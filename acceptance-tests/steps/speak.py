@@ -37,6 +37,20 @@ def keyboard_layout_is(context, layout):
     context.speak.use_layout(layout)
 
 
+@given("Speak is in {mode} mode")
+def speak_is_in_mode(context, mode):
+    assert mode in ("Text", "Book"), f"Speak has no {mode} mode"
+    context.speak.choose_mode(mode)
+    shown = context.speak.mode()
+    assert shown == mode, f"Speak is in {shown} mode, not {mode} mode"
+
+
+@given("exact Ukrainian stress is off")
+def exact_ukrainian_stress_is_off(context):
+    context.speak.turn_off_exact_stress()
+    assert not context.speak.reads_with_exact_stress(), "exact Ukrainian stress is still on: Speak reads with its model"
+
+
 @given("exact Ukrainian stress is on")
 def exact_ukrainian_stress_is_on(context):
     context.speak.turn_on_exact_stress()

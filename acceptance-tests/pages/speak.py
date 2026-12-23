@@ -10,6 +10,8 @@ from support.letters import Span, locate
 HEAD = "speak-head"
 STRESS_BUTTON = "speak-stress"
 TEXT_BOX = "speak-text"
+# What the text box's place holds in Book mode.
+BOOK_PANEL = "book-panel"
 # Style → Language: its row of title, caption and choice. The captions about the language follow it, in its column.
 LANGUAGE_ROW = "speak-lang"
 LANGUAGE_CHIP = "speak-lang-chip"
@@ -83,8 +85,21 @@ class SpeakScreen:
         chip = f"{row}/{LANGUAGE_CHIP}/"
         return [t.text for t in self.app.drawn_texts() if t.path.startswith(f"{row}/") and not t.path.startswith(chip)]
 
+    def choose_mode(self, mode: str) -> None:
+        """Switches Speak to `Text` or `Book` mode."""
+        self.app.set_mode(mode.lower())
+
+    def mode(self) -> str | None:
+        """The mode the screen is in, by what it shows: the text box or the book; `None` for neither or both."""
+        keys = {e.key for e in self.app.elements() if e.can_be_seen}
+        shown = [mode for mode, key in (("Text", TEXT_BOX), ("Book", BOOK_PANEL)) if key in keys]
+        return shown[0] if len(shown) == 1 else None
+
     def turn_on_exact_stress(self) -> None:
         self.app.set_exact_stress(on=True)
+
+    def turn_off_exact_stress(self) -> None:
+        self.app.set_exact_stress(on=False)
 
     def reads_with_exact_stress(self) -> bool:
         """Whether Style → Model names the exact-stress model, so the setting is on and applies to this language."""

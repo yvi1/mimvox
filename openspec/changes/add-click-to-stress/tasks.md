@@ -98,7 +98,7 @@ it in the same task.
 - [x] 8.11 stress-hint: `Given the 16 locales of the app` — [senior-qa]
 - [x] 8.12 stress-hint: `When the stress texts of each locale are checked` — [senior-qa]
 - [x] 8.13 stress-hint: `Then every locale has each stress text with the English text's placeholders` — [senior-qa] expected green, since each key arrived with its translations
-- [ ] 8.14 Code review of group 8
+- [x] 8.14 Code review of group 8
 
 ## 9. Documentation
 

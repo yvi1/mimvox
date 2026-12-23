@@ -1041,11 +1041,13 @@ def test_the_hint_step_fails_on_a_caption_cut_short(app):
 
 
 class Followed:
-    """The real driver, which reports one more caption right under the one that reads `RU_HINT`."""
+    """The real driver, which reports one more caption right under the one that reads `RU_HINT`, or `above` the row of
+    Style → Language."""
 
-    def __init__(self, process, caption):
+    def __init__(self, process, caption, *, above=False):
         self.process = process
         self.caption = caption
+        self.above = above
 
     def request(self, command):
         answer = self.process.request(command)
@@ -1054,18 +1056,20 @@ class Followed:
             at = next((i for i, e in enumerate(elements) if e["text"] == RU_HINT), None)
             if at is not None:
                 extra = {**elements[at], "path": f"{elements[at]['path']}-next", "text": self.caption}
-                elements.insert(at + 1, extra)
+                row = next(i for i, e in enumerate(elements) if e["key"] == "speak-lang")
+                elements.insert(row if self.above else at + 1, extra)
         if command["cmd"] == "drawn_texts":
             for drawn in [t for t in answer["texts"] if t["text"] == RU_HINT]:
                 answer["texts"].append({**drawn, "path": f"{drawn['path']}-next", "text": self.caption})
         return answer
 
 
+@pytest.mark.parametrize("above", [False, True], ids=["under the hint", "above the language row"])
 @pytest.mark.parametrize("second", [RU_HINT, UK_HINT, EXACT_CAPTION], ids=["twice", "another example", "exact"])
-def test_the_hint_step_fails_on_a_second_stress_caption(app, second):
+def test_the_hint_step_fails_on_a_second_stress_caption(app, second, above):
     context = speaking(app, "Russian")
-    app.process = Followed(app.process, second)
-    with pytest.raises(AssertionError, match="a second stress caption follows"):
+    app.process = Followed(app.process, second, above=above)
+    with pytest.raises(AssertionError, match="a second stress caption"):
         stress_hint_reads(context, RU_HINT)
 
 

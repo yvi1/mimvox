@@ -370,6 +370,11 @@ impl Vowel {
 
 /// The target vowel of a selection, which an empty one has at its caret.
 pub fn target(text: &str, selection: Range<usize>) -> Option<Vowel> {
+    pointed(text, selection).filter(|vowel| reads_as_meant(text, vowel, &action(text, vowel)))
+}
+
+/// The vowel the selection points at, if it takes an acute.
+fn pointed(text: &str, selection: Range<usize>) -> Option<Vowel> {
     let caret = selection.start;
     // Only the piece around the selection can hold its vowel. Reading all of 200 000 characters took 45 ms.
     let words: Vec<Word> = pieces(text)
@@ -419,13 +424,60 @@ impl Edit {
     }
 }
 
+/// Whether the action takes the vowel's mark away: an acute or a capital stresses it, a `+` alone becomes an accent.
+fn removes(marks: &[Mark], letter: usize) -> bool {
+    marks.iter().any(|mark| mark.letter == letter && mark.kind != Kind::Plus)
+}
+
+/// The place of a letter counted without apostrophes, which go when they are a `´` that would become a stress.
+fn place(word: &Word, letter: usize) -> usize {
+    word.letters[..letter].iter().filter(|l| l.c != '\'').count()
+}
+
+/// The places of the vowels that a `+` or an acute stresses.
+fn written(word: &Word) -> Vec<usize> {
+    let mut marks = stressed(word).marks;
+    marks.retain(|mark| mark.kind != Kind::Capital);
+    marks.dedup_by_key(|mark| mark.letter);
+    let (mut place, mut from) = (0, 0);
+    marks
+        .iter()
+        .map(|mark| {
+            place += word.letters[from..mark.letter].iter().filter(|l| l.c != '\'').count();
+            from = mark.letter;
+            place
+        })
+        .collect()
+}
+
+/// Whether the new text reads as meant: the vowel's stress put or taken away, and no other mark made or lost.
+fn reads_as_meant(text: &str, vowel: &Vowel, edit: &Edit) -> bool {
+    // Nothing the edit changes is read across a space, so what lies between two reads as it does in the whole text.
+    let start = text[..edit.range.start].trim_end_matches(|c| !is_space(c)).len();
+    let end = text[edit.range.end..].find(is_space).map_or(text.len(), |i| edit.range.end + i);
+    let new = [&text[start..edit.range.start], &edit.word, &text[edit.range.end..end]].concat();
+    let at = vowel.word.range.start;
+    let meant = piece_words(text, start..end).into_iter().map(|word| {
+        let mut places = written(&word);
+        if word.range.start == at {
+            let target = place(&vowel.word, vowel.letter);
+            if removes(&stressed(&vowel.word).marks, vowel.letter) {
+                places.retain(|&place| place != target);
+            } else {
+                places = vec![target];
+            }
+        }
+        places
+    });
+    meant.eq(piece_words(&new, 0..new.len()).iter().map(written))
+}
+
 /// The Stress action on a target vowel: takes its mark away, or moves the word's stress to it.
 pub fn action(text: &str, vowel: &Vowel) -> Edit {
     let word = &vowel.word;
     let Stresses { marks, hidden } = stressed(word);
     let capital = hidden.or_else(|| marks.iter().find(|mark| mark.kind == Kind::Capital).map(|mark| mark.letter));
-    // An acute or a capital already stresses it; a `+` alone turns into an accent.
-    let remove = marks.iter().any(|mark| mark.letter == vowel.letter && mark.kind != Kind::Plus);
+    let remove = removes(&marks, vowel.letter);
     let mut changes = if remove { pluses_and_acutes(text, word, Some(vowel.letter)) } else { moved_to(text, vowel) };
     // While another mark remains the capital stays hidden, so removing a mark leaves its case alone.
     if let Some(letter) = capital
@@ -1345,6 +1397,22 @@ mod tests {
     #[test]
     fn a_spacing_acute_that_goes_still_counts_as_a_letter() {
         assert_pressed(&[("а´´о´´|у", "ао|у\u{301}"), ("а´´|о´´у", "а´´|оу")]);
+    }
+
+    #[test]
+    fn a_vowel_whose_edit_would_turn_a_plus_into_a_mark_is_no_target() {
+        // The `ˊ` keeps the `+` from being a mark: putting the accent on `у` or removing the one on `а` drops it.
+        for text in ["м|уаˊ+о", "|аˊ+о"] {
+            assert_eq!(aimed(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_vowel_whose_edit_would_let_nfc_join_words_is_no_target() {
+        // `Е` and a grave make `Ѐ`, then `е` and a diaeresis `ё`, once the mark between them goes.
+        for text in ["Е+\u{300}|О", "|уе\u{301}\u{308}о\u{301}"] {
+            assert_eq!(aimed(text), None, "{text:?}");
+        }
     }
 
     /// The text and its `|` after the Stress action.

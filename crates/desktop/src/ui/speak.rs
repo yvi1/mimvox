@@ -2475,6 +2475,12 @@ mod text_tests {
     }
 
     #[test]
+    fn the_stress_button_is_greyed_out_where_the_edit_would_read_wrong() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        assert!(stress_greyed("аˊ+о", 0, 0));
+    }
+
+    #[test]
     fn the_stress_button_is_enabled_for_a_target_vowel_after_a_digit() {
         let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         // Before the `у` of `2угол`, then before its `о`.
@@ -2659,6 +2665,17 @@ mod shortcut_tests {
         rt.state.speak.text = TextEdit::new("мрк");
         assert!(stress_press(&mut rt.state, &quote(primary(), true)));
         assert_eq!(rt.state.speak.text.text, "мрк");
+    }
+
+    #[test]
+    fn the_stress_shortcut_changes_nothing_where_the_edit_would_read_wrong() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        rt.state.speak.text = TextEdit::new("аˊ+о");
+        rt.state.speak.text.set_selection(0, 0);
+        assert!(stress_press(&mut rt.state, &quote(primary(), true)));
+        assert_eq!(rt.state.speak.text.text, "аˊ+о");
+        assert!(!can_undo(&rt.state.speak.text));
     }
 
     #[test]

@@ -6,14 +6,40 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
+
 ACCEPTANCE = Path(__file__).resolve().parent.parent
-REPORT = ACCEPTANCE / "reports" / "behave-report.html"
+# What the single command reads of this folder.
+RUNNER = (
+    "run_acceptance.py",
+    "extract_gherkin.py",
+    "openspec_effective_spec.py",
+    "behave.ini",
+    "environment.py",
+    "pages",
+    "steps",
+    "support",
+)
 
 
-def run_acceptance(*args, env=None):
-    shutil.rmtree(REPORT.parent, ignore_errors=True)
+@pytest.fixture
+def suite(tmp_path):
+    """A copy of the suite and its specs, so that its runs write their reports inside `tmp_path`."""
+    copy = tmp_path / "acceptance-tests"
+    copy.mkdir()
+    for name in RUNNER:
+        source = ACCEPTANCE / name
+        if source.is_dir():
+            shutil.copytree(source, copy / name, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            shutil.copy(source, copy)
+    shutil.copytree(ACCEPTANCE.parent / "openspec", tmp_path / "openspec")
+    return copy
+
+
+def run_acceptance(suite, *args, env=None):
     return subprocess.run(
-        [sys.executable, str(ACCEPTANCE / "run_acceptance.py"), *args],
+        [sys.executable, str(suite / "run_acceptance.py"), *args],
         capture_output=True,
         text=True,
         env=env,
@@ -21,9 +47,9 @@ def run_acceptance(*args, env=None):
     )
 
 
-def read_report(path=REPORT):
+def read_report(folder):
     """The report as a tree, without the comments that hold its style and script."""
-    text = path.read_text(encoding="utf-8").removeprefix("<!DOCTYPE HTML>")
+    text = (folder / "reports" / "behave-report.html").read_text(encoding="utf-8").removeprefix("<!DOCTYPE HTML>")
     return ET.fromstring(re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL))
 
 
@@ -44,24 +70,34 @@ def scenario_blocks(report):
     return blocks
 
 
-def test_the_single_command_writes_the_totals_of_the_scenarios_under_rules():
-    run_acceptance("--dry-run")
-    report = read_report()
+def written(folder):
+    return {path.name: path.stat().st_mtime_ns for path in folder.glob("*")}
+
+
+def test_a_report_test_leaves_the_suites_own_reports_alone(suite):
+    before = written(ACCEPTANCE / "reports")
+    run_acceptance(suite, "--dry-run")
+    assert written(ACCEPTANCE / "reports") == before
+
+
+def test_the_single_command_writes_the_totals_of_the_scenarios_under_rules(suite):
+    run_acceptance(suite, "--dry-run")
+    report = read_report(suite)
     scenarios = list(report.iterfind(".//div[@class='scenario']"))
     assert scenarios
     assert sum(totals(report, "scenario").values()) == len(scenarios)
     assert sum(totals(report, "step").values()) >= len(scenarios)
 
 
-def test_the_report_is_written_when_a_format_is_given_on_the_command_line():
-    run_acceptance("--dry-run", "-f", "plain")
-    assert read_report().find(".//p[@id='scenario_totals']") is not None
+def test_the_report_is_written_when_a_format_is_given_on_the_command_line(suite):
+    run_acceptance(suite, "--dry-run", "-f", "plain")
+    assert read_report(suite).find(".//p[@id='scenario_totals']") is not None
 
 
-def test_the_report_of_a_failed_build_gives_the_reason_under_each_scenario(tmp_path):
-    done = run_acceptance(env={"PATH": str(tmp_path)})
+def test_the_report_of_a_failed_build_gives_the_reason_under_each_scenario(suite, tmp_path):
+    done = run_acceptance(suite, env={"PATH": str(tmp_path)})
     assert "cargo is not on PATH" in done.stdout + done.stderr
-    report = read_report()
+    report = read_report(suite)
     scenarios = list(report.iterfind(".//div[@class='scenario']"))
     assert scenarios
     for scenario in scenarios:
@@ -158,7 +194,7 @@ def test_the_report_covers_rules_backgrounds_errors_and_hook_errors(tmp_path):
         capture_output=True,
         check=False,
     )
-    report = read_report(tmp_path / "reports" / "behave-report.html")
+    report = read_report(tmp_path)
 
     assert totals(report, "feature") == {"failed": 1, "passed": 1}
     assert totals(report, "scenario") == {"passed": 2, "failed": 1, "error": 1, "hook_error": 2}

@@ -1,5 +1,6 @@
 """The steps on the Speak screen, against a real driver: each passes when the app agrees and fails when it does not."""
 
+import re
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -22,6 +23,7 @@ from steps.speak import (
     keyboard_focus_is_outside_the_text_box,
     keyboard_layout_is,
     letters_are_selected,
+    no_stress_hint_is_shown,
     screen_reader_names_the_stress_button,
     screen_reader_reads_the_text_box_head,
     selection_is,
@@ -47,7 +49,7 @@ from steps.speak import (
     user_redoes_once,
     user_undoes_once,
 )
-from support.app_driver import AppDriver
+from support.app_driver import AppDriver, DrawnText
 from support.driver_process import DriverError, DriverProcess
 from support.keyboards import UnknownKeyboard
 from support.letters import LocatorError
@@ -1067,3 +1069,55 @@ def test_the_hint_step_takes_another_caption_after_the_hint(app):
     app.process = Followed(app.process, "Or put the caret before the stressed vowel and press Ctrl+'.")
     stress_hint_reads(context, RU_HINT)
     assert len(context.speak.language_captions()) == 2
+
+
+@pytest.mark.parametrize("mode", ["Text", "Book"])
+def test_the_no_hint_step_passes_in_a_language_without_stress_marks(app, mode):
+    no_stress_hint_is_shown(speaking(app, "English", mode))
+
+
+@pytest.mark.parametrize(
+    ("language", "mode", "exact", "caption"),
+    [
+        ("Russian", "Text", False, RU_HINT),
+        ("Russian", "Book", False, RU_HINT),
+        ("Ukrainian", "Text", False, UK_HINT),
+        ("Ukrainian", "Text", True, EXACT_CAPTION),
+    ],
+)
+def test_the_no_hint_step_fails_on_a_stress_caption(app, language, mode, exact, caption):
+    context = speaking(app, language, mode, exact=exact)
+    with pytest.raises(AssertionError, match=re.escape(f"Style → Language writes {[caption]}")):
+        no_stress_hint_is_shown(context)
+
+
+# Under the language no plain caption belongs there, whatever it says.
+def test_the_no_hint_step_fails_on_a_hint_worded_another_way(app):
+    context = speaking(app, "Russian")
+    altered_captions(app, lambda t: replace(t, text="Type + before a vowel."))
+    with pytest.raises(AssertionError, match=r"writes \['Type \+ before a vowel\.'\]"):
+        no_stress_hint_is_shown(context)
+
+
+@pytest.mark.parametrize("caption", [RU_HINT, EXACT_CAPTION], ids=["hint", "exact"])
+def test_the_no_hint_step_fails_on_a_stress_caption_elsewhere_on_the_screen(app, caption):
+    context = speaking(app, "English")
+    drawn = app.drawn_texts
+    app.drawn_texts = lambda: [*drawn(), DrawnText("root/elsewhere", caption, elided=False)]
+    with pytest.raises(AssertionError, match="the window writes a stress caption"):
+        no_stress_hint_is_shown(context)
+
+
+# With nothing of Style → Language drawn, "no hint" would say nothing about the app.
+def test_the_no_hint_step_fails_on_a_window_that_draws_nothing(app):
+    context = speaking(app, "English")
+    app.drawn_texts = list
+    with pytest.raises(AssertionError, match="Style → Language is not drawn"):
+        no_stress_hint_is_shown(context)
+
+
+def test_the_no_hint_step_fails_on_a_screen_without_the_language_choice(app, monkeypatch):
+    context = speaking(app, "English")
+    monkeypatch.setattr(pages.speak, "LANGUAGE_ROW", "no-such-row")
+    with pytest.raises(AssertionError, match="the screen has no Style → Language"):
+        no_stress_hint_is_shown(context)

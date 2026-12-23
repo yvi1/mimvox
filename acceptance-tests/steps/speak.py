@@ -140,6 +140,15 @@ def stress_hint_reads(context, caption):
     assert not others, f"a second stress caption follows the stress hint: {others}"
 
 
+@then("no stress hint is shown")
+def no_stress_hint_is_shown(context):
+    assert context.speak.language_heading(), "Style → Language is not drawn"
+    shown = [c.text for c in context.speak.language_captions()]
+    assert not shown, f"a language without stress marks has no caption, but Style → Language writes {shown}"
+    elsewhere = context.speak.stress_captions()
+    assert not elsewhere, f"the window writes a stress caption: {elsewhere}"
+
+
 @when("the user points at the stress button")
 def user_points_at_the_stress_button(context):
     context.speak.point_at_stress_button()

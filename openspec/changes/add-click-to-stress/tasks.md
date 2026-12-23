@@ -78,9 +78,9 @@ it in the same task.
 
 ## 7. Finding and naming the stress button (stress-placement, design D5)
 
-- [ ] 7.1 stress-placement: `When the user points at the stress button` — [senior-qa]
-- [ ] 7.2 stress-placement: `Then its tooltip names "…"` — [senior-qa] rows for Windows, Linux and macOS red or green → [senior-dev] green through the platform value → commit
-- [ ] 7.3 stress-placement: `When a screen reader reads the text box head`, `Then it names the stress button` — [senior-qa] the label in the element tree; expected green, since `icon_button_if` uses one text for both
+- [x] 7.1 stress-placement: `When the user points at the stress button` — [senior-qa]
+- [x] 7.2 stress-placement: `Then its tooltip names "…"` — [senior-qa] rows for Windows, Linux and macOS red or green → [senior-dev] green through the platform value → commit
+- [x] 7.3 stress-placement: `When a screen reader reads the text box head`, `Then it names the stress button` — [senior-qa] the label in the element tree; expected green, since `icon_button_if` uses one text for both
 - [ ] 7.4 Code review of group 7
 
 ## 8. Captions, guide and locales (stress-hint, design D7)

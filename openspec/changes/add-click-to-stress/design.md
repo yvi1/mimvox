@@ -176,13 +176,14 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
 - `stressed(word)`: the stressed vowels and the marks that make them, by the rules of `_PLUS`, `_SPACING_ACUTE`
   and `_read`, including `_SENTENCE_START` for capitals. A capital that a `+` or acute hides is reported as hidden. A
   `+` that `_PLUS` takes but `_read` drops (`+О`, the only letter of a capital **word**) is reported as no stress.
-- `target(text, selection)`: the **target vowel** for the button and the shortcut, or none. A `+` that `_PLUS` takes before a
+- `target(text, selection)`: the edit of the **target vowel** for the button and the shortcut, or none. A `+` that `_PLUS` takes before a
   vowel and the marks after the vowel count as part of it. It must be eligible: the engine must read a stress from an acute
   after it. That rules out the lone letter of a one-letter capital **word**, and a vowel with a mark that NFC moves
   ahead of the acute, such as a dot below.
 - `capital_mark(text, word)`: the capital that `_read` takes as the stress once every `+` and acute is left out of the
   **word**, or none. It covers a capital read today and one that another mark hides.
-- `action(text, vowel) -> Edit { range, word, map }`: the new **word** and a map from old to new letter positions.
+- `action`, private to `target`, builds that `Edit { range, word }`: the new **word**, with `Edit::map` from old to new
+  positions.
 
 The **shared stress cases** live in `engine/tests/stress_cases.json`. Each case has a text as typed (outer spaces
 included), a language, the expected **words** with their stressed vowels, and the text `normalize` gives HolosTTS. They

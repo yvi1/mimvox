@@ -8,7 +8,7 @@ use rune::ElementInfo;
 use serde_json::{Value, json};
 
 use crate::input::FIELD;
-use crate::session::Driver;
+use crate::session::{Driver, VIEWPORT};
 
 /// How long the background write of `speak-text.txt` may take.
 const FILE_WAIT: Duration = Duration::from_secs(5);
@@ -57,10 +57,27 @@ impl Driver {
         })
     }
 
-    /// Every text the window draws, from the runtime's text fits.
+    /// Every text the window draws, from the runtime's text fits, with its whole size, the box it draws in and what
+    /// the clips and the window leave in view. Rects are `[x0, y0, x1, y1]` in window points.
     fn drawn_texts(&self) -> Vec<Value> {
-        let fits = self.rt.text_fits().into_iter();
-        fits.map(|fit| json!({ "path": fit.path, "text": fit.text, "elided": fit.elided })).collect()
+        let (width, height) = VIEWPORT;
+        // A fit's own boxes are where the layout put the text, before any scrolling; the element's rect is where it is.
+        let elements = self.rt.elements();
+        let placed: HashMap<&str, &ElementInfo> = elements.iter().map(|e| (e.path.as_str(), e)).collect();
+        self.rt
+            .text_fits()
+            .into_iter()
+            .filter_map(|fit| {
+                let element = placed.get(fit.path.as_str())?;
+                let ([x, y, w, h], [left, top, right, bottom]) = (element.rect, element.inset);
+                let [x0, y0, x1, y1] = fit.clip;
+                Some(json!({
+                    "path": fit.path, "text": fit.text, "elided": fit.elided, "ink": fit.ink,
+                    "box": [x + left, y + top, x + w - right, y + h - bottom],
+                    "clip": [x0.max(0.0), y0.max(0.0), x1.min(width), y1.min(height)],
+                }))
+            })
+            .collect()
     }
 
     /// The live element with this key.

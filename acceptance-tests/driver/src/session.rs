@@ -16,7 +16,7 @@ use crate::fake_engine::{self as engine_host, Engine};
 use crate::isolation::{Isolated, isolate};
 use crate::state::{AppState, Platform};
 
-const VIEWPORT: (f32, f32) = (1320.0, 820.0);
+pub const VIEWPORT: (f32, f32) = (1320.0, 820.0);
 
 pub struct Driver {
     pub rt: Runtime<AppState>,

@@ -35,6 +35,8 @@ from steps.speak import (
     user_presses_the_stress_button,
     user_presses_the_stress_button_from_the_keyboard,
     user_presses_the_stress_shortcut,
+    user_redoes_once,
+    user_undoes_once,
 )
 from support.app_driver import AppDriver
 from support.driver_process import DriverError, DriverProcess
@@ -737,3 +739,39 @@ def test_the_unchanged_text_step_fails_when_the_shortcut_finds_a_target_vowel(ap
     user_presses_the_stress_shortcut(context)
     with pytest.raises(AssertionError, match='the stored text is "взгля́д", not "взгляд"'):
         stored_text_is(context, "взгляд")
+
+
+def test_the_undo_and_redo_steps_take_a_stress_back_and_put_it_again(app):
+    context = aimed_at_muka(app)
+    user_presses_the_stress_button(context)
+    user_undoes_once(context)
+    stored_text_is(context, "мука")
+    user_redoes_once(context)
+    stored_text_is(context, "му́ка")
+
+
+# A step that did nothing would leave a later check of the text or the caret passing.
+def test_the_undo_step_fails_when_there_is_nothing_to_undo(app):
+    context = aimed_at_muka(app)
+    with pytest.raises(AssertionError, match='Undo left the text "мука" as it was'):
+        user_undoes_once(context)
+
+
+def test_the_redo_step_fails_when_there_is_nothing_to_redo(app):
+    context = aimed_at_muka(app)
+    user_presses_the_stress_button(context)
+    with pytest.raises(AssertionError, match='Redo left the text "му́ка" as it was'):
+        user_redoes_once(context)
+
+
+@pytest.mark.parametrize(
+    ("step", "name"), [(user_undoes_once, "Undo"), (user_redoes_once, "Redo")], ids=["undo", "redo"]
+)
+def test_the_undo_and_redo_steps_fail_when_the_focus_is_outside_the_text_box(app, step, name):
+    context = aimed_at_muka(app)
+    user_presses_the_stress_button(context)
+    if step is user_redoes_once:
+        user_undoes_once(context)
+    keyboard_focus_is_outside_the_text_box(context)
+    with pytest.raises(AssertionError, match=f"{name} left the text"):
+        step(context)

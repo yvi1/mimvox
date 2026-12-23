@@ -13,7 +13,9 @@ def speak_language_is(context, language):
 @given("the app runs on {platform}")
 def app_runs_on(context, platform):
     context.speak.run_on(platform)
-    # The platform shows in how the app names its shortcuts, and so far only the stress button names one.
+    # Only the stress button names a shortcut, and the specs name the platform before the language that brings it.
+    if not context.speak.offers_stress_button():
+        return
     keys = "Cmd+'" if context.speak.platform == "macOS" else "Ctrl+'"
     named = context.speak.stress_button().label or ""
     assert keys in named, f"the app does not name its shortcut {keys} on {platform}: {named!r}"

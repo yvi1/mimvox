@@ -92,8 +92,8 @@ in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's re
 - `support/letters.py` turns "the "у" of "мука"" into byte ranges of the stored text, which is what the text box
   shows: a typed `+` is a character of its own, and an accented vowel is the vowel and its acute.
   `support/keyboards.py` holds the table of what a window sends for the apostrophe key on each platform and keyboard
-  layout. `Given the app runs on <platform>` sets the app's platform value and reads it back from the keys the stress
-  button names; `Given the keyboard layout is <layout>` only chooses the row of the table, as the app learns a layout
+  layout. `Given the app runs on <platform>` sets the app's platform value and, where the screen has the stress button,
+  reads it back from the keys the button names; `Given the keyboard layout is <layout>` only chooses the row of the table, as the app learns a layout
   from nothing but the keys it gets.
 - A shortcut reaches the app as a window delivers it: the physical key with the layout's logical event (none for a
   dead key), the modifiers of the scenario's platform on both, and the release. The window's own remap of a key that

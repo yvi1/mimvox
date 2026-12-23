@@ -490,6 +490,7 @@
   "speak.guide_stress": "Accent tonique",
   "speak.guide_stress_text": "Mettez + devant la voyelle accentuée, ou écrivez cette voyelle en majuscule ou avec un accent aigu. Fonctionne en ukrainien, russe et biélorusse.",
   "speak.guide_stress_exact": "L'accent ukrainien exact (HolosTTS) fixe lui-même l'accent ; si un mot sort mal, un + le corrige.",
+  "speak.guide_stress_keys": "Dans la zone de texte, appuyez sur {keys} pour mettre ou retirer l'accent sur une voyelle, y compris pour corriger un mot que « Accent tonique ukrainien exact » a mal accentué.",
   "speak.guide_phonemes": "Phonèmes",
   "speak.guide_phonemes_text": "OmniVoice lit tels quels les phonèmes anglais entre crochets, pour un mot qu'il prononce mal.",
   "redub.lang_from": "{lang} · original : {from}",

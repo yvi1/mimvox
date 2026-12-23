@@ -490,6 +490,7 @@
   "speak.guide_stress": "Word stress",
   "speak.guide_stress_text": "Put + before the stressed vowel, or write that vowel as a capital or with an acute accent. Works in Ukrainian, Russian and Belarusian.",
   "speak.guide_stress_exact": "Exact Ukrainian stress (HolosTTS) sets the stress itself; if a word comes out wrong, a + fixes it.",
+  "speak.guide_stress_keys": "In the text box, press {keys} to put or remove the accent on a vowel, also to fix a word that Exact Ukrainian stress got wrong.",
   "speak.guide_phonemes": "Phonemes",
   "speak.guide_phonemes_text": "OmniVoice reads English phonemes in square brackets as written, for a word it says wrongly.",
   "redub.lang_from": "{lang} · from {from}",

@@ -483,6 +483,7 @@
   "speak.guide_stress": "Tekanan kata",
   "speak.guide_stress_text": "Taruh + sebelum vokal yang ditekan, atau tulis vokal itu dengan huruf kapital atau tanda akut. Berlaku untuk bahasa Ukraina, Rusia, dan Belarus.",
   "speak.guide_stress_exact": "Tekanan Ukraina yang tepat (HolosTTS) menentukan tekanan sendiri; jika ada kata yang salah, + memperbaikinya.",
+  "speak.guide_stress_keys": "Di kotak teks, tekan {keys} untuk memberi atau menghapus tekanan pada vokal, juga untuk memperbaiki kata yang salah ditekankan oleh Tekanan kata bahasa Ukraina yang tepat.",
   "speak.guide_phonemes": "Fonem",
   "speak.guide_phonemes_text": "OmniVoice membaca fonem Inggris dalam tanda kurung siku sesuai tulisan, untuk kata yang diucapkan salah.",
   "redub.lang_from": "{lang} · dari {from}",

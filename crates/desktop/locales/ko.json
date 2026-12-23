@@ -483,6 +483,7 @@
   "speak.guide_stress": "강세",
   "speak.guide_stress_text": "강세가 있는 모음 앞에 +를 입력하거나, 그 모음을 대문자 또는 양음 부호(acute)로 쓰십시오. 우크라이나어, 러시아어, 벨라루스어에서 작동합니다.",
   "speak.guide_stress_exact": "정확한 우크라이나어 강세(HolosTTS)는 강세를 직접 지정합니다. 단어가 잘못 읽히면 +로 고칠 수 있습니다.",
+  "speak.guide_stress_keys": "텍스트 상자에서 {keys}를 누르면 모음에 강세를 넣거나 뺄 수 있으며, '정확한 우크라이나어 강세'가 틀린 단어도 고칠 수 있습니다.",
   "speak.guide_phonemes": "음소",
   "speak.guide_phonemes_text": "OmniVoice는 대괄호 안의 영어 음소를 적힌 대로 읽습니다. 잘못 읽는 단어에 사용합니다.",
   "redub.lang_from": "{lang} · 원문: {from}",

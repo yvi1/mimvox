@@ -483,6 +483,7 @@
   "speak.guide_stress": "強勢",
   "speak.guide_stress_text": "強勢のある母音の前に + を入力するか、その母音を大文字またはアキュート付きで書きます。ウクライナ語、ロシア語、ベラルーシ語で使えます。",
   "speak.guide_stress_exact": "ウクライナ語の正確な強勢(HolosTTS)は強勢を自動で付けます。読み間違いがあれば + で直せます。",
+  "speak.guide_stress_keys": "テキスト欄で {keys} を押すと、母音に強勢を付けたり外したりできます。「ウクライナ語の正確な強勢」が間違えた単語もこれで直せます。",
   "speak.guide_phonemes": "音素",
   "speak.guide_phonemes_text": "OmniVoiceは、角かっこ内の英語の音素を書いたとおりに読みます。誤って読まれる単語に使います。",
   "redub.lang_from": "{lang} · {from}から",

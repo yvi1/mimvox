@@ -490,6 +490,7 @@
   "speak.guide_stress": "Accento delle parole",
   "speak.guide_stress_text": "Scrivi + prima della vocale accentata, oppure scrivi quella vocale in maiuscolo o con l'accento acuto. Funziona in ucraino, russo e bielorusso.",
   "speak.guide_stress_exact": "L'accento ucraino esatto (HolosTTS) imposta l'accento da solo; se una parola esce male, un + la corregge.",
+  "speak.guide_stress_keys": "Nella casella di testo, premi {keys} per mettere o togliere l'accento su una vocale, anche per correggere una parola che l'Accento tonico esatto dell'ucraino ha sbagliato.",
   "speak.guide_phonemes": "Fonemi",
   "speak.guide_phonemes_text": "OmniVoice legge i fonemi inglesi tra parentesi quadre così come sono scritti, per una parola che pronuncia male.",
   "redub.lang_from": "{lang} · da {from}",

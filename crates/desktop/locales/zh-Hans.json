@@ -483,6 +483,7 @@
   "speak.guide_stress": "重音",
   "speak.guide_stress_text": "在重读元音前输入 +，或将该元音写成大写或带锐音符。适用于乌克兰语、俄语和白俄罗斯语。",
   "speak.guide_stress_exact": "精确乌克兰语重音(HolosTTS)会自行设定重音；如果某个词读错，用 + 即可修正。",
+  "speak.guide_stress_keys": "在文本框中按 {keys}，可给元音加上或去掉重音，也可修正“准确的乌克兰语重音”读错的单词。",
   "speak.guide_phonemes": "音素",
   "speak.guide_phonemes_text": "OmniVoice 会按原样读出方括号中的英语音素，适用于它读错的词。",
   "redub.lang_from": "{lang} · 译自{from}",

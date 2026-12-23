@@ -497,6 +497,7 @@
   "speak.guide_stress": "Akcent wyrazowy",
   "speak.guide_stress_text": "Wpisz + przed akcentowaną samogłoską albo napisz tę samogłoskę wielką literą lub z akutem. Działa po ukraińsku, rosyjsku i białorusku.",
   "speak.guide_stress_exact": "Dokładny akcent ukraiński (HolosTTS) ustawia akcent sam; jeśli słowo wychodzi źle, + to naprawia.",
+  "speak.guide_stress_keys": "W polu tekstowym naciśnij {keys}, aby postawić akcent na samogłosce lub go usunąć, także po to, by poprawić słowo, w którym „Dokładny akcent ukraiński” się pomylił.",
   "speak.guide_phonemes": "Fonemy",
   "speak.guide_phonemes_text": "OmniVoice czyta angielskie fonemy w nawiasach kwadratowych tak, jak są zapisane, dla słowa, które wymawia źle.",
   "redub.lang_from": "{lang} · oryginał: {from}",

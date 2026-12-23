@@ -52,6 +52,7 @@ from steps.speak import (
     user_presses_the_stress_shortcut,
     user_redoes_once,
     user_undoes_once,
+    word_stress_section_names,
 )
 from support.app_driver import AppDriver, DrawnText
 from support.driver_process import DriverError, DriverProcess
@@ -1317,6 +1318,72 @@ def test_the_no_action_line_step_fails_on_a_window_that_draws_nothing(app):
         no_action_line_is_shown(context)
 
 
+def shortcut_line(keys):
+    return (
+        f"In the text box, press {keys} to put or remove the accent on a vowel, "
+        "also to fix a word that Exact Ukrainian stress got wrong."
+    )
+
+
+class GuideLines:
+    """The real driver, which reports these lines in the guide, and no shortcut line of the app's own.
+
+    They stand at the end of the Word stress section, or right under its title when `first` is set; those of `elsewhere`
+    stand in a section of their own. `drawn` and `element` alter what is reported of all of them; `drawn=None` leaves
+    them laid out and not drawn.
+    """
+
+    def __init__(self, process, *lines, elsewhere=(), first=False, drawn=(), element=()):
+        self.process = process
+        self.lines = lines
+        self.elsewhere = tuple(elsewhere)
+        self.first = first
+        self.drawn = None if drawn is None else dict(drawn)
+        self.element = dict(element)
+
+    def request(self, command):
+        answer = self.process.request(command)
+        if command["cmd"] not in ("elements", "drawn_texts"):
+            return answer
+        elements = self.process.request({"cmd": "elements"})["elements"]
+        title = next((e for e in elements if e["text"] == "Word stress"), None)
+        if title is None:
+            return answer
+        section = title["path"].rpartition("/")[0]
+        other = f"{section.rpartition('/')[0]}/#added"
+        lines = [*self.lines, *self.elsewhere]
+        paths = [f"{section}/#added{n}" for n in range(len(self.lines))]
+        paths += [f"{other}/#added{n}" for n in range(len(self.elsewhere))]
+        own = {e["path"] for e in elements if (e["text"] or "").startswith("In the text box, press")}
+        if command["cmd"] == "drawn_texts":
+            texts = [t for t in answer["texts"] if t["path"] not in own]
+            if self.drawn is not None:
+                for path, line in zip(paths, lines, strict=True):
+                    texts.append({"path": path, "text": line, "elided": False, **self.drawn})
+            return {**answer, "texts": texts}
+        kept = [e for e in answer["elements"] if e["path"] not in own]
+        held = [i for i, e in enumerate(kept) if e["path"].startswith(f"{section}/")]
+        if not held:
+            return answer
+        at = held[0] + 1 if self.first else held[-1] + 1
+        added = [{**title, "path": path, "text": line, **self.element} for path, line in zip(paths, lines, strict=True)]
+        inside, outside = added[: len(self.lines)], added[len(self.lines) :]
+        return {**answer, "elements": [*kept[:at], *inside, *kept[at:], *outside]}
+
+
+def reading_the_guide(app, language, platform="Windows"):
+    context = context_of(app)
+    app_runs_on(context, platform)
+    speak_language_is(context, language)
+    user_opens_the_guide(context)
+    return context
+
+
+def with_guide_lines(context, *lines, **how):
+    context.speak.app.process = GuideLines(context.speak.app.process, *lines, **how)
+    return context
+
+
 @pytest.mark.parametrize("language", ["Ukrainian", "English"])
 def test_the_guide_step_opens_the_guide(app, language):
     context = context_of(app)
@@ -1330,3 +1397,68 @@ def test_the_guide_step_fails_when_the_guide_does_not_open(app):
     app.open_guide = lambda: None
     with pytest.raises(AssertionError, match="the guide under Marks is not on the screen"):
         user_opens_the_guide(context_of(app))
+
+
+@pytest.mark.parametrize(("platform", "keys"), [("Windows", "Ctrl+'"), ("Linux", "Ctrl+'"), ("macOS", "Cmd+'")])
+def test_the_guide_naming_step_passes_on_the_line_of_the_platform(app, platform, keys):
+    context = reading_the_guide(app, "Ukrainian", platform)
+    with_guide_lines(context, shortcut_line(keys))
+    word_stress_section_names(context, "+", keys)
+
+
+# Each differs from the complete line: in the chord, or in a part of the sentence.
+WRONG_GUIDE_LINES = {
+    "Shift too": shortcut_line("Shift+Ctrl+'"),
+    "Alt too": shortcut_line("Alt+Ctrl+'"),
+    "the other platform's keys": shortcut_line("Cmd+'"),
+    "no full stop": shortcut_line("Ctrl+'").removesuffix("."),
+    "nothing on Exact stress": "In the text box, press Ctrl+' to put or remove the accent on a vowel.",
+    "more after it": shortcut_line("Ctrl+'") + " Or Cmd+'.",
+}
+
+# Not there, above the old lines, outside the section, twice, laid out but not drawn, drawn out of sight, or cut short.
+MISPLACED_GUIDE_LINES = {
+    "missing": ((), {}),
+    "above the old lines": ((shortcut_line("Ctrl+'"),), {"first": True}),
+    "outside the section": ((), {"elsewhere": (shortcut_line("Ctrl+'"),)}),
+    "twice": ((shortcut_line("Ctrl+'"), shortcut_line("Ctrl+'")), {}),
+    "not drawn": ((shortcut_line("Ctrl+'"),), {"drawn": None}),
+    "out of sight": ((shortcut_line("Ctrl+'"),), {"element": {"visible": [600, 20, 0, 0]}}),
+}
+
+
+@pytest.mark.parametrize(
+    ("lines", "how"),
+    [*(((line,), {}) for line in WRONG_GUIDE_LINES.values()), *MISPLACED_GUIDE_LINES.values()],
+    ids=[*WRONG_GUIDE_LINES, *MISPLACED_GUIDE_LINES],
+)
+def test_the_guide_naming_step_fails_without_the_whole_line_in_its_place(app, lines, how):
+    context = reading_the_guide(app, "Ukrainian")
+    with_guide_lines(context, *lines, **how)
+    with pytest.raises(AssertionError, match="does not draw its lines"):
+        word_stress_section_names(context, "+", "Ctrl+'")
+
+
+def test_the_guide_naming_step_fails_on_a_line_cut_short(app):
+    context = reading_the_guide(app, "Ukrainian")
+    with_guide_lines(context, shortcut_line("Ctrl+'"), drawn={"elided": True})
+    with pytest.raises(AssertionError, match="cuts these lines short"):
+        word_stress_section_names(context, "+", "Ctrl+'")
+
+
+def test_the_guide_naming_step_fails_on_the_shortcut_outside_the_section_too(app):
+    context = reading_the_guide(app, "Ukrainian")
+    with_guide_lines(context, shortcut_line("Ctrl+'"), elsewhere=("Press Ctrl+'.",))
+    with pytest.raises(AssertionError, match="in more than its one line"):
+        word_stress_section_names(context, "+", "Ctrl+'")
+
+
+@pytest.mark.parametrize("number", [1, 3], ids=["the first", "the second"])
+def test_the_guide_naming_step_fails_when_an_old_line_has_changed(app, number):
+    context = reading_the_guide(app, "Ukrainian")
+    with_guide_lines(context, shortcut_line("Ctrl+'"))
+    old = pages.speak.word_stress_section("+")[number]
+    drawn = context.speak.app.drawn_texts
+    context.speak.app.drawn_texts = lambda: [replace(t, text="Reworded.") if t.text == old else t for t in drawn()]
+    with pytest.raises(AssertionError, match="does not draw its lines"):
+        word_stress_section_names(context, "+", "Ctrl+'")

@@ -102,7 +102,7 @@ it in the same task.
 
 ## 9. Documentation
 
-- [ ] 9.1 [senior-dev] `docs/usage.md`, "Word stress (Ukrainian)": add the Stress button and shortcut, and Belarusian. Keep "in both Text and Book" true for the marks, and say the action line is Text only. If `docs/architecture.md` lists the desktop's UI modules, add `stress.rs` and the shared cases → commit
+- [x] 9.1 [senior-dev] `docs/usage.md`, "Word stress (Ukrainian)": add the Stress button and shortcut, and Belarusian. Keep "in both Text and Book" true for the marks, and say the action line is Text only. If `docs/architecture.md` lists the desktop's UI modules, add `stress.rs` and the shared cases → commit
 - [ ] 9.2 [senior-dev] `CHANGELOG.md` and the 15 files in `docs/changelog/`, in the style of #466 → commit
 - [ ] 9.3 Code review of group 9
 

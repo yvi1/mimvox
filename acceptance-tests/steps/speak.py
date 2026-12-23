@@ -2,7 +2,7 @@
 
 from behave import given, then, when
 
-from pages.speak import STRESS_NAME, stress_button_naming
+from pages.speak import STRESS_NAME, is_stress_caption, stress_button_naming
 
 
 @given("the app's language is English")
@@ -48,7 +48,7 @@ def speak_is_in_mode(context, mode):
 @given("exact Ukrainian stress is off")
 def exact_ukrainian_stress_is_off(context):
     context.speak.turn_off_exact_stress()
-    assert not context.speak.reads_with_exact_stress(), "exact Ukrainian stress is still on: Speak reads with its model"
+    assert not context.speak.reads_with_exact_stress(), "exact Ukrainian stress is still on: Speak reads with HolosTTS"
 
 
 @given("exact Ukrainian stress is on")
@@ -125,6 +125,19 @@ def stress_button_is_greyed_out(context):
     assert button.disabled, "the stress button is not greyed out: the app has it enabled"
     assert not button.focusable, "the greyed-out stress button still takes the focus with Tab"
     assert button.opacity < 1, "the stress button is disabled but drawn like an enabled one"
+
+
+@then('the stress hint reads "{caption}"')
+def stress_hint_reads(context, caption):
+    captions = context.speak.language_captions()
+    shown = [c.text for c in captions]
+    # The first caption under Language: the action line may follow it.
+    assert shown[:1] == [caption], (
+        f'the stress hint does not read "{caption}": under Style → Language the app writes {shown}'
+    )
+    assert not captions[0].elided, f'the stress hint "{caption}" is cut short on the screen'
+    others = [text for text in shown[1:] if is_stress_caption(text)]
+    assert not others, f"a second stress caption follows the stress hint: {others}"
 
 
 @when("the user points at the stress button")

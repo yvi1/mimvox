@@ -16,7 +16,10 @@ use crate::engine::EngineMsg;
 use crate::engine::protocol::{self, EngineError, EngineEvent, NativeVoice, Quality, TtsChunk, TtsStarted};
 use crate::i18n::{Said, t, tf, tn};
 use crate::state::{AppState, Screen};
-use rune::{Align, Color, Cx, El, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, row, text};
+use rune::{
+    Align, Color, Cx, El, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, ScrollSpec, Side, TextEdit, Tx, col, el,
+    row, text,
+};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -857,6 +860,27 @@ fn stress_vowel(t: &mut TextEdit) {
     t.focused = true;
 }
 
+/// The Stress shortcut, matched by where the key sits: layouts give it other characters, or none.
+fn stress_press(s: &mut AppState, ev: &PhysicalInput) -> bool {
+    let PhysicalInput::Key { key: PhysicalKeyCode::Quote, mods, pressed: true, .. } = ev else { return false };
+    stress_shortcut(s, *mods)
+}
+
+/// The press of a script or a host that sends no physical key.
+fn stress_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    tx.physical_key().is_none() && ev.key == Key::Command('\'') && stress_shortcut(s, ev.mods)
+}
+
+/// False leaves the key to the input method, or to the app in a language without stresses.
+fn stress_shortcut(s: &mut AppState, mods: Mods) -> bool {
+    let chord = mods.cmd && !mods.shift && !mods.alt;
+    if !chord || s.speak.text.is_composing() || !stress::applies(&language(s)) {
+        return false;
+    }
+    stress_vowel(&mut s.speak.text);
+    true
+}
+
 pub(super) const WORDS_PER_S: f32 = 2.6;
 /// A take shorter than this is mostly start-up time: it says little about the speed.
 const SPEED_SAMPLE_S: f32 = 30.0;
@@ -936,6 +960,8 @@ fn text_panel(s: &AppState, p: Palette, cx: &mut Cx<AppState>) -> El {
     let editor = TextArea::new("speak-text", &s.speak.text, |s| &mut s.speak.text)
         .placeholder(tf("speak.placeholder", &[("lang", &lang::name(&lang))]))
         .on_submit(generate)
+        .on_physical(stress_press)
+        .on_key(stress_key)
         .spans(super::marks::spans(s, p))
         .build(p);
     let note = super::marks::note(s).map(|n| super::marks::warning(p, "speak-marks-note", n));
@@ -2476,6 +2502,145 @@ mod text_tests {
             ("qwen", [true, false, false]),
         ] {
             assert_eq!(shown(model), expected, "{model}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests {
+    use super::*;
+    use rune::runtime::{Env, Runtime};
+    use rune::{Ime, Mods};
+
+    const STRESSED: &str = "му\u{301}ка";
+
+    fn heavy() -> std::sync::RwLockReadGuard<'static, ()> {
+        crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `мука` in the focused text box of Speak, with the caret before its `у`.
+    fn speak() -> Runtime<AppState> {
+        let mut s = AppState::default();
+        scene_language_uk(&mut s);
+        s.speak.text = TextEdit::new("мука");
+        s.speak.text.set_selection(2, 2);
+        s.speak.text.focused = true;
+        let font = rune::text::TextSystem::new(&[crate::NOTO_REGULAR, crate::NOTO_BOLD], ("Noto Sans", "Noto Sans"));
+        let mut rt = Runtime::with_text(s, super::super::view, (1320.0, 820.0), Env::new(true, 1.0), font);
+        rt.frame(0.0);
+        rt
+    }
+
+    fn primary() -> Mods {
+        Mods { cmd: true, ..Mods::default() }
+    }
+
+    fn quote(mods: Mods, pressed: bool) -> PhysicalInput {
+        let key = PhysicalKeyCode::Quote;
+        PhysicalInput::Key { key, mods, pressed, repeat: false, text: None, consumed_mods: Mods::default() }
+    }
+
+    #[test]
+    fn the_stress_shortcut_is_the_apostrophe_key_whatever_macos_types_there() {
+        let _heavy = heavy();
+        for typed in ['э', 'є'] {
+            let mut rt = speak();
+            let event = KeyEvent { key: Key::Command(typed), mods: primary() };
+            rt.physical_key_input(quote(primary(), true), event, Some(typed));
+            rt.frame(0.1);
+            assert_eq!(rt.state.speak.text.text, STRESSED, "Command({typed:?})");
+        }
+    }
+
+    #[test]
+    fn a_physical_press_alone_is_the_stress_shortcut() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        rt.physical_input(quote(primary(), true));
+        rt.frame(0.1);
+        assert_eq!(rt.state.speak.text.text, STRESSED);
+    }
+
+    #[test]
+    fn the_release_of_the_stress_shortcut_does_nothing() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        rt.physical_input(quote(primary(), false));
+        rt.frame(0.1);
+        assert_eq!(rt.state.speak.text.text, "мука");
+    }
+
+    #[test]
+    fn the_stress_shortcut_takes_the_primary_modifier_alone() {
+        let _heavy = heavy();
+        let held = [Mods::default(), Mods { shift: true, ..primary() }, Mods { alt: true, ..primary() }];
+        for mods in held {
+            let mut rt = speak();
+            rt.physical_input(quote(mods, true));
+            rt.frame(0.1);
+            assert_eq!(rt.state.speak.text.text, "мука", "{mods:?}");
+        }
+    }
+
+    #[test]
+    fn the_stress_shortcut_does_nothing_while_an_input_method_composes() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        rt.ime(Ime::Preedit("あ".into(), Some((3, 3)), Vec::new()));
+        rt.frame(0.1);
+        assert!(rt.state.speak.text.is_composing());
+        rt.physical_input(quote(primary(), true));
+        rt.frame(0.2);
+        assert_eq!(rt.state.speak.text.text, "мука");
+    }
+
+    #[test]
+    fn the_stress_shortcut_is_left_to_the_app_in_a_language_without_stresses() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        let voice = shell::active_voice(&rt.state).map(|v| v.id.clone()).unwrap();
+        rt.state.speak.languages.insert(voice, "en".into());
+        assert!(!stress_press(&mut rt.state, &quote(primary(), true)));
+        assert_eq!(rt.state.speak.text.text, "мука");
+    }
+
+    #[test]
+    fn the_stress_shortcut_claims_the_press_without_a_target_vowel() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        rt.state.speak.text = TextEdit::new("мрк");
+        assert!(stress_press(&mut rt.state, &quote(primary(), true)));
+        assert_eq!(rt.state.speak.text.text, "мрк");
+    }
+
+    #[test]
+    fn an_apostrophe_command_with_no_physical_key_is_the_stress_shortcut() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        rt.key(KeyEvent { key: Key::Command('\''), mods: primary() });
+        rt.frame(0.1);
+        assert_eq!(rt.state.speak.text.text, STRESSED);
+    }
+
+    #[test]
+    fn an_apostrophe_typed_by_another_key_is_not_the_stress_shortcut() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        // French: the apostrophe is on the 4 key.
+        let event = KeyEvent { key: Key::Command('\''), mods: primary() };
+        rt.key_with(event, PhysicalKeyCode::Digit4, Some('\''));
+        rt.frame(0.1);
+        assert_eq!(rt.state.speak.text.text, "мука");
+    }
+
+    #[test]
+    fn an_apostrophe_command_with_no_physical_key_takes_the_primary_modifier_alone() {
+        let _heavy = heavy();
+        for mods in [Mods { shift: true, ..primary() }, Mods { alt: true, ..primary() }] {
+            let mut rt = speak();
+            rt.key(KeyEvent { key: Key::Command('\''), mods });
+            rt.frame(0.1);
+            assert_eq!(rt.state.speak.text.text, "мука", "{mods:?}");
         }
     }
 }

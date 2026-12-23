@@ -1,8 +1,8 @@
 use super::theme::{Palette, motion, radius, ty};
 use crate::state::AppState;
 use rune::{
-    Align, Color, Cycle, Drag, El, Icon, Key, LoopSpec, Phase, Shadow, TextEdit, TextStyle, Transition, col,
-    edit_access, el, icon, row, text, text_input,
+    Align, Color, Cycle, Drag, El, Icon, Key, KeyEvent, LoopSpec, Phase, PhysicalInput, Shadow, TextEdit, TextStyle,
+    Transition, col, edit_access, el, icon, row, text, text_input,
 };
 use std::f32::consts::PI;
 use std::rc::Rc;
@@ -338,6 +338,8 @@ pub enum ButtonSize {
 type Handler = Rc<dyn Fn(&mut AppState)>;
 type TxHandler = Rc<dyn Fn(&mut AppState, &mut rune::Tx)>;
 type ValueHandler = Rc<dyn Fn(&mut AppState, f32)>;
+type PhysicalHandler = Rc<dyn Fn(&mut AppState, &PhysicalInput) -> bool>;
+type KeyHandler = Rc<dyn Fn(&mut AppState, &KeyEvent, &mut rune::Tx) -> bool>;
 
 pub struct Button {
     label: String,
@@ -728,6 +730,8 @@ pub struct TextArea<'a> {
     min_h: f32,
     lines: Option<(usize, usize)>,
     on_submit: Option<Handler>,
+    on_physical: Option<PhysicalHandler>,
+    on_key: Option<KeyHandler>,
     spans: Vec<rune::Span>,
 }
 
@@ -742,6 +746,8 @@ impl<'a> TextArea<'a> {
             min_h: 120.0,
             lines: None,
             on_submit: None,
+            on_physical: None,
+            on_key: None,
             spans: Vec::new(),
         }
     }
@@ -773,6 +779,18 @@ impl<'a> TextArea<'a> {
         self
     }
 
+    /// Sees each physical key before the editor and the app's shortcuts; true claims it.
+    pub fn on_physical(mut self, f: impl Fn(&mut AppState, &PhysicalInput) -> bool + 'static) -> Self {
+        self.on_physical = Some(Rc::new(f));
+        self
+    }
+
+    /// Sees a key before the editor and Ctrl/Cmd+Enter; true claims it.
+    pub fn on_key(mut self, f: impl Fn(&mut AppState, &KeyEvent, &mut rune::Tx) -> bool + 'static) -> Self {
+        self.on_key = Some(Rc::new(f));
+        self
+    }
+
     pub fn build(self, p: Palette) -> El {
         let access = self.access;
         let mut field = text_input(self.edit, self.font).key(self.key.clone()).w_full();
@@ -786,8 +804,14 @@ impl<'a> TextArea<'a> {
             .caret(p.accent, p.accent.alpha(0.3))
             .on_edit(edit_access(move |s: &mut AppState| access(s)))
             .on_submit(move |s: &mut AppState, _| access(s).insert("\n"));
+        if let Some(f) = self.on_physical {
+            field = field.on_physical_input(move |s: &mut AppState, ev, _| f(s, ev));
+        }
+        if let Some(f) = self.on_key {
+            field = field.on_input_key(move |s: &mut AppState, ev, tx| f(s, ev, tx));
+        }
         if let Some(f) = self.on_submit {
-            field = field.on_input_key(move |s: &mut AppState, ev, _| {
+            field = field.chain_on_input_key(move |s: &mut AppState, ev, _| {
                 if ev.key == Key::Enter && ev.mods.cmd {
                     f(s);
                     true

@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_normalization::char::{canonical_combining_class, compose, decompose_canonical};
-use unicode_normalization::{IsNormalized, is_nfc_quick};
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
 
 use crate::state::Platform;
 
@@ -414,9 +414,9 @@ pub fn action(text: &str, vowel: &Vowel) -> Option<Edit> {
 
 /// Whether the engine would read a stress from an acute after the vowel.
 fn takes_acute(text: &str, word: &Word, letter: usize) -> bool {
-    // NFC moves a combining mark of a lower class ahead of the acute.
+    // NFC moves a mark of a lower class ahead of the acute; U+0F73 has class 0 but decomposes into two such marks.
     let acute = canonical_combining_class(ACUTE);
-    let marks = text[word.letters[letter].at.start..].chars().skip(1).map(canonical_combining_class);
+    let marks = text[word.letters[letter].at.start..].nfd().skip(1).map(canonical_combining_class);
     !lone_capital(&word.letters) && marks.take_while(|&class| class != 0).all(|class| class >= acute)
 }
 
@@ -643,7 +643,6 @@ mod tests {
 
     #[test]
     fn segment_by_segment_is_nfc_of_the_whole_text() {
-        use unicode_normalization::UnicodeNormalization;
         for text in [
             "а\u{301}\u{323}",
             "е\u{323}\u{308}",
@@ -1079,6 +1078,36 @@ mod tests {
         for text in ["|а\u{323}", "|а\u{301}\u{323}", "|е\u{323}\u{308}"] {
             assert_eq!(aimed(text), None, "{text:?}");
         }
+    }
+
+    #[test]
+    fn a_vowel_under_a_mark_that_decomposes_to_a_lower_class_is_no_target() {
+        // Tibetan vowel signs of class 0, each two marks of lower classes to NFC.
+        for text in ["м|у\u{f73}ка", "м|у\u{f75}ка", "м|у\u{f81}ка", "м|у\u{301}\u{f73}ка"] {
+            assert_eq!(aimed(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_vowel_takes_an_acute_only_where_nfc_leaves_it_after_the_vowel() {
+        let word = words("у").remove(0);
+        let mut wrong = Vec::new();
+        for sign in '\0'..=char::MAX {
+            // The dot below shows whether the sign stops NFC from moving a later mark ahead of the acute.
+            for tail in ["", "\u{323}"] {
+                let text = format!("у{sign}{tail}");
+                // NFC can join the sign to the letter, which is then no vowel.
+                if text.nfc().next() != Some('у') {
+                    continue;
+                }
+                let accented = format!("у\u{301}{sign}{tail}");
+                let read = accented.nfc().take(2).eq(['у', '\u{301}']);
+                if takes_acute(&text, &word, 0) != read {
+                    wrong.push(text.escape_unicode().to_string());
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{} texts, the first {:?}", wrong.len(), &wrong[..wrong.len().min(10)]);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 """The Speak screen: its Style language, its text box and the head above it."""
 
-from support.app_driver import CTRL, PRIMARY, AppDriver, Element
-from support.keyboards import HOST_PLATFORM, apostrophe_key, resolve, shortcut_key
+from support.app_driver import AppDriver, Element
+from support.keyboards import HOST_PLATFORM, UnknownKeyboard, apostrophe_key, resolve, shortcut_key
 from support.languages import LANGUAGE_CODES
 from support.letters import Span, locate
 
@@ -63,6 +63,10 @@ class SpeakScreen:
         assert buttons, "the screen has no text box head"
         return STRESS_BUTTON in buttons
 
+    def offers_stress_button(self) -> bool:
+        """Whether the screen has the stress button; unlike `has_stress_button`, it needs no text box head."""
+        return STRESS_BUTTON in self.head_buttons()
+
     def stress_button(self) -> Element:
         """The stress button of the text box head, as the user has it."""
         button = next((e for e in self.app.elements(within=HEAD) if e.key == STRESS_BUTTON), None)
@@ -78,10 +82,11 @@ class SpeakScreen:
         shortcut_key(self.platform, self.layout).send(self.app)
 
     def press_ctrl_with_apostrophe_key(self) -> None:
-        """Holds Ctrl and presses the key that types an apostrophe on the layout."""
-        # On macOS Ctrl is a key of its own; elsewhere it is the platform's shortcut key.
-        modifier = CTRL if self.platform == "macOS" else PRIMARY
-        apostrophe_key(self.platform, self.layout).send(self.app, mods=[modifier])
+        """Holds Ctrl and presses the key that types an apostrophe on the layout, on Windows, as the specs have it."""
+        if self.platform != "Windows":
+            msg = f"the table has Ctrl with the apostrophe key on Windows only, not on {self.platform}"
+            raise UnknownKeyboard(msg)
+        apostrophe_key(self.platform, self.layout).send(self.app)
 
     def leave_text_box(self) -> None:
         """Clicks on plain content of the screen, outside the text box."""

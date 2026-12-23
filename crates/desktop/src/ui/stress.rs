@@ -429,11 +429,13 @@ fn lone_capital(letters: &[Char]) -> bool {
 /// The bytes of a vowel together with the `+` before it and the marks after it.
 fn with_marks(text: &str, word: &Word, marks: &[Mark], letter: usize) -> Range<usize> {
     let at = &word.letters[letter].at;
-    let of_letter = |kind: Kind| marks.iter().filter(move |mark| mark.letter == letter && mark.kind == kind);
-    let start = of_letter(Kind::Plus).next().map_or(at.start, |plus| plus.at.start);
+    // Marks come letter by letter, a letter's own in byte order: searched, as a word can hold thousands.
+    let own = &marks[marks.partition_point(|mark| mark.letter < letter)..];
+    let own = &own[..own.partition_point(|mark| mark.letter == letter)];
+    let start = own.first().filter(|mark| mark.kind == Kind::Plus).map_or(at.start, |plus| plus.at.start);
     let mut end = at.end;
     while let Some(c) = text[end..].chars().next()
-        && (UNREAD.contains(&c) || of_letter(Kind::Acute).any(|acute| acute.at.start == end))
+        && (UNREAD.contains(&c) || own.binary_search_by_key(&end, |mark| mark.at.start).is_ok())
     {
         end += c.len_utf8();
     }
@@ -1080,6 +1082,16 @@ mod tests {
                 assert!(target(&text, 2..2).is_some());
             }
         });
+    }
+
+    #[test]
+    fn finding_the_target_in_a_word_of_many_marks_takes_linear_time() {
+        // Many stressed vowels, then one vowel with many acutes.
+        for text in ["а\u{301}".repeat(40_000), format!("а{}", "\u{301}".repeat(40_000))] {
+            in_linear_time(|| {
+                target(&text, text.len()..text.len());
+            });
+        }
     }
 
     /// The text and its `|` after the Stress action, or none if it has nothing to do.

@@ -2,6 +2,8 @@
 
 from behave import given, then, when
 
+from pages.speak import STRESS_NAME
+
 
 @given("the Speak language is {language}")
 def speak_language_is(context, language):
@@ -100,6 +102,34 @@ def stress_button_is_greyed_out(context):
     assert button.disabled, "the stress button is not greyed out: the app has it enabled"
     assert not button.focusable, "the greyed-out stress button still takes the focus with Tab"
     assert button.opacity < 1, "the stress button is disabled but drawn like an enabled one"
+
+
+@when("the user points at the stress button")
+def user_points_at_the_stress_button(context):
+    context.speak.point_at_stress_button()
+
+
+@then('its tooltip names "{keys}"')
+def tooltip_names(context, keys):
+    tooltip = context.speak.tooltip()
+    assert tooltip is not None, "no tooltip is on show"
+    own = context.speak.stress_button().help
+    assert tooltip == own, f'the tooltip on show, "{tooltip}", is not the stress button\'s, "{own}"'
+    assert keys in tooltip, f'the stress button\'s tooltip "{tooltip}" does not name "{keys}"'
+
+
+@when("a screen reader reads the text box head")
+def screen_reader_reads_the_text_box_head(context):
+    context.heard = context.speak.read_head_aloud()
+
+
+@then("it names the stress button")
+def screen_reader_names_the_stress_button(context):
+    button = context.speak.stress_button_in(context.heard)
+    heard = [spoken.name for spoken in context.heard]
+    assert button is not None, f"a screen reader finds no stress button in the text box head, only {heard}"
+    assert button.role == "button", f"a screen reader takes the stress button for a {button.role}"
+    assert (button.name or "").startswith(STRESS_NAME), f"a screen reader calls the stress button {button.name!r}"
 
 
 @when("the user presses the stress button")

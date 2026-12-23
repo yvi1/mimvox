@@ -1,5 +1,7 @@
 """The Speak screen: its Style language, its text box and the head above it."""
 
+from dataclasses import dataclass
+
 from support.app_driver import AppDriver, Element
 from support.keyboards import HOST_PLATFORM, UnknownKeyboard, apostrophe_key, resolve, shortcut_key
 from support.languages import LANGUAGE_CODES
@@ -14,6 +16,22 @@ EXACT_STRESS_MODEL = "HolosTTS"
 
 # The language control names each language in that language, whatever the language of the app.
 _OWN_NAMES = {"English": "English", "Russian": "Русский", "Ukrainian": "Українська", "Belarusian": "Беларуская"}
+# How the stress button's name starts in English, the driver's app language; the keys follow.
+STRESS_NAME = "Stress this vowel"
+
+
+@dataclass(frozen=True)
+class Spoken:
+    """One control or group as a screen reader has it."""
+
+    key: str | None
+    role: str
+    name: str | None
+
+
+def _under(node: dict) -> list[dict]:
+    """The nodes inside `node` of the accessibility tree, in reading order."""
+    return [found for child in node.get("children", []) for found in (child, *_under(child))]
 
 
 class SpeakScreen:
@@ -76,6 +94,24 @@ class SpeakScreen:
     def press_stress_button(self) -> None:
         """Clicks the stress button where it is drawn; a greyed-out one takes the click and does nothing."""
         self.app.press_button(STRESS_BUTTON)
+
+    def point_at_stress_button(self) -> None:
+        """Rests the pointer on the stress button, greyed out or not, long enough for a tooltip."""
+        self.app.hover(STRESS_BUTTON)
+
+    def tooltip(self) -> str | None:
+        """The tooltip the window shows now, or `None`."""
+        return self.app.tooltip()
+
+    def read_head_aloud(self) -> list[Spoken]:
+        """What a screen reader finds in the text box head, in reading order."""
+        root = self.app.accessibility_tree()
+        head = next((node for node in (root, *_under(root)) if node.get("key") == HEAD), None)
+        assert head is not None, "a screen reader finds no text box head"
+        return [Spoken(node.get("key"), node["role"], node.get("name")) for node in _under(head)]
+
+    def stress_button_in(self, reading: list[Spoken]) -> Spoken | None:
+        return next((spoken for spoken in reading if spoken.key == STRESS_BUTTON), None)
 
     def press_stress_shortcut(self) -> None:
         """Holds the platform's shortcut key and presses the key where a US keyboard has the apostrophe."""

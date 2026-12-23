@@ -19,6 +19,8 @@ from steps.speak import (
     keyboard_focus_is_outside_the_text_box,
     keyboard_layout_is,
     letters_are_selected,
+    screen_reader_names_the_stress_button,
+    screen_reader_reads_the_text_box_head,
     selection_is,
     speak_language_is,
     speak_text_file_holds,
@@ -29,8 +31,10 @@ from steps.speak import (
     text_box_has_the_keyboard_focus,
     text_box_holds,
     text_box_shows,
+    tooltip_names,
     user_copies_all_the_text,
     user_generates_speech,
+    user_points_at_the_stress_button,
     user_presses_ctrl_with_the_apostrophe_key,
     user_presses_the_stress_button,
     user_presses_the_stress_button_from_the_keyboard,
@@ -775,3 +779,77 @@ def test_the_undo_and_redo_steps_fail_when_the_focus_is_outside_the_text_box(app
     keyboard_focus_is_outside_the_text_box(context)
     with pytest.raises(AssertionError, match=f"{name} left the text"):
         step(context)
+
+
+# The text box is empty, as in the tooltip's scenario, so the button is greyed out.
+def pointing_on(app, platform):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    context.speak.run_on(platform)
+    return context
+
+
+@pytest.mark.parametrize(
+    ("platform", "keys", "other_keys"),
+    [("Windows", "Ctrl+'", "Cmd+'"), ("Linux", "Ctrl+'", "Cmd+'"), ("macOS", "Cmd+'", "Ctrl+'")],
+)
+def test_the_tooltip_step_reads_the_keys_of_the_platform(app, platform, keys, other_keys):
+    context = pointing_on(app, platform)
+    user_points_at_the_stress_button(context)
+    tooltip_names(context, keys)
+    with pytest.raises(AssertionError, match="does not name"):
+        tooltip_names(context, other_keys)
+
+
+def test_the_tooltip_step_fails_when_nothing_is_pointed_at(app):
+    with pytest.raises(AssertionError, match="no tooltip is on show"):
+        tooltip_names(pointing_on(app, "Linux"), "Ctrl+'")
+
+
+def test_the_tooltip_step_fails_on_the_tooltip_of_another_button(app):
+    context = pointing_on(app, "Linux")
+    user_points_at_the_stress_button(context)
+    app.hover("speak-clear")
+    with pytest.raises(AssertionError, match="is not the stress button's"):
+        tooltip_names(context, "Ctrl+'")
+
+
+def test_the_pointing_step_fails_when_there_is_no_stress_button(app):
+    context = context_of(app)
+    speak_language_is(context, "English")
+    with pytest.raises(DriverError, match='no element "speak-stress" to point at'):
+        user_points_at_the_stress_button(context)
+
+
+def test_the_screen_reader_steps_pass_on_the_greyed_out_stress_button(app):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    screen_reader_reads_the_text_box_head(context)
+    screen_reader_names_the_stress_button(context)
+
+
+def test_the_naming_step_fails_when_the_head_has_no_stress_button(app):
+    context = context_of(app)
+    speak_language_is(context, "English")
+    screen_reader_reads_the_text_box_head(context)
+    with pytest.raises(AssertionError, match="finds no stress button in the text box head"):
+        screen_reader_names_the_stress_button(context)
+
+
+# Clear, a button, and the Text/Book switch, a group, stand in for a stress button that is read out wrongly.
+@pytest.mark.parametrize(
+    ("stand_in", "failure"),
+    [("speak-clear", "calls the stress button 'Clear the text'"), ("speak-mode", "for a group")],
+)
+def test_the_naming_step_fails_on_a_button_read_out_as_something_else(app, monkeypatch, stand_in, failure):
+    monkeypatch.setattr(pages.speak, "STRESS_BUTTON", stand_in)
+    context = context_of(app)
+    screen_reader_reads_the_text_box_head(context)
+    with pytest.raises(AssertionError, match=failure):
+        screen_reader_names_the_stress_button(context)
+
+
+def test_the_reading_step_fails_when_the_screen_has_no_text_box_head(app):
+    app.set_mode("book")
+    with pytest.raises(AssertionError, match="no text box head"):
+        screen_reader_reads_the_text_box_head(context_of(app))

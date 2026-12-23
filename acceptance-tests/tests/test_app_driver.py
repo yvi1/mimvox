@@ -215,6 +215,14 @@ def test_the_tooltip_follows_the_element_the_pointer_rests_on(app):
     assert app.tooltip() == "Reload from the outputs folder (files added or removed on disk)"
 
 
+def test_the_accessibility_tree_names_a_button_as_a_screen_reader_has_it(app):
+    nodes = [app.accessibility_tree()]
+    for node in nodes:
+        nodes.extend(node.get("children", []))
+    clear = next(node for node in nodes if node.get("key") == "speak-clear")
+    assert (clear["role"], clear["name"], clear["states"]) == ("button", "Clear the text", ["disabled"])
+
+
 def test_an_element_that_is_not_there_is_none(app):
     assert app.element("speak-stress") is None
 

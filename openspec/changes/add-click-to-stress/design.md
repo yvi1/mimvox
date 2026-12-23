@@ -252,7 +252,9 @@ code. A word-sized replacement is already one undo step.
 - **Stress shortcut.** `TextArea` gets `on_physical`, wired to `El::on_physical_input` on the text input. The
   handler acts on a press of `PhysicalKeyCode::Quote` with `mods.cmd && !mods.shift && !mods.alt`, when the language
   applies and the edit is not composing (`is_composing()`). It returns `true` even with no **target vowel**, so
-  nothing is typed and no logical event follows. Matching the physical press covers every case:
+  nothing is typed and no logical event follows. It acts once per press: an auto-repeat of the held key is claimed
+  the same way but changes nothing, so holding the shortcut does not switch the accent on and off. Matching the
+  physical press covers every case:
   - `Command('\'')` on a US layout, and after Rune's remap of Ctrl+Э off macOS;
   - `Command('э')` on macOS, and `Command('ä')` on German;
   - no logical event at all, as for the US-International dead key.

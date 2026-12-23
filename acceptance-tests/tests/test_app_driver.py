@@ -386,6 +386,17 @@ def test_the_primary_key_is_held_as_the_platform_holds_it(app, platform):
     assert seen.event_mods == HOST_PRIMARY
 
 
+@pytest.mark.parametrize("platform", PLATFORM_PRIMARY)
+def test_a_window_press_has_the_platforms_modifiers_on_its_logical_event_too(app, platform):
+    app.set_platform(platform)
+    app.set_focus(on=False)
+    app.window_press(physical="Quote", command="э", base="э", mods=[PRIMARY])
+    seen = app.window_key()
+    assert seen is not None
+    assert (seen.key, seen.physical_key) == ("Command('э')", "Quote")
+    assert seen.event_mods == seen.held_mods == PLATFORM_PRIMARY[platform]
+
+
 def test_a_plain_key_after_a_chord_has_no_modifier_held(app):
     app.set_focus(on=False)
     app.key(command="x", mods=[PRIMARY, SHIFT], physical="KeyX")

@@ -262,6 +262,15 @@ def test_exact_ukrainian_stress_changes_the_caption(app):
     assert len(exact) == len(plain) == 1
 
 
+def test_the_drawn_texts_are_what_the_window_writes(app):
+    app.set_language("ru")
+    drawn = {d.path: d for d in app.drawn_texts()}
+    hint = next(e for e in app.elements() if e.text == RU_HINT)
+    assert (drawn[hint.path].text, drawn[hint.path].elided) == (RU_HINT, False)
+    app.set_language("en")
+    assert RU_HINT not in [d.text for d in app.drawn_texts()]
+
+
 def test_the_app_language_changes_the_apps_own_texts(app):
     app.set_language("ru")
     assert "Language" in app.texts()

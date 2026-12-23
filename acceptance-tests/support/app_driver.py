@@ -69,6 +69,15 @@ class Element:
 
 
 @dataclass(frozen=True)
+class DrawnText:
+    """One text the window draws, by the path of its element; `elided` when it is cut with an ellipsis."""
+
+    path: str
+    text: str
+    elided: bool
+
+
+@dataclass(frozen=True)
 class WindowKey:
     """The last key that reached the window's own key handler, and what the app saw with it: the physical key's code
     (`None` for a key with no physical origin) and the modifiers."""
@@ -262,6 +271,10 @@ class AppDriver:
     def texts(self, within: str | None = None) -> list[str]:
         """What the window writes: the text of every text element."""
         return [e.text for e in self.elements(within) if e.text]
+
+    def drawn_texts(self) -> list[DrawnText]:
+        """Every text the window draws, the text box's included."""
+        return [DrawnText(t["path"], t["text"], t["elided"]) for t in self._ask("drawn_texts")["texts"]]
 
     def window_key(self) -> WindowKey | None:
         """The last key the focused control left to the window (focus outside the text box), or `None` if none came."""

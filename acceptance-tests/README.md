@@ -92,7 +92,9 @@ in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's re
 - `support/letters.py` turns "the "у" of "мука"" into byte ranges of the stored text, which is what the text box
   shows: a typed `+` is a character of its own, and an accented vowel is the vowel and its acute.
   `support/keyboards.py` holds the table of what a window sends for the apostrophe key on each platform and keyboard
-  layout.
+  layout. `Given the app runs on <platform>` sets the app's platform value and reads it back from the keys the stress
+  button names; `Given the keyboard layout is <layout>` only chooses the row of the table, as the app learns a layout
+  from nothing but the keys it gets.
 - The app's real engine client talks to a recording fake engine (`driver/fake_engine/`), run with the Python that runs
   the suite, so no model, no runtime folder and no network are needed.
 

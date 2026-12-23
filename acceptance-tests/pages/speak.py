@@ -1,6 +1,7 @@
 """The Speak screen: its Style language, its text box and the head above it."""
 
 from support.app_driver import AppDriver, Element
+from support.keyboards import HOST_PLATFORM, resolve
 from support.languages import LANGUAGE_CODES
 from support.letters import Span, locate
 
@@ -18,6 +19,18 @@ _OWN_NAMES = {"English": "English", "Russian": "Русский", "Ukrainian": "�
 class SpeakScreen:
     def __init__(self, app: AppDriver) -> None:
         self.app = app
+        # The user's keyboard: a US one on the machine's platform until a step names another.
+        self.platform = HOST_PLATFORM
+        self.layout = "English US"
+
+    def run_on(self, platform: str) -> None:
+        """Runs the app as on `Windows`, `Linux` or `macOS`; the user's keyboard is then on that platform."""
+        self.platform, _ = resolve(platform, "English US")
+        self.app.set_platform(self.platform.lower())
+
+    def use_layout(self, layout: str) -> None:
+        """Chooses the keyboard layout. The app has no setting for it: it shows only in what a key press sends."""
+        _, self.layout = resolve(self.platform, layout)
 
     def choose_language(self, language: str) -> None:
         """Sets Style → Language to a language the specs name, such as `Russian`."""

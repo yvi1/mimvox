@@ -10,6 +10,20 @@ def speak_language_is(context, language):
     assert shown == language, f"Speak shows {shown}, not {language}"
 
 
+@given("the app runs on {platform}")
+def app_runs_on(context, platform):
+    context.speak.run_on(platform)
+    # The platform shows in how the app names its shortcuts, and so far only the stress button names one.
+    keys = "Cmd+'" if context.speak.platform == "macOS" else "Ctrl+'"
+    named = context.speak.stress_button().label or ""
+    assert keys in named, f"the app does not name its shortcut {keys} on {platform}: {named!r}"
+
+
+@given("the keyboard layout is {layout}")
+def keyboard_layout_is(context, layout):
+    context.speak.use_layout(layout)
+
+
 @given("exact Ukrainian stress is on")
 def exact_ukrainian_stress_is_on(context):
     context.speak.turn_on_exact_stress()

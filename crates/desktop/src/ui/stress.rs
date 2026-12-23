@@ -419,28 +419,19 @@ impl Edit {
     }
 }
 
-/// The Stress action on a target vowel, or none where it has nothing to do.
-pub fn action(text: &str, vowel: &Vowel) -> Option<Edit> {
-    // An acute or a capital already stresses it; a `+` alone turns into an accent.
-    let Stresses { marks, hidden } = stressed(&vowel.word);
-    if marks.iter().any(|mark| mark.letter == vowel.letter && mark.kind != Kind::Plus) {
-        return None;
-    }
-    let accent = vowel.at().end;
-    let range = vowel.word.range.clone();
-    let mut changes = vec![(accent..accent, ACUTE.to_string())];
-    // The grave on the vowel goes. U+E000, which the engine does not read, can stand before it.
-    changes.extend(
-        text[accent..range.end]
-            .char_indices()
-            .take_while(|(_, c)| UNREAD.contains(c))
-            .filter(|&(_, c)| c != HELD)
-            .map(|(i, c)| (accent + i..accent + i + c.len_utf8(), String::new())),
-    );
-    changes.extend(pluses_and_acutes(text, &vowel.word));
+/// The Stress action on a target vowel: takes its mark away, or moves the word's stress to it.
+pub fn action(text: &str, vowel: &Vowel) -> Edit {
+    let word = &vowel.word;
+    let Stresses { marks, hidden } = stressed(word);
     let capital = hidden.or_else(|| marks.iter().find(|mark| mark.kind == Kind::Capital).map(|mark| mark.letter));
-    if let Some(letter) = capital {
-        let at = vowel.word.letters[letter].at.clone();
+    // An acute or a capital already stresses it; a `+` alone turns into an accent.
+    let remove = marks.iter().any(|mark| mark.letter == vowel.letter && mark.kind != Kind::Plus);
+    let mut changes = if remove { pluses_and_acutes(text, word, Some(vowel.letter)) } else { moved_to(text, vowel) };
+    // While another mark remains the capital stays hidden, so removing a mark leaves its case alone.
+    if let Some(letter) = capital
+        && !(remove && marks.iter().any(|mark| mark.letter != vowel.letter))
+    {
+        let at = word.letters[letter].at.clone();
         // Character by character: a capital stored decomposed comes with its combining marks.
         changes.extend(
             text[at.clone()]
@@ -449,32 +440,49 @@ pub fn action(text: &str, vowel: &Vowel) -> Option<Edit> {
                 .map(|(i, c)| (at.start + i..at.start + i + c.len_utf8(), c.to_lowercase().collect())),
         );
     }
-    Some(replaced(text, range, changes))
+    replaced(text, word.range.clone(), changes)
 }
 
-/// The changes that take the `+` marks and the acutes out of a word.
-fn pluses_and_acutes(text: &str, word: &Word) -> Vec<(Range<usize>, String)> {
+/// The changes that take every mark out of the vowel's word and put an accent on the vowel.
+fn moved_to(text: &str, vowel: &Vowel) -> Vec<(Range<usize>, String)> {
+    let accent = vowel.at().end;
+    let mut changes = vec![(accent..accent, ACUTE.to_string())];
+    // The grave on the vowel goes. U+E000, which the engine does not read, can stand before it.
+    changes.extend(
+        text[accent..vowel.word.range.end]
+            .char_indices()
+            .take_while(|(_, c)| UNREAD.contains(c))
+            .filter(|&(_, c)| c != HELD)
+            .map(|(i, c)| (accent + i..accent + i + c.len_utf8(), String::new())),
+    );
+    changes.extend(pluses_and_acutes(text, &vowel.word, None));
+    changes
+}
+
+/// The changes that take the `+` marks and the acutes out of a word, or only those of one letter.
+fn pluses_and_acutes(text: &str, word: &Word, only: Option<usize>) -> Vec<(Range<usize>, String)> {
     let read = &word.read;
     let mut changes = Vec::new();
-    // The last letter, and whether it is a vowel that had an acute.
-    let (mut last, mut acuted) = (None, false);
+    let goes = |letter| only.is_none_or(|only| only == letter);
+    // The letters passed, and whether the last is a vowel whose acute goes.
+    let (mut letters, mut acuted) = (0, false);
     for (i, ch) in read.iter().enumerate().take(word.run.end).skip(word.run.start) {
         match ch.c {
             PLUS => {
-                if read.get(i + 1).is_some_and(|next| is_vowel(next.c)) {
+                if read.get(i + 1).is_some_and(|next| is_vowel(next.c)) && goes(letters) {
                     changes.push((ch.at.clone(), String::new()));
                 }
             }
             // One before the first letter sits on a sign outside the word.
             ACUTE => {
-                if let Some(letter) = last {
+                if letters > 0 && goes(letters - 1) {
                     changes.push((ch.at.clone(), ch.without_acute().to_owned()));
-                    acuted |= is_vowel(letter);
+                    acuted |= is_vowel(word.letters[letters - 1].c);
                 }
             }
             // A `´` behind an acute is read as an apostrophe, and would be read as the stress once that acute goes.
             '\'' if acuted && &text[ch.at.clone()] != "'" => changes.push((ch.at.clone(), String::new())),
-            c => (last, acuted) = (Some(c), false),
+            _ => (letters, acuted) = (letters + 1, false),
         }
     }
     changes
@@ -1221,37 +1229,147 @@ mod tests {
         }
     }
 
-    /// The text and its `|` after the Stress action, or none if it has nothing to do.
-    fn pressed(marked: &str) -> Option<String> {
+    #[test]
+    fn the_plus_of_a_stressed_vowel_goes_with_its_acute() {
+        assert_pressed(&[("м+|у\u{301}ка", "м|ука"), ("м|+у\u{301}ка", "м|ука")]);
+    }
+
+    #[test]
+    fn a_stressed_capital_vowel_is_lowercased() {
+        assert_pressed(&[("зам|Ок", "зам|ок"), ("Мина|Е\u{308}", "Мина|е\u{308}")]);
+    }
+
+    #[test]
+    fn a_capital_that_the_removed_mark_hid_is_lowercased() {
+        assert_pressed(&[
+            ("з|а\u{301}мОк", "з|амок"),
+            ("з|+а\u{301}мОк", "з|амок"),
+            // The hidden capital can be the target's own.
+            ("зам|О\u{301}к", "зам|ок"),
+            ("Мина|Е\u{344}", "Мина|е\u{308}"),
+        ]);
+    }
+
+    #[test]
+    fn the_other_marks_of_the_word_stay() {
+        assert_pressed(&[
+            ("м|у\u{301}ка\u{301}", "м|ука\u{301}"),
+            ("м+ук|а\u{301}", "м+ук|а"),
+            ("м|у\u{301}к+а", "м|ук+а"),
+            // An acute on a consonant is not the vowel's.
+            ("м\u{301}|у\u{301}ка", "м\u{301}|ука"),
+        ]);
+    }
+
+    #[test]
+    fn a_hidden_capital_keeps_its_case_while_another_mark_remains() {
+        assert_pressed(&[("з|а\u{301}мОк+а", "з|амОк+а"), ("зам|О\u{301}ка\u{301}", "зам|Ока\u{301}")]);
+    }
+
+    #[test]
+    fn a_removed_stress_leaves_a_capital_that_is_no_mark() {
+        assert_pressed(&[
+            ("|А\u{301}О", "|АО"),
+            ("ЗА|\u{301}МОК", "ЗА|МОК"),
+            ("от МинОбор|о\u{301}на", "от МинОбор|она"),
+        ]);
+    }
+
+    #[test]
+    fn a_removed_stress_leaves_the_graves() {
+        assert_pressed(&[
+            ("м|у\u{300}\u{301}ка", "м|у\u{300}ка"),
+            ("м|у\u{301}\u{340}ка", "м|у\u{340}ка"),
+            ("а\u{300}к|а\u{301}", "а\u{300}к|а"),
+        ]);
+    }
+
+    #[test]
+    fn a_spacing_acute_behind_a_removed_stress_goes_too() {
+        assert_pressed(&[("м|у\u{301}´ка", "м|ука"), ("м|у´ˊка", "м|ука"), ("м|у\u{301}\u{300}´ка", "м|у\u{300}ка")]);
+    }
+
+    #[test]
+    fn a_removed_stress_leaves_an_apostrophe() {
+        assert_pressed(&[("м|у\u{301}'ка", "м|у'ка"), ("м|у\u{301}’ка", "м|у’ка"), ("п´ят|а\u{301}", "п´ят|а")]);
+    }
+
+    #[test]
+    fn a_removed_acute_that_shares_its_stored_character_leaves_the_diaeresis() {
+        assert_pressed(&[("лк|е\u{344}", "лк|е\u{308}"), ("Укра+|і\u{344}", "Укра|і\u{308}")]);
+    }
+
+    #[test]
+    fn every_caret_stays_between_its_letters_when_a_stress_is_removed() {
+        // A `+` and an acute on the target `а`, which hide the capital `О` with its grave.
+        let text = "да з+а\u{301}мО\u{300}к.";
+        let edit = action(text, &target(text, 9..9).unwrap());
+        let mut new = text.to_owned();
+        new.replace_range(edit.range.clone(), &edit.word);
+        assert_eq!(new, "да замо\u{300}к.");
+        let carets: Vec<(&str, &str)> = boundaries(text).map(|at| (&text[..at], &new[..edit.map(at)])).collect();
+        assert_eq!(
+            carets,
+            [
+                ("", ""),
+                ("д", "д"),
+                ("да", "да"),
+                ("да ", "да "),
+                ("да з", "да з"),
+                ("да з+", "да з"),
+                ("да з+а", "да за"),
+                ("да з+а\u{301}", "да за"),
+                ("да з+а\u{301}м", "да зам"),
+                ("да з+а\u{301}мО", "да замо"),
+                ("да з+а\u{301}мО\u{300}", "да замо\u{300}"),
+                ("да з+а\u{301}мО\u{300}к", "да замо\u{300}к"),
+                ("да з+а\u{301}мО\u{300}к.", "да замо\u{300}к."),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_selection_stays_on_its_vowel_when_its_stress_is_removed() {
+        assert_pressed(&[
+            ("м|у\u{301}|ка", "м|у|ка"),
+            ("м|у|\u{301}ка", "м|у|ка"),
+            ("м|+у\u{301}|ка", "м|у|ка"),
+            ("м+|у|\u{301}ка", "м|у|ка"),
+            ("зам|О|к", "зам|о|к"),
+        ]);
+    }
+
+    /// The text and its `|` after the Stress action.
+    fn pressed(marked: &str) -> String {
         let (mut text, selection) = parse(marked);
-        let edit = action(&text, &target(&text, selection.clone()).unwrap())?;
+        let edit = action(&text, &target(&text, selection.clone()).unwrap());
         text.replace_range(edit.range.clone(), &edit.word);
         if !selection.is_empty() {
             text.insert(edit.map(selection.end), '|');
         }
         text.insert(edit.map(selection.start), '|');
-        Some(text)
+        text
     }
 
     #[test]
     fn an_acute_is_put_after_the_vowel() {
-        assert_eq!(pressed("м|ука").as_deref(), Some("м|у\u{301}ка"));
+        assert_eq!(pressed("м|ука"), "м|у\u{301}ка");
     }
 
     #[test]
     fn a_caret_after_the_vowel_ends_after_its_accent() {
-        assert_eq!(pressed("му|ка").as_deref(), Some("му\u{301}|ка"));
+        assert_eq!(pressed("му|ка"), "му\u{301}|ка");
     }
 
     #[test]
     fn a_selection_stays_on_its_letters() {
-        assert_eq!(pressed("м|у|ка").as_deref(), Some("м|у\u{301}|ка"));
+        assert_eq!(pressed("м|у|ка"), "м|у\u{301}|ка");
     }
 
     /// Each pair is a text with its caret, then the same after the Stress action.
     fn assert_pressed(cases: &[(&str, &str)]) {
         for (before, after) in cases {
-            assert_eq!(pressed(before).as_deref(), Some(*after), "{before:?}");
+            assert_eq!(pressed(before), *after, "{before:?}");
         }
     }
 
@@ -1338,7 +1456,7 @@ mod tests {
     fn every_caret_stays_between_its_letters_when_marks_go() {
         // A `+` and an acute on the first `а`, a capital and a grave on the target `О`.
         let text = "да з+а\u{301}мО\u{300}к.";
-        let edit = action(text, &target(text, 15..15).unwrap()).unwrap();
+        let edit = action(text, &target(text, 15..15).unwrap());
         let mut new = text.to_owned();
         new.replace_range(edit.range.clone(), &edit.word);
         assert_eq!(new, "да замо\u{301}к.");
@@ -1379,24 +1497,28 @@ mod tests {
     }
 
     #[test]
-    fn a_stressed_vowel_gets_no_second_accent() {
-        for text in ["му|\u{301}ка", "м|+у\u{301}ка", "співако|´м", "зам|Ок", "лк|е\u{344}"] {
-            assert_eq!(pressed(text), None, "{text:?}");
-        }
+    fn the_acute_of_a_stressed_vowel_goes() {
+        assert_pressed(&[
+            ("м|у\u{301}ка", "м|ука"),
+            ("му\u{301}|ка", "му|ка"),
+            ("співак|о´м", "співак|ом"),
+            ("співак|оˊм", "співак|ом"),
+            ("м|у\u{301}\u{301}ка", "м|ука"),
+        ]);
     }
 
     #[test]
     fn the_accent_takes_the_place_of_a_plus_before_the_vowel() {
         for text in ["м|+ука", "м+|ука"] {
-            assert_eq!(pressed(text).as_deref(), Some("м|у\u{301}ка"), "{text}");
+            assert_eq!(pressed(text), "м|у\u{301}ка", "{text}");
         }
     }
 
     #[test]
     fn the_new_word_keeps_the_stored_characters() {
         // A decomposed ё and a Kelvin sign that NFC would rewrite.
-        assert_eq!(pressed("|е\u{308}лка").as_deref(), Some("|е\u{308}\u{301}лка"));
-        assert_eq!(pressed("\u{212a} он|а\u{212a}").as_deref(), Some("\u{212a} он|а\u{301}\u{212a}"));
+        assert_eq!(pressed("|е\u{308}лка"), "|е\u{308}\u{301}лка");
+        assert_eq!(pressed("\u{212a} он|а\u{212a}"), "\u{212a} он|а\u{301}\u{212a}");
     }
 
     /// A text without what the Stress action may change: marks, graves and case.
@@ -1414,42 +1536,79 @@ mod tests {
         })
     }
 
-    #[test]
-    fn every_stress_put_is_the_only_one_of_its_word_and_keeps_the_letters() {
+    /// Whether the engine reads the target vowel as stressed, so that the action removes its mark.
+    fn is_stressed(vowel: &Vowel) -> bool {
+        stressed(&vowel.word).marks.iter().any(|mark| mark.letter == vowel.letter && mark.kind != Kind::Plus)
+    }
+
+    /// The stored byte of each stressed vowel.
+    fn stressed_at(text: &str) -> Vec<usize> {
+        words(text).iter().flat_map(|w| stressed(w).vowels().into_iter().map(|i| w.letters[i].at.start)).collect()
+    }
+
+    /// Presses at every caret of many short texts, on vowels that are stressed or on those that are not. `check` gets
+    /// the text, the vowel, the edit and the new text, and says whether the result is right.
+    fn every_press(on_stressed: bool, check: impl Fn(&str, &Vowel, &Edit, &str) -> bool) {
         let signs = [
             'а', 'е', 'О', ' ', '+', '2', '´', '\'', '\u{301}', '\u{300}', '\u{306}', '\u{308}', '\u{323}', '\u{340}',
             '\u{341}', '\u{344}', '\u{e000}',
         ];
         let mut texts = vec![String::new()];
-        let mut put = 0;
+        let mut pressed = 0;
         let mut wrong = Vec::new();
         for _ in 0..3 {
             texts = texts.iter().flat_map(|text| signs.map(|sign| format!("{text}{sign}"))).collect();
             for text in texts.iter().filter(|text| !a_stress_mark_parts_a_sign_from_its_letter(text)) {
-                let boundaries = || (0..=text.len()).filter(|&i| text.is_char_boundary(i));
-                for caret in boundaries() {
+                for caret in boundaries(text) {
                     let Some(vowel) = target(text, caret..caret) else { continue };
-                    let Some(edit) = action(text, &vowel) else { continue };
+                    if is_stressed(&vowel) != on_stressed {
+                        continue;
+                    }
+                    let edit = action(text, &vowel);
                     let mut new = text.clone();
                     new.replace_range(edit.range.clone(), &edit.word);
-                    put += 1;
-                    let at = edit.map(vowel.at().end) - ACUTE.len_utf8();
-                    let only = words(&new).iter().any(|w| {
-                        let marks = stressed(w).marks;
-                        !marks.is_empty() && marks.iter().all(|m| m.kind == Kind::Acute && m.at.start == at)
-                    });
-                    let same = skeleton(&new) == skeleton(text)
-                        && boundaries().all(|b| {
-                            new.is_char_boundary(edit.map(b)) && skeleton(&new[..edit.map(b)]) == skeleton(&text[..b])
-                        });
-                    if !only || !same {
-                        wrong.push((text.escape_unicode().to_string(), caret, only, same));
+                    pressed += 1;
+                    if !check(text, &vowel, &edit, &new) {
+                        wrong.push((text.escape_unicode().to_string(), caret));
                     }
                 }
             }
         }
-        assert!(put > 0);
+        assert!(pressed > 0);
         assert!(wrong.is_empty(), "{} presses, the first {:?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+    }
+
+    fn boundaries(text: &str) -> impl Iterator<Item = usize> {
+        (0..=text.len()).filter(|&i| text.is_char_boundary(i))
+    }
+
+    /// Whether the letters are the same, and each caret is still between the same two.
+    fn keeps_the_letters(text: &str, edit: &Edit, new: &str) -> bool {
+        skeleton(new) == skeleton(text)
+            && boundaries(text)
+                .all(|b| new.is_char_boundary(edit.map(b)) && skeleton(&new[..edit.map(b)]) == skeleton(&text[..b]))
+    }
+
+    #[test]
+    fn every_stress_put_is_the_only_one_of_its_word_and_keeps_the_letters() {
+        every_press(false, |text, vowel, edit, new| {
+            let at = edit.map(vowel.at().end) - ACUTE.len_utf8();
+            let only = words(new).iter().any(|w| {
+                let marks = stressed(w).marks;
+                !marks.is_empty() && marks.iter().all(|m| m.kind == Kind::Acute && m.at.start == at)
+            });
+            only && keeps_the_letters(text, edit, new)
+        });
+    }
+
+    #[test]
+    fn every_stress_removed_leaves_the_other_stresses_and_the_letters() {
+        every_press(true, |text, vowel, edit, new| {
+            let at = vowel.at().start;
+            let others: Vec<usize> =
+                stressed_at(text).into_iter().filter(|&other| other != at).map(|other| edit.map(other)).collect();
+            stressed_at(new) == others && keeps_the_letters(text, edit, new)
+        });
     }
 
     #[test]

@@ -848,8 +848,8 @@ pub fn replace_text(t: &mut TextEdit, text: &str) {
 /// The Stress action on the text box, as one undo step that keeps the caret and selection.
 fn stress_vowel(t: &mut TextEdit) {
     let (start, end) = t.range();
-    let edit = stress::target(&t.text, start..end).and_then(|vowel| stress::action(&t.text, &vowel));
-    if let Some(edit) = edit {
+    if let Some(vowel) = stress::target(&t.text, start..end) {
+        let edit = stress::action(&t.text, &vowel);
         let (anchor, focus) = (edit.map(t.anchor), edit.map(t.focus));
         t.undo_group(|t| {
             t.set_selection(edit.range.start, edit.range.end);
@@ -2567,6 +2567,17 @@ mod shortcut_tests {
     }
 
     #[test]
+    fn the_stress_shortcut_removes_the_mark_of_a_stressed_vowel() {
+        let _heavy = heavy();
+        let mut rt = speak();
+        rt.state.speak.text = TextEdit::new(STRESSED);
+        rt.state.speak.text.set_selection(2, 2);
+        rt.physical_input(quote(primary(), true));
+        rt.frame(0.1);
+        assert_eq!(rt.state.speak.text.text, "мука");
+    }
+
+    #[test]
     fn the_release_of_the_stress_shortcut_does_nothing() {
         let _heavy = heavy();
         let mut rt = speak();
@@ -2795,6 +2806,36 @@ mod undo_tests {
         assert_eq!((t.text.as_str(), t.anchor, t.focus), ("з+амОк", 5, 3));
         t.redo();
         assert_eq!((t.text.as_str(), t.anchor, t.focus), ("за\u{301}мок", 6, 2));
+        t.undo();
+        assert!(!can_undo(&t));
+    }
+
+    #[test]
+    fn a_removed_stress_keeps_the_caret_through_undo_and_redo() {
+        // Just after the accent of `му́ка`.
+        let mut t = TextEdit::new("му\u{301}ка");
+        t.set_selection(6, 6);
+        stress_vowel(&mut t);
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("мука", 4, 4));
+        t.undo();
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("му\u{301}ка", 6, 6));
+        t.redo();
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("мука", 4, 4));
+        t.undo();
+        assert!(!can_undo(&t));
+    }
+
+    #[test]
+    fn a_removed_stress_keeps_the_selection_through_undo_and_redo() {
+        // `+а́` selected backwards, before a capital that is lowercased with it.
+        let mut t = TextEdit::new("з+а\u{301}мОк");
+        t.set_selection(7, 2);
+        stress_vowel(&mut t);
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("замок", 4, 2));
+        t.undo();
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("з+а\u{301}мОк", 7, 2));
+        t.redo();
+        assert_eq!((t.text.as_str(), t.anchor, t.focus), ("замок", 4, 2));
         t.undo();
         assert!(!can_undo(&t));
     }

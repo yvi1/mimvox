@@ -2093,6 +2093,11 @@ pub fn scene_guide(s: &mut AppState) {
     s.speak.guide = true;
 }
 
+pub fn scene_guide_uk(s: &mut AppState) {
+    scene_language_uk(s);
+    s.speak.guide = true;
+}
+
 pub fn scene_model_unsupported(s: &mut AppState) {
     scene_language_uk(s);
     demo_models(s);

@@ -274,6 +274,11 @@ class AppDriver:
         """The tooltip the window shows now, or `None`. It is not an element of the tree, and it differs from `help`."""
         return self._ask("tooltip")["text"]
 
+    def accessibility_tree(self) -> dict:
+        """What a screen reader is given: the root node, each with its `role`, its `key`, `name`, `states` and
+        `children` where it has them. It is not the element tree of `elements`."""
+        return self._ask("accessibility")["tree"]
+
     def clipboard(self) -> str | None:
         return self._ask("clipboard")["text"]
 

@@ -1,7 +1,7 @@
 """The Speak screen: its Style language, its text box and the head above it."""
 
 from support.app_driver import AppDriver, Element
-from support.keyboards import HOST_PLATFORM, resolve
+from support.keyboards import HOST_PLATFORM, resolve, shortcut_key
 from support.languages import LANGUAGE_CODES
 from support.letters import Span, locate
 
@@ -72,6 +72,10 @@ class SpeakScreen:
     def press_stress_button(self) -> None:
         """Clicks the stress button where it is drawn; a greyed-out one takes the click and does nothing."""
         self.app.press_button(STRESS_BUTTON)
+
+    def press_stress_shortcut(self) -> None:
+        """Holds the platform's shortcut key and presses the key where a US keyboard has the apostrophe."""
+        shortcut_key(self.platform, self.layout).send(self.app)
 
     def tab_to_stress_button(self) -> None:
         """Presses Tab from where the focus is until the stress button has it; a greyed-out one never gets it."""

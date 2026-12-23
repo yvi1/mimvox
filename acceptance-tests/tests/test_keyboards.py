@@ -92,17 +92,17 @@ class Recorder:
     def __init__(self):
         self.calls = []
 
-    def key(self, **arguments):
-        self.calls.append(("key", arguments))
+    def window_press(self, **arguments):
+        self.calls.append(("window_press", arguments))
 
     def physical_press(self, key, mods=()):
         self.calls.append(("physical_press", key, list(mods)))
 
 
-def test_a_press_with_a_logical_event_is_sent_as_a_key():
+def test_a_press_with_a_logical_event_is_sent_as_the_window_delivers_it():
     app = Recorder()
     shortcut_key("Linux", "Russian").send(app)
-    assert app.calls == [("key", {"command": "'", "mods": [PRIMARY], "physical": "Quote", "base": "э"})]
+    assert app.calls == [("window_press", {"command": "'", "mods": [PRIMARY], "physical": "Quote", "base": "э"})]
 
 
 def test_a_press_with_no_logical_event_is_sent_as_a_physical_press_alone():

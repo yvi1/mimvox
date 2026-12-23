@@ -144,6 +144,11 @@ class AppDriver:
         given = {"text": text, "command": command, "named": named, "physical": physical, "base": base}
         self._ask("key", mods=list(mods), **{name: value for name, value in given.items() if value is not None})
 
+    def window_press(self, *, physical: str, command: str, base: str, mods: Iterable[str] = ()) -> None:
+        """A shortcut's press and release as a window delivers them: the physical key with its logical command, both
+        with the modifiers of the app's platform."""
+        self._ask("key", physical=physical, command=command, base=base, mods=list(mods), window=True)
+
     def physical_press(self, key: str, mods: Iterable[str] = ()) -> None:
         """A physical key pressed and released with no logical event, as a dead key leaves it."""
         self._ask("physical", key=key, mods=list(mods))

@@ -95,6 +95,9 @@ in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's re
   layout. `Given the app runs on <platform>` sets the app's platform value and reads it back from the keys the stress
   button names; `Given the keyboard layout is <layout>` only chooses the row of the table, as the app learns a layout
   from nothing but the keys it gets.
+- A shortcut reaches the app as a window delivers it: the physical key with the layout's logical event (none for a
+  dead key), the modifiers of the scenario's platform on both, and the release. The window's own remap of a key that
+  types a non-ASCII letter is in the table, not run, so real keyboards are still checked by hand.
 - The app's real engine client talks to a recording fake engine (`driver/fake_engine/`), run with the Python that runs
   the suite, so no model, no runtime folder and no network are needed.
 

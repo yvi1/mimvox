@@ -1586,12 +1586,16 @@ fn language_row(s: &AppState, p: Palette) -> El {
         c = c.child(
             text(tf("speak.stress_hint", &[("word", &"співак+ом")])).font(ty::CAPTION).color(p.text_faint).wrap(),
         );
-        if !super::setuprun::has(s, "ukrainian") && usable(s, "holos") {
-            c = c.child(super::setuprun::install_line(s, p, "ukrainian", &t("speak.exact_stress")));
-        }
     } else if code == "ru" || code == "be" {
         let word = if code == "ru" { "м+ука" } else { "з+амак" };
         c = c.child(text(tf("speak.stress_hint", &[("word", &word)])).font(ty::CAPTION).color(p.text_faint).wrap());
+    }
+    if stress::applies(&code) && !s.book.shown {
+        let line = tf("speak.stress_action", &[("keys", &stress::stress_keys(s.platform))]);
+        c = c.child(text(line).font(ty::CAPTION).color(p.text_faint).wrap());
+    }
+    if code == "uk" && !super::setuprun::has(s, "ukrainian") && usable(s, "holos") {
+        c = c.child(super::setuprun::install_line(s, p, "ukrainian", &t("speak.exact_stress")));
     }
     // The voice is copied from its clip and the clip's words, which Whisper writes down badly in these languages.
     if let Some(clip) = voice.map(|v| if v.references.contains(&code) { code.as_str() } else { v.lang() })
@@ -2339,6 +2343,7 @@ pub(super) const ASKED: &[shell::Asked] = &[
 #[cfg(test)]
 mod text_tests {
     use super::*;
+    use crate::state::Platform;
 
     #[test]
     fn a_code_without_its_own_text_shows_the_engine_message() {
@@ -2446,6 +2451,69 @@ mod text_tests {
             let texts = shown("be", book);
             assert!(texts.contains(&tf("speak.stress_hint", &[("word", &"з+амак")])), "book {book}: {texts:?}");
         }
+    }
+
+    fn drawn_after<'a>(texts: &'a [String], text: &str) -> Option<&'a str> {
+        let at = texts.iter().position(|x| x == text)?;
+        texts.get(at + 1).map(String::as_str)
+    }
+
+    #[test]
+    fn the_action_line_follows_the_stress_hint_in_text_mode() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::set_for_thread(crate::i18n::Lang::En);
+        for (platform, keys) in [(Platform::Other, "Ctrl+'"), (Platform::MacOs, "Cmd+'")] {
+            let line = tf("speak.stress_action", &[("keys", &keys)]);
+            for (lang, word) in [("ru", "м+ука"), ("be", "з+амак"), ("uk", "співак+ом")] {
+                let mut s = AppState { platform, ..AppState::default() };
+                // Ukrainian without its extension, so that the line to install it is drawn under the hint too.
+                scene_language_uk_no_extension(&mut s);
+                demo_models(&mut s);
+                s.speak.languages.insert("me".into(), lang.into());
+                let texts = crate::ui::language_tests::texts_in_order(s);
+                let hint = tf("speak.stress_hint", &[("word", &word)]);
+                assert_eq!(drawn_after(&texts, &hint), Some(line.as_str()), "{lang} {keys}: {texts:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_action_line_follows_the_exact_stress_caption() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::set_for_thread(crate::i18n::Lang::En);
+        let mut s = AppState::default();
+        scene_language_uk(&mut s);
+        demo_models(&mut s);
+        s.speak.model = "auto".into();
+        s.speak.exact_stress = true;
+        let line = tf("speak.stress_action", &[("keys", &stress::stress_keys(s.platform))]);
+        let texts = crate::ui::language_tests::texts_in_order(s);
+        assert_eq!(drawn_after(&texts, &t("speak.stress_exact")), Some(line.as_str()), "{texts:?}");
+    }
+
+    #[test]
+    fn book_mode_shows_no_action_line() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::set_for_thread(crate::i18n::Lang::En);
+        let mut s = AppState::default();
+        crate::ui::book::scene_imported(&mut s);
+        s.book.draft.as_mut().unwrap().file.language = "ru".into();
+        let line = tf("speak.stress_action", &[("keys", &stress::stress_keys(s.platform))]);
+        let texts = crate::ui::language_tests::texts_in_order(s);
+        assert!(texts.contains(&tf("speak.stress_hint", &[("word", &"м+ука")])), "{texts:?}");
+        assert!(!texts.contains(&line), "{texts:?}");
+    }
+
+    #[test]
+    fn a_language_without_stress_marks_shows_no_action_line() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::set_for_thread(crate::i18n::Lang::En);
+        let mut s = AppState::default();
+        scene_language_uk(&mut s);
+        s.speak.languages.insert("me".into(), "en".into());
+        let line = tf("speak.stress_action", &[("keys", &stress::stress_keys(s.platform))]);
+        let texts = crate::ui::language_tests::texts_in_order(s);
+        assert!(!texts.contains(&line), "{texts:?}");
     }
 
     /// Whether the stress button is greyed out with this selection of a Ukrainian text.

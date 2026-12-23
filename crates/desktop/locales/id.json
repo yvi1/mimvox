@@ -405,6 +405,7 @@
   "speak.stress_exact": "Tanda + sebelum vokal mengubah tekanan sebuah kata: співак+ом.",
   "speak.stress_hint": "Tekanan salah? Ketik + sebelum vokal yang ditekan: {word}.",
   "speak.stress_button": "Beri tekanan pada vokal ini ({keys})",
+  "speak.stress_action": "Atau letakkan kursor sebelum vokal yang ditekan, lalu tekan {keys}.",
   "speak.exact_stress": "Tekanan kata bahasa Ukraina yang tepat",
   "speak.recorded_in_has_ref": "Suara direkam dalam bahasa {recorded}. Klip referensi bahasa {lang} Anda menentukan aksennya.",
   "speak.recorded_in_no_ref": "Suara direkam dalam bahasa {recorded}: warna suara tetap, klip referensi bahasa {lang} memperbaiki aksennya.",

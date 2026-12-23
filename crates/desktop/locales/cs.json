@@ -419,6 +419,7 @@
   "speak.stress_exact": "+ před samohláskou změní přízvuk slova: співак+ом.",
   "speak.stress_hint": "Špatný přízvuk? Napište + před přízvučnou samohlásku: {word}.",
   "speak.stress_button": "Dát přízvuk na tuto samohlásku ({keys})",
+  "speak.stress_action": "Nebo umístěte kurzor před přízvučnou samohlásku a stiskněte {keys}.",
   "speak.exact_stress": "Přesný ukrajinský přízvuk",
   "speak.recorded_in_has_ref": "Jazyk nahrávek hlasu: {recorded}. Akcent určuje vaše referenční nahrávka ({lang}).",
   "speak.recorded_in_no_ref": "Jazyk nahrávek hlasu: {recorded}. Barva hlasu zůstane, referenční nahrávka ({lang}) zlepší akcent.",

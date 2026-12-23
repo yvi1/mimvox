@@ -412,6 +412,7 @@
   "speak.stress_exact": "Bir ünlüden önce + koymak sözcüğün vurgusunu değiştirir: співак+ом.",
   "speak.stress_hint": "Vurgu yanlış mı? Vurgulu ünlüden önce + yazın: {word}.",
   "speak.stress_button": "Bu ünlüyü vurgula ({keys})",
+  "speak.stress_action": "Ya da imleci vurgulu ünlünün önüne getirip {keys} tuşlarına basın.",
   "speak.exact_stress": "Kesin Ukraynaca vurgu",
   "speak.recorded_in_has_ref": "Ses {recorded} kaydedildi. Aksanı {lang} referans klibiniz belirler.",
   "speak.recorded_in_no_ref": "Ses {recorded} kaydedildi: tını korunur, {lang} bir referans klibi aksanı iyileştirir.",

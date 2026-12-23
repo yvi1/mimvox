@@ -412,6 +412,7 @@
   "speak.stress_exact": "Ein + vor einem Vokal ändert die Betonung eines Wortes: співак+ом.",
   "speak.stress_hint": "Falsche Betonung? Tippen Sie + vor den betonten Vokal: {word}.",
   "speak.stress_button": "Diesen Vokal betonen ({keys})",
+  "speak.stress_action": "Oder setzen Sie den Cursor vor den betonten Vokal und drücken Sie {keys}.",
   "speak.exact_stress": "Exakte ukrainische Betonung",
   "speak.recorded_in_has_ref": "Stimme auf {recorded} aufgenommen. Ihr Referenzclip auf {lang} bestimmt den Akzent.",
   "speak.recorded_in_no_ref": "Stimme auf {recorded} aufgenommen: Klangfarbe bleibt erhalten, ein Referenzclip auf {lang} verbessert den Akzent.",

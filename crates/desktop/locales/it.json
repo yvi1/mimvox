@@ -412,6 +412,7 @@
   "speak.stress_exact": "Un + prima di una vocale cambia l'accento tonico di una parola: співак+ом.",
   "speak.stress_hint": "Accento tonico sbagliato? Scrivi + prima della vocale accentata: {word}.",
   "speak.stress_button": "Accenta questa vocale ({keys})",
+  "speak.stress_action": "Oppure metti il cursore prima della vocale accentata e premi {keys}.",
   "speak.exact_stress": "Accento tonico esatto dell'ucraino",
   "speak.recorded_in_has_ref": "Voce registrata in {recorded}. La tua clip di riferimento in {lang} definisce l'accento.",
   "speak.recorded_in_no_ref": "Voce registrata in {recorded}: timbro mantenuto, una clip di riferimento in {lang} migliora l'accento.",

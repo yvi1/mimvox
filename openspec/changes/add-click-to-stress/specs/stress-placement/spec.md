@@ -80,7 +80,8 @@ Then the stored text is "му́ка"
 ### Requirement: Without a target vowel nothing changes
 A vowel from which the engine would read no stress after an acute SHALL never be a **target vowel**: the only letter of
 a one-letter **word** written as a capital (`О`). A vowel right after a digit or a Latin letter can be a **target
-vowel**, as the engine reads its acute. With no **target vowel**, the **stress button** SHALL be greyed out and the
+vowel**, as the engine reads its acute. A vowel SHALL also not be a **target vowel** when its edit, read again, would
+not give the intended stress, would give the **word** a second main stress, or would split or join **words**. With no **target vowel**, the **stress button** SHALL be greyed out and the
 **stress shortcut** SHALL change nothing.
 
 #### Scenario Outline: No target vowel greys out the button
@@ -96,6 +97,7 @@ Examples:
   | взгляд | the caret is just before the "г" of "взгляд" |
   | мука   | the "му" of "мука" is selected               |
   | О      | the caret is just before the "О" of "О"      |
+  | аˊ+о   | the caret is just before the "а" of "аˊ+о"   |
 ```
 
 #### Scenario: A vowel after a digit can take a stress
@@ -116,6 +118,16 @@ And the text box holds "взгляд"
 And the caret is just before the "г" of "взгляд"
 When the user presses the stress shortcut
 Then the stored text is "взгляд"
+```
+
+#### Scenario: The shortcut leaves a stress that cannot be removed
+
+```gherkin
+Given the Speak language is Russian
+And the text box holds "аˊ+о"
+And the caret is just before the "а" of "аˊ+о"
+When the user presses the stress shortcut
+Then the stored text is "аˊ+о"
 ```
 
 ### Requirement: A word keeps one main stress

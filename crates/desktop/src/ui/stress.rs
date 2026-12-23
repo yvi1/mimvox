@@ -516,7 +516,7 @@ fn pluses_and_acutes(text: &str, word: &Word, only: Option<usize>) -> Vec<(Range
     let read = &word.read;
     let mut changes = Vec::new();
     let goes = |letter| only.is_none_or(|only| only == letter);
-    // The letters passed, and whether the last is a vowel whose acute goes.
+    // The letters passed, and whether a vowel whose acute goes is followed by nothing but apostrophes that go too.
     let (mut letters, mut acuted) = (0, false);
     for (i, ch) in read.iter().enumerate().take(word.run.end).skip(word.run.start) {
         match ch.c {
@@ -529,7 +529,8 @@ fn pluses_and_acutes(text: &str, word: &Word, only: Option<usize>) -> Vec<(Range
             PLUS => {}
             // One before the first letter sits on a sign outside the word.
             ACUTE => {
-                if letters > 0 && goes(letters - 1) {
+                // Behind a dropped apostrophe it would end up on that vowel.
+                if letters > 0 && (acuted || goes(letters - 1)) {
                     changes.push((ch.at.clone(), ch.without_acute().to_owned()));
                     acuted |= is_vowel(word.letters[letters - 1].c);
                 }
@@ -1495,6 +1496,15 @@ mod tests {
     }
 
     #[test]
+    fn an_acute_behind_a_dropped_spacing_acute_goes_with_the_removed_stress() {
+        assert_pressed(&[
+            ("м|у\u{301}´\u{301}ка", "м|ука"),
+            ("м|у´´\u{301}ка", "м|ука"),
+            ("м|у\u{301}´\u{301}ˊ\u{301}ка", "м|ука"),
+        ]);
+    }
+
+    #[test]
     fn a_spacing_acute_that_stays_an_apostrophe_is_left() {
         assert_pressed(&[("п´ят|а", "п´ят|а\u{301}"), ("м\u{301}´ук|а", "м´ук|а\u{301}")]);
     }
@@ -1679,24 +1689,76 @@ mod tests {
             'а', 'е', 'у', 'О', 'Е', ' ', '+', '2', '´', 'ˊ', '\'', '\u{301}', '\u{300}', '\u{306}', '\u{308}',
             '\u{323}', '\u{340}', '\u{341}', '\u{344}', '\u{e000}', '\0',
         ];
-        let mut texts = vec![String::new()];
+        let mut texts = strings(&signs, 3);
+        // Acutes that alternate with spacing ones need longer texts, so of fewer signs.
+        let tails = strings(&['а', '\u{301}', '´', '\u{300}', '+'], 4);
+        texts.extend(tails.into_iter().map(|tail| format!("у{tail}")));
         let mut wrong = Vec::new();
-        for _ in 0..3 {
-            texts = texts.iter().flat_map(|text| signs.map(|sign| format!("{text}{sign}"))).collect();
-            // After a word too, where a capital is read otherwise than at the start of a text.
-            for text in &texts.iter().flat_map(|text| [text.clone(), format!("у {text}")]).collect::<Vec<_>>() {
-                for caret in boundaries(text) {
-                    let Some(vowel) = pointed(text, caret..caret) else { continue };
-                    let edit = action(text, &vowel);
-                    let mut new = text.clone();
-                    new.replace_range(edit.range.clone(), &edit.word);
-                    if !check(text, caret, &vowel, &edit, &new) {
-                        wrong.push((text.escape_unicode().to_string(), caret));
-                    }
+        // After a word too, where a capital is read otherwise than at the start of a text.
+        for text in &texts.iter().flat_map(|text| [text.clone(), format!("у {text}")]).collect::<Vec<_>>() {
+            for caret in boundaries(text) {
+                let Some(vowel) = pointed(text, caret..caret) else { continue };
+                let edit = action(text, &vowel);
+                let mut new = text.clone();
+                new.replace_range(edit.range.clone(), &edit.word);
+                if !check(text, caret, &vowel, &edit, &new) {
+                    wrong.push((text.escape_unicode().to_string(), caret));
                 }
             }
         }
         assert!(wrong.is_empty(), "{} presses, the first {:?}", wrong.len(), &wrong[..wrong.len().min(20)]);
+    }
+
+    /// Every text of one to `len` of the signs.
+    fn strings(signs: &[char], len: usize) -> Vec<String> {
+        let mut texts = vec![String::new()];
+        let mut all = Vec::new();
+        for _ in 0..len {
+            texts = texts.iter().flat_map(|text| signs.iter().map(move |sign| format!("{text}{sign}"))).collect();
+            all.extend_from_slice(&texts);
+        }
+        all
+    }
+
+    /// Whether some edit that takes out any of the word's acutes and `+` marks would read right.
+    fn some_edit_reads_right(text: &str, vowel: &Vowel) -> bool {
+        let word = &vowel.word;
+        let Stresses { marks, hidden } = stressed(word);
+        let capital = hidden.or_else(|| marks.iter().find(|mark| mark.kind == Kind::Capital).map(|mark| mark.letter));
+        // A stored NUL is read as a `+`, but is never removed.
+        let is_plus = |at: usize| {
+            marks.iter().any(|mark| mark.kind == Kind::Plus && &text[mark.at.clone()] == "+" && mark.at.start == at)
+        };
+        let removable: Vec<(Range<usize>, &str)> = text[word.range.clone()]
+            .char_indices()
+            .map(|(i, c)| (word.range.start + i, c))
+            .filter(|&(at, c)| matches!(c, ACUTE | '´' | 'ˊ' | '\u{341}' | '\u{344}') || is_plus(at))
+            .map(|(at, c)| (at..at + c.len_utf8(), if c == '\u{344}' { "\u{308}" } else { "" }))
+            .collect();
+        // To put the accent, the action also takes the vowel's grave.
+        let accent = vowel.at().end;
+        let mut put = Vec::new();
+        if !is_stressed(vowel) {
+            put = moved_to(text, vowel);
+            put.retain(|(old, new)| old.start == accent && (!new.is_empty() || text[old.clone()].starts_with(UNREAD)));
+        }
+        let lowered = capital.map(|letter| {
+            let at = &word.letters[letter].at;
+            let first = text[at.clone()].chars().next().unwrap();
+            (at.start..at.start + first.len_utf8(), first.to_lowercase().collect::<String>())
+        });
+        (0..1_u32 << removable.len()).any(|chosen| {
+            [None, lowered.clone()].into_iter().any(|lowered| {
+                let mut changes = put.clone();
+                changes.extend(lowered);
+                let taken = removable.iter().enumerate().filter(|(i, _)| chosen >> i & 1 == 1);
+                changes.extend(taken.map(|(_, (at, rest))| (at.clone(), (*rest).to_owned())));
+                let edit = replaced(text, word.range.clone(), changes);
+                let mut new = text.to_owned();
+                new.replace_range(edit.range.clone(), &edit.word);
+                reads_right(text, vowel, &edit, &new)
+            })
+        })
     }
 
     fn boundaries(text: &str) -> impl Iterator<Item = usize> {
@@ -1725,9 +1787,9 @@ mod tests {
     }
 
     #[test]
-    fn every_vowel_that_is_no_target_would_read_wrong_after_its_edit() {
-        every_vowel(|text, caret, vowel, edit, new| {
-            target(text, caret..caret).is_some() || !reads_right(text, vowel, edit, new)
+    fn every_vowel_that_is_no_target_reads_wrong_whichever_marks_go() {
+        every_vowel(|text, caret, vowel, _, _| {
+            target(text, caret..caret).is_some() || !some_edit_reads_right(text, vowel)
         });
     }
 

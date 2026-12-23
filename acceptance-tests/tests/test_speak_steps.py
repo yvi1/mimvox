@@ -32,6 +32,7 @@ from steps.speak import (
     user_generates_speech,
     user_presses_the_stress_button,
     user_presses_the_stress_button_from_the_keyboard,
+    user_presses_the_stress_shortcut,
 )
 from support.app_driver import AppDriver
 from support.driver_process import DriverError, DriverProcess
@@ -571,3 +572,74 @@ def test_the_layout_step_refuses_a_keyboard_the_table_lacks(app, platform, layou
     with pytest.raises(UnknownKeyboard):
         keyboard_layout_is(context, layout)
     assert context.speak.layout == "English US"
+
+
+# What a window reports for the shortcut's modifier on each platform.
+PRIMARY_MODS = {
+    "Windows": frozenset({"cmd", "ctrl"}),
+    "Linux": frozenset({"cmd", "ctrl"}),
+    "macOS": frozenset({"cmd", "logo"}),
+}
+
+
+def keyboard_outside_the_text_box(app, platform, layout):
+    """With the focus outside the text box, the window itself gets the press, so the test can see what arrived."""
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    app_runs_on(context, platform)
+    keyboard_layout_is(context, layout)
+    app.set_focus(on=False)
+    return context
+
+
+@pytest.mark.parametrize(
+    ("platform", "layout", "event"),
+    [
+        ("Windows", "English US", r"Command('\'')"),
+        ("Linux", "Russian", r"Command('\'')"),
+        ("Windows", "Ukrainian", r"Command('\'')"),
+        ("macOS", "English US", r"Command('\'')"),
+        ("macOS", "Russian", "Command('э')"),
+        ("macOS", "Ukrainian", "Command('є')"),
+        ("macOS", "Belarusian", "Command('э')"),
+        ("Linux", "German", r"Command('\'')"),
+    ],
+)
+def test_the_shortcut_step_sends_the_layouts_press_as_a_window_does(app, platform, layout, event):
+    context = keyboard_outside_the_text_box(app, platform, layout)
+    user_presses_the_stress_shortcut(context)
+    seen = app.window_key()
+    assert seen is not None
+    assert (seen.key, seen.physical_key) == (event, "Quote")
+    assert seen.event_mods == seen.held_mods == PRIMARY_MODS[platform]
+
+
+class Sent:
+    """The real driver, which notes each command it is sent."""
+
+    def __init__(self, process):
+        self.process = process
+        self.commands = []
+
+    def request(self, command):
+        self.commands.append(command)
+        return self.process.request(command)
+
+
+# Ctrl+' is a dead key there: the window has no logical event to hand on.
+def test_the_shortcut_step_sends_a_dead_key_as_a_physical_press_alone(app):
+    context = keyboard_outside_the_text_box(app, "Windows", "English US International")
+    app.process = sent = Sent(app.process)
+    user_presses_the_stress_shortcut(context)
+    assert sent.commands == [{"cmd": "physical", "key": "Quote", "mods": ["primary"]}]
+    assert app.window_key() is None
+
+
+def test_without_keyboard_steps_the_shortcut_step_uses_a_us_keyboard(app):
+    context = context_of(app)
+    app.set_focus(on=False)
+    user_presses_the_stress_shortcut(context)
+    seen = app.window_key()
+    assert seen is not None
+    assert (seen.key, seen.physical_key) == (r"Command('\'')", "Quote")
+    assert seen.event_mods == seen.held_mods == PRIMARY_MODS[context.speak.platform]

@@ -105,7 +105,11 @@ impl Driver {
             return Err("key needs \"text\", \"command\" or \"named\"".into());
         };
         self.allow_key(&key)?;
-        let event = KeyEvent { key: key.clone(), mods: chord.host() };
+        // As a window of the app's platform delivers it: its modifiers on both events, the text and the release.
+        // Otherwise the logical event takes this machine's modifiers, which Rune's editor commands read.
+        let window = command["window"].as_bool().unwrap_or(false);
+        let platform = self.rt.state.platform;
+        let event = KeyEvent { key: key.clone(), mods: if window { chord.on(platform) } else { chord.host() } };
         match command["physical"].as_str() {
             Some(code) => {
                 // The character of the key with no modifier on the layout, as a window reports it.
@@ -115,16 +119,15 @@ impl Driver {
                     (None, Key::Text(t)) => t.chars().next(),
                     _ => None,
                 };
-                let press = PhysicalInput::Key {
-                    key: physical_key(code)?,
-                    mods: chord.on(self.rt.state.platform),
-                    pressed: true,
-                    repeat: false,
-                    text: None,
-                    consumed_mods: Mods::default(),
-                };
-                self.rt.physical_key_input(press, event, base);
+                let (code, mods) = (physical_key(code)?, chord.on(platform));
+                // A command chord keeps the key's own character as its text.
+                let text = base.filter(|_| window).map(String::from);
+                self.rt.physical_key_input(physical_event(code, mods, true, text), event, base);
+                if window {
+                    self.rt.physical_input(physical_event(code, mods, false, None));
+                }
             }
+            None if window => return Err("a key as a window delivers it needs \"physical\"".into()),
             None => self.rt.key(event),
         }
         Ok(())
@@ -147,14 +150,7 @@ impl Driver {
         let key = physical_key(command["key"].as_str().ok_or("physical needs \"key\"")?)?;
         let mods = Chord::of(command)?.on(self.rt.state.platform);
         for pressed in [true, false] {
-            self.rt.physical_input(PhysicalInput::Key {
-                key,
-                mods,
-                pressed,
-                repeat: false,
-                text: None,
-                consumed_mods: Mods::default(),
-            });
+            self.rt.physical_input(physical_event(key, mods, pressed, None));
         }
         Ok(())
     }
@@ -219,6 +215,10 @@ impl Driver {
         let right = after_end.map_or(x0 + width, |next| (from_end + next) / 2.0);
         Ok((left + (right - left) * LETTER_PART, y))
     }
+}
+
+fn physical_event(key: PhysicalKeyCode, mods: Mods, pressed: bool, text: Option<String>) -> PhysicalInput {
+    PhysicalInput::Key { key, mods, pressed, repeat: false, text, consumed_mods: Mods::default() }
 }
 
 /// The modifiers of a command, as names. `primary` is the platform's shortcut key; `ctrl` is the Control key itself.

@@ -53,7 +53,7 @@ class KeyPress:
         if self.command is None:
             app.physical_press(self.physical, list(mods))
         else:
-            app.key(command=self.command, mods=list(mods), physical=self.physical, base=self.base)
+            app.window_press(command=self.command, mods=list(mods), physical=self.physical, base=self.base)
 
 
 def _name(table: dict[str, object] | tuple[str, ...], name: str, what: str) -> str:

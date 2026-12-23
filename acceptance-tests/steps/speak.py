@@ -99,6 +99,11 @@ def user_presses_the_stress_button(context):
     context.speak.press_stress_button()
 
 
+@when("the user presses the stress shortcut")
+def user_presses_the_stress_shortcut(context):
+    context.speak.press_stress_shortcut()
+
+
 @when("the user reaches the stress button with Tab and presses Space")
 def user_presses_the_stress_button_from_the_keyboard(context):
     context.speak.tab_to_stress_button()

@@ -89,6 +89,7 @@ Given the shared stress cases, which include
   | a phoneme group with the Kelvin sign        | [K EY1] МінОборони.     |
   | a U+E000 sign inside a word                 | он+а.                  |
   | a U+E000 sign between a digit and a plus    | 2+угол                  |
+  | a sign newer than Unicode 16 after an acute | раму́᫝.                |
   | a name after 21 leading spaces              | МінОборони відповіло.   |
 When the app and the engine each read every case
 Then both find the same words and the same stressed vowels in every case

@@ -153,8 +153,9 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
   segment's NFC from the per-character functions of `unicode-normalization` (canonical decomposition, combining class,
   `compose`) and keeps the stored bytes behind each resulting character: a composed character covers every character
   it absorbed, and a mark that NFC leaves alone keeps its own bytes. For example, е with a combining diaeresis and a
-  combining acute gives `ё`, covering the first two characters, and the acute with its own bytes. The result is NFC of
-  the whole text. `unicode-normalization` (MIT or Apache-2.0) is already in `Cargo.lock` through `rmcp` in
+  combining acute gives `ё`, covering the first two characters, and the acute with its own bytes. The result is the
+  engine's NFC of the whole text: the crate has a later Unicode than the engine's Python (16.0), so a code point
+  unassigned in Unicode 16, by `unicode-general-category`, has combining class 0. `unicode-normalization` (MIT or Apache-2.0) is already in `Cargo.lock` through `rmcp` in
   `crates/mcp` and new to the desktop crate. A combining grave on е or и becomes `ѐ` or `ѝ`, a breve on у becomes `ў`,
   and the Kelvin sign `K` becomes `K`. None of `ѐ`, `ѝ` and `ў` is in the engine's vowel set, and `ѐ` and `ѝ` also end
   a **word**.
@@ -170,7 +171,7 @@ New `crates/desktop/src/ui/stress.rs` holds pure functions with no UI:
 
   Its `\w`, `\d` and `[^\W\d_]` are Python's classes, which Rust's `char` methods do not match. `stress.rs` builds them
   from `unicode-general-category` (Apache-2.0, already in `Cargo.lock` through `rmcp`), the second new direct
-  dependency of the desktop crate.
+  dependency of the desktop crate. It also tells which signs are newer than the engine's Unicode.
 - `words(text)`: **words** split as `_RUN` splits them after graves are dropped. Cyrillic letters, apostrophes,
   acutes, graves and each `+` that `_PLUS` takes form a **word**; anything else, another `+` included, ends one. Each **word** comes with its byte range.
 - `stressed(word)`: the stressed vowels and the marks that make them, by the rules of `_PLUS`, `_SPACING_ACUTE`

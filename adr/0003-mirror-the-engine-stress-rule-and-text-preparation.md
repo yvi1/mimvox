@@ -58,7 +58,8 @@ never rewrites the text. Instead, it follows each step in the engine's order:
 1. it leaves out the outer spaces Generate trims;
 2. it cuts pieces where `_pieces` cuts them;
 3. it applies NFC segment by segment, splitting before each character that NFC never joins with what comes before it,
-   using `unicode-normalization`; the result equals NFC of the whole text;
+   using `unicode-normalization`; a code point unassigned in Unicode 16 has combining class 0, so the result equals the
+   engine's NFC of the whole text;
 4. it skips every U+E000 already in the text;
 5. it counts each phoneme group as one sign that is not a letter;
 6. it looks back at most 20 characters for a sentence start.

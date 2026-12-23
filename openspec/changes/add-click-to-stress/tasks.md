@@ -65,7 +65,7 @@ it in the same task.
 - [x] 5.2 stress-placement: `When the user presses the stress shortcut` — [senior-qa] the driver sends the physical press `Quote` with the primary modifier, with the layout's logical event or none; red → [senior-dev] green: `TextArea::on_physical` wired to `El::on_physical_input`. It takes a `Quote` press with the primary modifier and no Shift or Alt, does nothing while composing, and returns `true` even with no target vowel. `TextArea::on_key` takes `Command('\'')` only when there is no physical key. Unit tests cover the macOS events (`Command('э')`, `Command('є')`), a physical press alone, and composition → commit
 - [x] 5.3 stress-placement: `When the user presses Ctrl with the key that types "…" on that layout`, `Given the keyboard focus is outside the text box` — [senior-qa] French `Digit4` with `Command('\'')`; expected green after 5.2
 - [x] 5.4 stress-placement: Scenarios `The shortcut needs the text box's focus`, `The shortcut does nothing in another language`, `The shortcut changes nothing without a target vowel` and `The shortcut keeps the selection on the same letters` — [senior-qa] check each red or green for the right reason → [senior-dev] fixes any red → commit
-- [ ] 5.5 Code review of group 5
+- [x] 5.5 Code review of group 5
 
 ## 6. The rules of the Stress action (stress-placement, design D2, D3)
 

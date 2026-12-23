@@ -1066,9 +1066,10 @@ def test_the_hint_step_fails_on_a_second_stress_caption(app, second):
 # The action line will follow the hint in the same style.
 def test_the_hint_step_takes_another_caption_after_the_hint(app):
     context = speaking(app, "Russian")
+    before = len(context.speak.language_captions())
     app.process = Followed(app.process, "Or put the caret before the stressed vowel and press Ctrl+'.")
     stress_hint_reads(context, RU_HINT)
-    assert len(context.speak.language_captions()) == 2
+    assert len(context.speak.language_captions()) == before + 1
 
 
 @pytest.mark.parametrize("mode", ["Text", "Book"])
@@ -1087,7 +1088,8 @@ def test_the_no_hint_step_passes_in_a_language_without_stress_marks(app, mode):
 )
 def test_the_no_hint_step_fails_on_a_stress_caption(app, language, mode, exact, caption):
     context = speaking(app, language, mode, exact=exact)
-    with pytest.raises(AssertionError, match=re.escape(f"Style → Language writes {[caption]}")):
+    # The list is left open: the action line may follow the caption.
+    with pytest.raises(AssertionError, match=re.escape(f"Style → Language writes [{caption!r}")):
         no_stress_hint_is_shown(context)
 
 
@@ -1095,7 +1097,7 @@ def test_the_no_hint_step_fails_on_a_stress_caption(app, language, mode, exact, 
 def test_the_no_hint_step_fails_on_a_hint_worded_another_way(app):
     context = speaking(app, "Russian")
     altered_captions(app, lambda t: replace(t, text="Type + before a vowel."))
-    with pytest.raises(AssertionError, match=r"writes \['Type \+ before a vowel\.'\]"):
+    with pytest.raises(AssertionError, match=r"writes \['Type \+ before a vowel\.'"):
         no_stress_hint_is_shown(context)
 
 

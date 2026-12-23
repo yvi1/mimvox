@@ -142,7 +142,7 @@ def stress_hint_reads(context, caption):
     assert shown[:1] == [caption], (
         f'the stress hint does not read "{caption}": under Style → Language the app writes {shown}'
     )
-    assert not captions[0].elided, f'the stress hint "{caption}" is cut short on the screen'
+    assert captions[0].readable, f'the stress hint "{caption}" is cut short on the screen: {captions[0]}'
     others = [text for text in shown[1:] if is_stress_caption(text)]
     assert not others, f"a second stress caption follows the stress hint: {others}"
 
@@ -163,7 +163,7 @@ def _action_line_reads(context, line):
         f'the action line "{line}" does not stand right after the stress caption: under Style → Language the app '
         f"writes {shown}"
     )
-    assert not below.elided, f'the action line "{line}" is cut short on the screen'
+    assert below.readable, f'the action line "{line}" is cut short on the screen: {below}'
     written = context.speak.action_line_mentions()
     assert written == [line], f"the window writes another action line or names the shortcut elsewhere: {written}"
 
@@ -199,7 +199,7 @@ def _word_stress_section_draws(context, expected):
     assert drawn == expected, (
         f"the guide's Word stress section does not draw its lines: it draws {drawn}, not {expected}"
     )
-    cut = [line.written for line in lines if line.drawn.elided]
+    cut = [line.written for line in lines if not line.drawn.readable]
     assert not cut, f"the guide's Word stress section cuts these lines short on the screen: {cut}"
 
 
@@ -356,6 +356,7 @@ def text_box_shows(context, text):
     shown = context.speak.shown_text()
     assert shown is not None, "the screen has no text box"
     assert shown == text, f'the text box shows "{shown}", not "{text}"'
+    assert context.speak.shown_text_is_readable(), f'the text box shows only a part of "{text}"'
 
 
 @then('the stored text is "{text}"')

@@ -64,6 +64,14 @@ impl Driver {
                 }
                 self.rt.try_click(&item).map_err(|e| format!("cannot press {item:?}: {e}"))?;
             }
+            "wheel" => {
+                // Scrolling presses nothing, so any element may be under the pointer.
+                let key = command["key"].as_str().ok_or("wheel needs \"key\"")?;
+                let dy = command["dy"].as_f64().ok_or("wheel needs \"dy\"")?;
+                let (x, y) = self.rt.find(key).ok_or_else(|| format!("no element {key:?} to scroll"))?;
+                self.rt.wheel(x, y, dy as f32);
+            }
+            "reveal" => self.reveal(command["path"].as_str().ok_or("reveal needs \"path\"")?),
             "open_guide" => {
                 if self.element("speak-marks-guide").is_none() {
                     self.rt.try_click("speak-marks").map_err(|e| format!("cannot open Marks: {e}"))?;
@@ -81,6 +89,19 @@ impl Driver {
         self.rt.physical_input(PhysicalInput::Modifiers(Mods::default()));
         self.settle()?;
         Ok(Some(json!({ "ok": true })))
+    }
+
+    /// Turns the wheel over the viewport around the text at `path` until the text is in its middle, or as near as it
+    /// scrolls. Nothing to do for a text in view, in no viewport or not there.
+    fn reveal(&mut self, path: &str) {
+        let Some(fit) = self.rt.text_fits().into_iter().find(|fit| fit.path == path) else { return };
+        let Some([x0, y0, x1, y1]) = fit.scroll_view else { return };
+        let Some(element) = self.rt.elements().into_iter().find(|e| e.path == path) else { return };
+        let [_, top, _, height] = element.rect;
+        if top < y0 || top + height > y1 {
+            let middle = (y0 + y1) / 2.0;
+            self.rt.wheel((x0 + x1) / 2.0, middle, middle - (top + height / 2.0));
+        }
     }
 
     pub fn set_focus(&mut self, on: bool) -> Result<(), String> {

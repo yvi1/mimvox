@@ -55,7 +55,7 @@ from steps.speak import (
     word_stress_section_does_not_name,
     word_stress_section_names,
 )
-from support.app_driver import AppDriver, DrawnText
+from support.app_driver import AppDriver
 from support.driver_process import DriverError, DriverProcess
 from support.keyboards import UnknownKeyboard
 from support.letters import LocatorError
@@ -1111,7 +1111,7 @@ def test_the_no_hint_step_fails_on_a_hint_worded_another_way(app):
 def test_the_no_hint_step_fails_on_a_stress_caption_elsewhere_on_the_screen(app, caption):
     context = speaking(app, "English")
     drawn = app.drawn_texts
-    app.drawn_texts = lambda: [*drawn(), DrawnText("root/elsewhere", caption, elided=False)]
+    app.drawn_texts = lambda: [*drawn(), replace(drawn()[0], path="root/elsewhere", text=caption)]
     with pytest.raises(AssertionError, match="the window writes a stress caption"):
         no_stress_hint_is_shown(context)
 
@@ -1129,6 +1129,101 @@ def test_the_no_hint_step_fails_on_a_screen_without_the_language_choice(app, mon
     monkeypatch.setattr(pages.speak, "LANGUAGE_ROW", "no-such-row")
     with pytest.raises(AssertionError, match="the screen has no Style → Language"):
         no_stress_hint_is_shown(context)
+
+
+class PartlyShown:
+    """The real driver, which reports the drawn text that starts with `start` as `alter` has it, however far the user
+    scrolls."""
+
+    def __init__(self, process, start, alter):
+        self.process = process
+        self.start = start
+        self.alter = alter
+
+    def request(self, command):
+        answer = self.process.request(command)
+        if command["cmd"] == "drawn_texts":
+            for drawn in answer["texts"]:
+                if drawn["text"].startswith(self.start):
+                    drawn.update(self.alter(*drawn["box"]))
+        return answer
+
+
+def lower_half_clipped(x0, y0, x1, y1):
+    return {"clip": [x0, y0, x1, (y0 + y1) / 2]}
+
+
+# Each leaves a part of the text unread: the clips leave only so much of its box, or the text is larger than it.
+PARTLY_SHOWN = {
+    "lower half clipped": lower_half_clipped,
+    "right half clipped": lambda x0, y0, x1, y1: {"clip": [x0, y0, (x0 + x1) / 2, y1]},
+    "one point left": lambda x0, y0, _x1, _y1: {"clip": [x0, y0, x0 + 1, y0 + 1]},
+    "wider than its box": lambda x0, y0, x1, y1: {"ink": [2 * (x1 - x0), y1 - y0]},
+    "taller than its box": lambda x0, y0, x1, y1: {"ink": [x1 - x0, 2 * (y1 - y0)]},
+}
+
+
+@pytest.mark.parametrize("alter", PARTLY_SHOWN.values(), ids=PARTLY_SHOWN)
+def test_the_hint_step_fails_on_a_hint_only_partly_shown(app, alter):
+    context = speaking(app, "Russian")
+    app.process = PartlyShown(app.process, "Wrong stress?", alter)
+    with pytest.raises(AssertionError, match=r"the stress hint .* is cut short"):
+        stress_hint_reads(context, RU_HINT)
+
+
+@pytest.mark.parametrize(
+    ("start", "message"),
+    [("Or put the caret", "the action line .* is cut short"), ("Wrong stress?", "does not stand right after")],
+    ids=["the line", "the hint before it"],
+)
+def test_the_action_line_step_fails_on_a_caption_only_partly_shown(app, start, message):
+    context = context_of(app)
+    app_runs_on(context, "Windows")
+    speak_language_is(context, "Russian")
+    app.process = PartlyShown(app.process, start, lower_half_clipped)
+    with pytest.raises(AssertionError, match=message):
+        action_line_names(context, "Ctrl+'")
+
+
+@pytest.mark.parametrize(
+    ("language", "step", "expected", "start"),
+    [
+        ("Ukrainian", word_stress_section_names, ("+", "Ctrl+'"), "In the text box"),
+        ("English", word_stress_section_does_not_name, ("Ctrl+'",), "Put + before"),
+    ],
+    ids=["names", "does not name"],
+)
+def test_the_guide_steps_fail_on_a_line_only_partly_shown(app, language, step, expected, start):
+    context = reading_the_guide(app, language)
+    app.process = PartlyShown(app.process, start, lower_half_clipped)
+    with pytest.raises(AssertionError, match="cuts these lines short"):
+        step(context, *expected)
+
+
+@pytest.mark.parametrize("alter", PARTLY_SHOWN.values(), ids=PARTLY_SHOWN)
+def test_shows_fails_on_a_text_only_partly_shown(app, alter):
+    context = context_of(app)
+    text_box_holds(context, "мука")
+    app.process = PartlyShown(app.process, "мука", alter)
+    with pytest.raises(AssertionError, match="the text box shows only a part of"):
+        text_box_shows(context, "мука")
+
+
+# Ukrainian without exact stress makes the side column scroll: 111 points cut the hint in half, 140 take it all out.
+@pytest.mark.parametrize("points", [111, 140], ids=["partly", "wholly"])
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [(stress_hint_reads, UK_HINT), (action_line_names, "Ctrl+'")],
+    ids=["hint", "action line"],
+)
+def test_the_caption_steps_scroll_to_a_caption_out_of_view(app, step, expected, points):
+    context = context_of(app)
+    app_runs_on(context, "Windows")
+    speak_language_is(context, "Ukrainian")
+    exact_ukrainian_stress_is_off(context)
+    app.wheel("side", -points)
+    step(context, expected)
+    assert next(t for t in app.drawn_texts() if t.text == UK_HINT).readable
 
 
 def action_line_saying(keys):
@@ -1227,8 +1322,9 @@ class ActionLines:
         if command["cmd"] == "drawn_texts":
             texts = [t for t in answer["texts"] if t["path"] not in own]
             if self.drawn is not None:
+                real = next(t for t in answer["texts"] if t["path"] == f"{row}/#0/#1")
                 for path, line in zip(paths, self.lines, strict=True):
-                    texts.append({"path": path, "text": line, "elided": False, **self.drawn})
+                    texts.append({**real, "path": path, "text": line, **self.drawn})
             return {**answer, "texts": texts}
         kept = [e for e in answer["elements"] if e["path"] not in own]
         children = [i for i, e in enumerate(kept) if e["path"].rpartition("/")[0] == column]
@@ -1373,7 +1469,7 @@ def test_the_no_action_line_step_fails_on_a_line_that_is_only_laid_out(app, how)
 def test_the_no_action_line_step_fails_on_a_line_elsewhere_on_the_screen(app, text):
     context = speaking(app, "Russian", "Book")
     drawn = app.drawn_texts
-    app.drawn_texts = lambda: [*drawn(), DrawnText("root/elsewhere", text, elided=False)]
+    app.drawn_texts = lambda: [*drawn(), replace(drawn()[0], path="root/elsewhere", text=text)]
     with pytest.raises(AssertionError, match="writes an action line"):
         no_action_line_is_shown(context)
 
@@ -1425,8 +1521,9 @@ class GuideLines:
         if command["cmd"] == "drawn_texts":
             texts = [t for t in answer["texts"] if t["path"] not in own]
             if self.drawn is not None:
+                real = next(t for t in answer["texts"] if t["path"] == title["path"])
                 for path, line in zip(paths, lines, strict=True):
-                    texts.append({"path": path, "text": line, "elided": False, **self.drawn})
+                    texts.append({**real, "path": path, "text": line, **self.drawn})
             return {**answer, "texts": texts}
         kept = [e for e in answer["elements"] if e["path"] not in own]
         held = [i for i, e in enumerate(kept) if e["path"].startswith(f"{section}/")]

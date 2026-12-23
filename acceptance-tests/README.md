@@ -89,6 +89,8 @@ in `driver/`, a Rust program (`mimvox-acceptance-driver`) that runs the app's re
   a caret, press keys, click, paste, undo) and what a user sees (the stored text, the drawn text of the text box and
   of every caption, the caret and selection, the element tree, the accessibility tree a screen reader gets, the tooltip
   on show, the clipboard, `speak-text.txt`, what the engine was asked to speak).
+- A check that a text is shown scrolls to it with the wheel first, then takes it only if all of it can be read: not cut
+  with an ellipsis, inside its box, and the box inside what the clips and the window leave.
 - `support/letters.py` turns "the "у" of "мука"" into byte ranges of the stored text, which is what the text box
   shows: a typed `+` is a character of its own, and an accented vowel is the vowel and its acute.
   `support/keyboards.py` holds the table of what a window sends for the apostrophe key on each platform and keyboard

@@ -20,6 +20,10 @@
 * **I segni d'accento nel testo russo con ZONOS3-Mini:** un segno d'accento (un + prima della vocale accentata o un
   accento acuto) arrivava a ZONOS3-Mini come maiuscola, che spesso ignorava. Ora gli arriva come accento acuto dopo la
   vocale, che segue più spesso.
+* **Pulsante per l'accento:** in Parla, in modalità Testo, per ucraino, russo e bielorusso, metti il cursore prima di
+  una vocale: il nuovo pulsante **а́** o **Ctrl+'** (**Cmd+'** su macOS) vi mette un accento vero e proprio o lo toglie.
+  Il suggerimento sull'accento ora compare anche per il bielorusso, e una riga sotto di esso e in **Come scrivere il
+  testo** indica la scorciatoia.
 
 ## 0.13.3
 

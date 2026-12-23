@@ -18,6 +18,9 @@
 * **Stress marks in Russian with ZONOS3-Mini:** a stress mark (a + before the stressed vowel or an acute accent) reached
   ZONOS3-Mini as a capital, which it often ignored. It now reaches ZONOS3-Mini as an acute accent after the vowel, which
   it follows more often.
+* **Stress button:** in Speak's Text mode, for Ukrainian, Russian and Belarusian, put the cursor just before a vowel:
+  the new **а́** button or **Ctrl+'** (**Cmd+'** on macOS) puts a real accent on it or removes it. The stress hint now
+  shows for Belarusian too, and a line under it and in **How to write text** names the shortcut.
 
 ## 0.13.3
 

@@ -19,6 +19,10 @@
 * **Rusça metinde vurgu işaretleri ZONOS3-Mini'de:** bir vurgu işareti (vurgulu ünlüden önce + ya da akut)
   ZONOS3-Mini'ye büyük harf olarak ulaşıyordu ve model onu çoğu zaman yok sayıyordu. Artık ünlüden sonra bir akut olarak
   ulaşıyor ve ZONOS3-Mini ona daha sık uyuyor.
+* **Vurgu düğmesi:** Konuşma'nın Metin modunda, Ukraynaca, Rusça ve Belarusça için imleci bir ünlünün önüne getirin:
+  yeni **а́** düğmesi veya **Ctrl+'** (macOS'ta **Cmd+'**) o ünlüye gerçek bir vurgu işareti koyar ya da işareti
+  kaldırır. Vurgu ipucu artık Belarusça için de görünüyor; ipucunun altındaki ve **Metin nasıl yazılır** içindeki birer
+  satır bu kısayolu belirtiyor.
 
 ## 0.13.3
 

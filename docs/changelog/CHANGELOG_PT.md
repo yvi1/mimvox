@@ -21,6 +21,10 @@
 * **As marcas de acento tônico em russo com o ZONOS3-Mini:** uma marca de acento (um + antes da vogal tônica ou um
   acento agudo) chegava ao ZONOS3-Mini como maiúscula, que ele muitas vezes ignorava. Agora ela chega como acento agudo
   depois da vogal, que ele segue com mais frequência.
+* **Botão de acento tônico:** em Falar, no modo Texto, para ucraniano, russo e bielorrusso, coloque o cursor antes de
+  uma vogal: o novo botão **а́** ou **Ctrl+'** (**Cmd+'** no macOS) coloca nela um acento de verdade ou o remove. A dica
+  sobre o acento tônico agora aparece também para o bielorrusso, e uma linha abaixo dela e em **Como escrever o texto**
+  indica o atalho.
 
 ## 0.13.3
 

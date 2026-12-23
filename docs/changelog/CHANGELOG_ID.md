@@ -20,6 +20,10 @@
 * **Tanda tekanan dalam teks Rusia untuk ZONOS3-Mini:** tanda tekanan (+ sebelum vokal yang ditekan atau tanda akut)
   sampai ke ZONOS3-Mini sebagai huruf kapital, yang sering diabaikannya. Kini tanda itu sampai sebagai tanda akut
   setelah vokal, dan ZONOS3-Mini lebih sering mengikutinya.
+* **Tombol tekanan:** di Bicara, dalam mode Teks, untuk bahasa Ukraina, Rusia, dan Belarus, letakkan kursor sebelum
+  sebuah vokal: tombol baru **а́** atau **Ctrl+'** (**Cmd+'** di macOS) memberinya tanda aksen sungguhan atau
+  menghapusnya. Petunjuk tekanan kini juga muncul untuk bahasa Belarus, dan satu baris di bawahnya serta di **Cara
+  menulis teks** menyebutkan pintasan ini.
 
 ## 0.13.3
 

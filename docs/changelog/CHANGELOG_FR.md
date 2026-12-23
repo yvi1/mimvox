@@ -21,6 +21,10 @@
 * **Les marques d'accent tonique en russe avec ZONOS3-Mini :** une marque d'accent (un + devant la voyelle accentuée ou
   un accent aigu) parvenait à ZONOS3-Mini sous forme de majuscule, qu'il ignorait souvent. Elle lui parvient désormais
   sous forme d'accent aigu après la voyelle, qu'il suit plus souvent.
+* **Bouton d'accent tonique :** dans Parler, en mode Texte, pour l'ukrainien, le russe et le biélorusse, placez le
+  curseur devant une voyelle : le nouveau bouton **а́** ou **Ctrl+'** (**Cmd+'** sous macOS) y met un véritable accent
+  ou le retire. L'astuce sur l'accent tonique s'affiche désormais aussi pour le biélorusse, et une ligne en dessous
+  ainsi que dans **Comment écrire le texte** indique le raccourci.
 
 ## 0.13.3
 

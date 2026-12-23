@@ -18,6 +18,9 @@
 * **Značky přízvuku v ruském textu pro ZONOS3-Mini:** značka přízvuku (+ před přízvučnou samohláskou nebo čárka) k
   ZONOS3-Mini přicházela jako velké písmeno, které často přehlížel. Teď k němu přichází jako čárka za samohláskou, které
   se drží častěji.
+* **Tlačítko přízvuku:** v části Řeč v režimu Text, pro ukrajinštinu, ruštinu a běloruštinu, umístěte kurzor před
+  samohlásku: nové tlačítko **а́** nebo **Ctrl+'** (na macOS **Cmd+'**) na ni dá skutečný přízvuk, nebo ho odebere.
+  Nápověda k přízvuku se teď zobrazuje i pro běloruštinu a řádek pod ní i v **Jak psát text** uvádí tuto zkratku.
 
 ## 0.13.3
 

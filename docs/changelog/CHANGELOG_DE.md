@@ -21,6 +21,10 @@
 * **Betonungszeichen in russischem Text für ZONOS3-Mini:** Ein Betonungszeichen (ein + vor dem betonten Vokal oder ein
   Akut) kam bei ZONOS3-Mini als Großbuchstabe an, den es oft überging. Jetzt erreicht es ZONOS3-Mini als Akut nach dem
   Vokal, dem es öfter folgt.
+* **Schaltfläche für die Betonung:** Unter Sprechen im Modus Text, bei Ukrainisch, Russisch und Belarussisch: Steht der
+  Cursor vor einem Vokal, setzt die neue Schaltfläche **а́** oder **Ctrl+'** (**Cmd+'** unter macOS) einen echten Akzent
+  darauf oder entfernt ihn. Der Hinweis zur Betonung erscheint jetzt auch bei Belarussisch, und eine Zeile darunter
+  sowie in **So schreiben Sie den Text** nennt das Tastenkürzel.
 
 ## 0.13.3
 

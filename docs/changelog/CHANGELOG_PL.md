@@ -21,6 +21,10 @@
 * **Znaki akcentu w tekście rosyjskim dla modelu ZONOS3-Mini:** znak akcentu (+ przed akcentowaną samogłoską lub akut)
   docierał do ZONOS3-Mini jako wielka litera, którą często pomijał. Teraz dociera do niego jako akut po samogłosce,
   którego model częściej się trzyma.
+* **Przycisk akcentu:** w zakładce Mowa, w trybie Tekst, dla ukraińskiego, rosyjskiego i białoruskiego, ustaw kursor
+  przed samogłoską: nowy przycisk **а́** lub **Ctrl+'** (na macOS **Cmd+'**) stawia na niej prawdziwy akcent albo go
+  usuwa. Podpowiedź o akcencie pojawia się teraz także dla białoruskiego, a wiersz pod nią i w **Jak pisać tekst**
+  podaje ten skrót.
 
 ## 0.13.3
 

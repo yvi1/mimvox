@@ -20,6 +20,11 @@ _OWN_NAMES = {"English": "English", "Russian": "Русский", "Ukrainian": "�
 STRESS_NAME = "Stress this vowel"
 
 
+def stress_button_naming(keys: str) -> str:
+    """The stress button's whole name in English: a part of it would let `Shift+Ctrl+'` pass for `Ctrl+'`."""
+    return f"{STRESS_NAME} ({keys})"
+
+
 @dataclass(frozen=True)
 class Spoken:
     """One control or group as a screen reader has it."""

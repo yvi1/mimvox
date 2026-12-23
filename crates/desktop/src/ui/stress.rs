@@ -429,28 +429,26 @@ fn removes(marks: &[Mark], letter: usize) -> bool {
     marks.iter().any(|mark| mark.letter == letter && mark.kind != Kind::Plus)
 }
 
-/// The place of a letter counted without apostrophes, which go when they are a `´` that would become a stress.
-fn place(word: &Word, letter: usize) -> usize {
-    word.letters[..letter].iter().filter(|l| l.c != '\'').count()
+/// What an edit must keep of a word: its letters, and the places of the vowels a `+` or an acute stresses. Both leave
+/// apostrophes out, as a `´` read as one goes when it would become a stress.
+fn reading(word: &Word) -> (String, Vec<usize>) {
+    let mut marked = vec![false; word.letters.len()];
+    for mark in stressed(word).marks {
+        marked[mark.letter] |= mark.kind != Kind::Capital;
+    }
+    let (mut letters, mut places) = (String::new(), Vec::new());
+    let kept = word.letters.iter().zip(marked).filter(|(letter, _)| letter.c != '\'');
+    for (place, (letter, marked)) in kept.enumerate() {
+        letters.extend(letter.c.to_lowercase());
+        if marked {
+            places.push(place);
+        }
+    }
+    (letters, places)
 }
 
-/// The places of the vowels that a `+` or an acute stresses.
-fn written(word: &Word) -> Vec<usize> {
-    let mut marks = stressed(word).marks;
-    marks.retain(|mark| mark.kind != Kind::Capital);
-    marks.dedup_by_key(|mark| mark.letter);
-    let (mut place, mut from) = (0, 0);
-    marks
-        .iter()
-        .map(|mark| {
-            place += word.letters[from..mark.letter].iter().filter(|l| l.c != '\'').count();
-            from = mark.letter;
-            place
-        })
-        .collect()
-}
-
-/// Whether the new text reads as meant: the vowel's stress put or taken away, and no other mark made or lost.
+/// Whether the new text reads as meant: the same words, and the vowel's stress put or taken away with no other mark
+/// made or lost.
 fn reads_as_meant(text: &str, vowel: &Vowel, edit: &Edit) -> bool {
     // Nothing the edit changes is read across a space, so what lies between two reads as it does in the whole text.
     let start = text[..edit.range.start].trim_end_matches(|c| !is_space(c)).len();
@@ -458,18 +456,18 @@ fn reads_as_meant(text: &str, vowel: &Vowel, edit: &Edit) -> bool {
     let new = [&text[start..edit.range.start], &edit.word, &text[edit.range.end..end]].concat();
     let at = vowel.word.range.start;
     let meant = piece_words(text, start..end).into_iter().map(|word| {
-        let mut places = written(&word);
+        let (letters, mut places) = reading(&word);
         if word.range.start == at {
-            let target = place(&vowel.word, vowel.letter);
-            if removes(&stressed(&vowel.word).marks, vowel.letter) {
+            let target = word.letters[..vowel.letter].iter().filter(|letter| letter.c != '\'').count();
+            if removes(&stressed(&word).marks, vowel.letter) {
                 places.retain(|&place| place != target);
             } else {
                 places = vec![target];
             }
         }
-        places
+        (letters, places)
     });
-    meant.eq(piece_words(&new, 0..new.len()).iter().map(written))
+    meant.eq(piece_words(&new, 0..new.len()).iter().map(reading))
 }
 
 /// The Stress action on a target vowel: takes its mark away, or moves the word's stress to it.
@@ -1415,6 +1413,12 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_vowel_whose_edit_would_let_nfc_change_a_letter_is_no_target() {
+        // A breve that the acute keeps off `у`: without it they are `ў`.
+        assert_eq!(aimed("|у\u{301}\u{306}"), None);
+    }
+
     /// The text and its `|` after the Stress action.
     fn pressed(marked: &str) -> String {
         let (mut text, selection) = parse(marked);
@@ -1603,13 +1607,50 @@ mod tests {
         text.replace('\u{344}', "\u{308}").chars().filter(|c| !marks.contains(c)).flat_map(char::to_lowercase).collect()
     }
 
-    /// Whether a `+` or an acute holds a mark off its letter, as in `е́̀`: NFC joins them once it goes.
-    fn a_stress_mark_parts_a_sign_from_its_letter(text: &str) -> bool {
-        let mut chars = text.chars().peekable();
-        std::iter::from_fn(|| chars.next().zip(chars.peek().copied())).any(|(a, b)| {
-            matches!(a, '+' | '´' | 'ˊ' | ACUTE | '\u{341}' | '\u{1ffd}')
-                && matches!(b, GRAVE | '\u{306}' | '\u{308}' | '\u{340}' | '\u{344}')
-        })
+    /// The stored byte of each stressed vowel.
+    fn stressed_at(text: &str) -> Vec<usize> {
+        words(text).iter().flat_map(|w| stressed(w).vowels().into_iter().map(|i| w.letters[i].at.start)).collect()
+    }
+
+    /// The letters of each word, without apostrophes: a `´` read as one can go.
+    fn spelled(text: &str) -> Vec<String> {
+        let letters =
+            |w: &Word| w.letters.iter().map(|l| l.c).filter(|&c| c != '\'').collect::<String>().to_lowercase();
+        words(text).iter().map(letters).collect()
+    }
+
+    /// Whether the edit changes nothing but marks and the case of one capital vowel.
+    fn changes_only_marks(text: &str, new: &str) -> bool {
+        let (before, after) = (unstressed(text), unstressed(new));
+        let changed: Vec<(char, char)> = before.chars().zip(after.chars()).filter(|(a, b)| a != b).collect();
+        let lowered = |&(a, b): &(char, char)| a.is_uppercase() && is_vowel(b) && a.to_lowercase().eq([b]);
+        before.chars().count() == after.chars().count() && changed.len() <= 1 && changed.iter().all(lowered)
+    }
+
+    /// Whether the engine reads the new text as meant: the same words, the vowel's stress taken away or put as the
+    /// only one of its word, and every other stress where it was.
+    fn reads_right(text: &str, vowel: &Vowel, edit: &Edit, new: &str) -> bool {
+        let at = vowel.at().start;
+        let remove = is_stressed(vowel);
+        let own: Vec<usize> = words(text)
+            .iter()
+            .filter(|w| w.letters.iter().any(|l| l.at.start == at))
+            .flat_map(|w| stressed(w).vowels().into_iter().map(|i| w.letters[i].at.start))
+            .collect();
+        let mut meant = stressed_at(text);
+        meant.retain(|&other| other != at && (remove || !own.contains(&other)));
+        if !remove {
+            meant.push(at);
+            meant.sort_unstable();
+        }
+        let meant: Vec<usize> = meant.into_iter().map(|b| edit.map(b)).collect();
+        spelled(new) == spelled(text) && stressed_at(new) == meant
+    }
+
+    /// The text without what the Stress action may remove or add.
+    fn unstressed(text: &str) -> String {
+        let marks = ['+', '´', 'ˊ', ACUTE, '\u{341}', '\u{1ffd}', GRAVE, '\u{340}'];
+        text.replace('\u{344}', "\u{308}").chars().filter(|c| !marks.contains(c)).collect()
     }
 
     /// Whether the engine reads the target vowel as stressed, so that the action removes its mark.
@@ -1617,40 +1658,29 @@ mod tests {
         stressed(&vowel.word).marks.iter().any(|mark| mark.letter == vowel.letter && mark.kind != Kind::Plus)
     }
 
-    /// The stored byte of each stressed vowel.
-    fn stressed_at(text: &str) -> Vec<usize> {
-        words(text).iter().flat_map(|w| stressed(w).vowels().into_iter().map(|i| w.letters[i].at.start)).collect()
-    }
-
-    /// Presses at every caret of many short texts, on vowels that are stressed or on those that are not. `check` gets
-    /// the text, the vowel, the edit and the new text, and says whether the result is right.
-    fn every_press(on_stressed: bool, check: impl Fn(&str, &Vowel, &Edit, &str) -> bool) {
+    /// Every vowel a caret points at in many short texts, with its edit and the new text. `check` says whether what
+    /// the app does with it is right.
+    fn every_vowel(check: impl Fn(&str, usize, &Vowel, &Edit, &str) -> bool) {
         let signs = [
-            'а', 'е', 'О', ' ', '+', '2', '´', '\'', '\u{301}', '\u{300}', '\u{306}', '\u{308}', '\u{323}', '\u{340}',
-            '\u{341}', '\u{344}', '\u{e000}',
+            'а', 'е', 'у', 'О', 'Е', ' ', '+', '2', '´', 'ˊ', '\'', '\u{301}', '\u{300}', '\u{306}', '\u{308}',
+            '\u{323}', '\u{340}', '\u{341}', '\u{344}', '\u{e000}',
         ];
         let mut texts = vec![String::new()];
-        let mut pressed = 0;
         let mut wrong = Vec::new();
         for _ in 0..3 {
             texts = texts.iter().flat_map(|text| signs.map(|sign| format!("{text}{sign}"))).collect();
-            for text in texts.iter().filter(|text| !a_stress_mark_parts_a_sign_from_its_letter(text)) {
+            for text in &texts {
                 for caret in boundaries(text) {
-                    let Some(vowel) = target(text, caret..caret) else { continue };
-                    if is_stressed(&vowel) != on_stressed {
-                        continue;
-                    }
+                    let Some(vowel) = pointed(text, caret..caret) else { continue };
                     let edit = action(text, &vowel);
                     let mut new = text.clone();
                     new.replace_range(edit.range.clone(), &edit.word);
-                    pressed += 1;
-                    if !check(text, &vowel, &edit, &new) {
+                    if !check(text, caret, &vowel, &edit, &new) {
                         wrong.push((text.escape_unicode().to_string(), caret));
                     }
                 }
             }
         }
-        assert!(pressed > 0);
         assert!(wrong.is_empty(), "{} presses, the first {:?}", wrong.len(), &wrong[..wrong.len().min(20)]);
     }
 
@@ -1658,32 +1688,31 @@ mod tests {
         (0..=text.len()).filter(|&i| text.is_char_boundary(i))
     }
 
-    /// Whether the letters are the same, and each caret is still between the same two.
-    fn keeps_the_letters(text: &str, edit: &Edit, new: &str) -> bool {
-        skeleton(new) == skeleton(text)
-            && boundaries(text)
-                .all(|b| new.is_char_boundary(edit.map(b)) && skeleton(&new[..edit.map(b)]) == skeleton(&text[..b]))
+    #[test]
+    fn every_press_changes_only_marks_and_the_case_of_a_capital_mark() {
+        every_vowel(|text, _, _, _, new| changes_only_marks(text, new));
     }
 
     #[test]
-    fn every_stress_put_is_the_only_one_of_its_word_and_keeps_the_letters() {
-        every_press(false, |text, vowel, edit, new| {
-            let at = edit.map(vowel.at().end) - ACUTE.len_utf8();
-            let only = words(new).iter().any(|w| {
-                let marks = stressed(w).marks;
-                !marks.is_empty() && marks.iter().all(|m| m.kind == Kind::Acute && m.at.start == at)
-            });
-            only && keeps_the_letters(text, edit, new)
+    fn every_press_leaves_each_caret_between_the_same_letters() {
+        every_vowel(|text, _, _, edit, new| {
+            let letters = |text: &str| unstressed(text).to_lowercase();
+            boundaries(text)
+                .all(|b| new.is_char_boundary(edit.map(b)) && letters(&new[..edit.map(b)]) == letters(&text[..b]))
         });
     }
 
     #[test]
-    fn every_stress_removed_leaves_the_other_stresses_and_the_letters() {
-        every_press(true, |text, vowel, edit, new| {
-            let at = vowel.at().start;
-            let others: Vec<usize> =
-                stressed_at(text).into_iter().filter(|&other| other != at).map(|other| edit.map(other)).collect();
-            stressed_at(new) == others && keeps_the_letters(text, edit, new)
+    fn every_target_vowel_reads_as_meant_after_its_edit() {
+        every_vowel(|text, caret, vowel, edit, new| {
+            target(text, caret..caret).is_none() || reads_right(text, vowel, edit, new)
+        });
+    }
+
+    #[test]
+    fn every_vowel_that_is_no_target_would_read_wrong_after_its_edit() {
+        every_vowel(|text, caret, vowel, edit, new| {
+            target(text, caret..caret).is_some() || !reads_right(text, vowel, edit, new)
         });
     }
 

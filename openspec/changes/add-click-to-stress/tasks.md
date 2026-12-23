@@ -92,7 +92,7 @@ it in the same task.
 - [x] 8.5 stress-hint: `Then the action line names "…"` — [senior-qa] red → [senior-dev] green: `speak.stress_action` through `tf`, in all 16 locales, in Text mode for a stress language, after the hint or `speak.stress_exact`; [senior-qa] makes the harness test in `tests/test_app_driver.py` assert the two caption alternatives apart from the action line, and runs the harness pytest → commit
 - [x] 8.6 stress-hint: `Then the action line is shown` — [senior-qa]
 - [x] 8.7 stress-hint: `Then no action line is shown` — [senior-qa]
-- [ ] 8.8 stress-hint: `When the user opens the guide under Marks` — [senior-qa]
+- [x] 8.8 stress-hint: `When the user opens the guide under Marks` — [senior-qa]
 - [ ] 8.9 stress-hint: `Then its Word stress section names "…", a capital vowel, the acute accent and "…"` — [senior-qa] red → [senior-dev] green: `speak.guide_stress_keys` through `tf`, shown only when `applies(language)`, in all 16 locales; the two existing lines stay → commit
 - [ ] 8.10 stress-hint: `Then its Word stress section does not name "…"` — [senior-qa] expected green if 8.9 gates the line; if red, [senior-dev] gates it
 - [ ] 8.11 stress-hint: `Given the 16 locales of the app` — [senior-qa]

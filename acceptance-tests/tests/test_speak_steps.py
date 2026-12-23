@@ -179,6 +179,59 @@ def test_the_press_step_takes_a_greyed_out_button_and_changes_nothing(app, monke
     stored_text_is(context, "мука")
 
 
+class Redrawn:
+    """The real driver, which reports the stress button as drawn another way."""
+
+    def __init__(self, process, **drawn):
+        self.process = process
+        self.drawn = drawn
+
+    def request(self, command):
+        answer = self.process.request(command)
+        for element in answer.get("elements", []):
+            if element["key"] == "speak-stress":
+                element.update(self.drawn)
+        return answer
+
+
+# Each leaves the button in the head with nothing of it on the screen: `visible` is `[x, y, width, height]`.
+UNSEEN = {
+    "transparent": {"opacity": 0},
+    "no width": {"visible": [600, 20, 0, 32]},
+    "no height": {"visible": [600, 20, 32, 0]},
+}
+
+
+def stress_button_redrawn(app, caret_before, **drawn):
+    context = context_of(app)
+    speak_language_is(context, "Russian")
+    text_box_holds(context, "взгляд")
+    caret_is_just_before(context, caret_before, "взгляд")
+    app.process = Redrawn(app.process, **drawn)
+    return context
+
+
+# Before the `я` the button is enabled, before the `г` greyed out.
+@pytest.mark.parametrize(
+    ("step", "caret_before"),
+    [(stress_button_is_shown, '"я"'), (stress_button_is_greyed_out, '"г"')],
+    ids=["shown", "greyed out"],
+)
+@pytest.mark.parametrize("drawn", UNSEEN.values(), ids=UNSEEN)
+def test_the_button_steps_fail_on_a_stress_button_nobody_can_see(app, step, caret_before, drawn):
+    context = stress_button_redrawn(app, caret_before, **drawn)
+    with pytest.raises(AssertionError, match="nothing of the stress button can be seen"):
+        step(context)
+
+
+# A button nobody can see is still there to click and to be read out, so it is not hidden either.
+@pytest.mark.parametrize("drawn", UNSEEN.values(), ids=UNSEEN)
+def test_the_hidden_step_fails_on_a_stress_button_nobody_can_see(app, drawn):
+    context = stress_button_redrawn(app, '"я"', **drawn)
+    with pytest.raises(AssertionError, match="head shows the stress button"):
+        stress_button_is_hidden(context)
+
+
 @pytest.mark.parametrize("step", [stress_button_is_shown, stress_button_is_hidden])
 def test_the_button_steps_fail_when_the_screen_has_no_text_box_head(app, step):
     app.set_mode("book")

@@ -323,7 +323,7 @@ class EndlessFocus:
             self.presses += 1
             return {"ok": True}
         element = dict.fromkeys(("key", "role", "label", "help", "text", "disabled", "opacity"))
-        element.update(path=f"root/{self.presses}", focusable=True, focused=True)
+        element.update(path=f"root/{self.presses}", focusable=True, focused=True, visible=[0, 0, 0, 0])
         return {"ok": True, "elements": [element]}
 
 

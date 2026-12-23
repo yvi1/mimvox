@@ -72,7 +72,7 @@ impl Driver {
             .map(|e| {
                 json!({
                     "key": e.key, "path": e.path, "role": e.role, "label": e.label, "help": e.help, "text": e.text,
-                    "focusable": e.focusable, "focused": e.focused, "inert": e.inert, "opacity": e.opacity,
+                    "focusable": e.focusable, "focused": e.focused, "inert": e.inert, "opacity": e.opacity * e.layer_opacity,
                     "rect": e.rect, "visible": e.visible,
                     "disabled": e.key.as_deref().and_then(|key| disabled.get(key)),
                 })

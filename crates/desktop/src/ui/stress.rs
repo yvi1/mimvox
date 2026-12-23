@@ -455,11 +455,13 @@ fn reads_as_meant(text: &str, vowel: &Vowel, edit: &Edit) -> bool {
     let end = text[edit.range.end..].find(is_space).map_or(text.len(), |i| edit.range.end + i);
     let new = [&text[start..edit.range.start], &edit.word, &text[edit.range.end..end]].concat();
     let at = vowel.word.range.start;
+    // From the whole text: cut at a space, a name can look like it starts a sentence.
+    let remove = removes(&stressed(&vowel.word).marks, vowel.letter);
     let meant = piece_words(text, start..end).into_iter().map(|word| {
         let (letters, mut places) = reading(&word);
         if word.range.start == at {
             let target = word.letters[..vowel.letter].iter().filter(|letter| letter.c != '\'').count();
-            if removes(&stressed(&word).marks, vowel.letter) {
+            if remove {
                 places.retain(|&place| place != target);
             } else {
                 places = vec![target];
@@ -1432,6 +1434,11 @@ mod tests {
         assert_eq!(aimed("м\0ук|а"), None);
     }
 
+    #[test]
+    fn a_name_after_a_space_keeps_its_capital_vowel_as_a_target() {
+        assert_eq!(aimed("от Мин|Обор").as_deref(), Some("от Мин{О}бор"));
+    }
+
     /// The text and its `|` after the Stress action.
     fn pressed(marked: &str) -> String {
         let (mut text, selection) = parse(marked);
@@ -1682,7 +1689,8 @@ mod tests {
         let mut wrong = Vec::new();
         for _ in 0..3 {
             texts = texts.iter().flat_map(|text| signs.map(|sign| format!("{text}{sign}"))).collect();
-            for text in &texts {
+            // After a word too, where a capital is read otherwise than at the start of a text.
+            for text in &texts.iter().flat_map(|text| [text.clone(), format!("у {text}")]).collect::<Vec<_>>() {
                 for caret in boundaries(text) {
                     let Some(vowel) = pointed(text, caret..caret) else { continue };
                     let edit = action(text, &vowel);

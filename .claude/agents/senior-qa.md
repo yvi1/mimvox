@@ -15,7 +15,7 @@ skills:
   - acceptance-test-authoring
   - gherkin-authoring
   - spec-as-source
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 color: green
 ---

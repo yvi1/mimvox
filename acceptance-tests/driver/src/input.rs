@@ -80,6 +80,9 @@ impl Driver {
             }
             "generate" => {
                 self.rt.try_click("generate").map_err(|e| format!("cannot press Generate: {e}"))?;
+                // Generate only adds to the queue; a settle starts the speech.
+                self.frames();
+                self.settle()?;
                 self.engine.wait_for_speech(&mut self.rt)?;
             }
             _ => return Ok(None),

@@ -26,7 +26,7 @@ description: |
   add-voice-queue, group 4 (tasks 4.1-4.8), range 4b7c1d0..HEAD. Run the
   unit tests and the acceptance suite."
   <commentary>
-  The report says the review ran on the Opus 5.5 fallback. The re-review of
+  The report says the review ran on the Opus 5.6 fallback. The re-review of
   its blocking findings also goes to a fresh code-reviewer subagent.
   </commentary>
   </example>
@@ -51,4 +51,4 @@ effort: max
 color: red
 ---
 
-Before starting the task, read `.agents/agents/code-reviewer.md` from the repository root and follow its role instructions in full; you run as the Opus 5.5 fallback subagent described there. If you cannot read the file, tell the parent before proceeding.
+Before starting the task, read `.agents/agents/code-reviewer.md` from the repository root and follow its role instructions in full; you run as the Opus 5.6 fallback subagent described there. If you cannot read the file, tell the parent before proceeding.

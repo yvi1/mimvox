@@ -156,7 +156,8 @@ Then the engine is asked to speak "Потом пошёл дождь." for part 3
 Each **part** SHALL be made with the **result settings** and with the style and speed marks of its text, whatever Style says.
 A text that was not changed SHALL keep its cut. A changed text SHALL be spoken in one piece when it is no longer than a usual
 **part** of a long text: Speak's own short first piece only serves to start playing sooner. A longer text, and one with several
-paragraphs, styles or speeds, SHALL be cut in pieces, which SHALL be joined into one **take** with Speak's pauses between them.
+paragraphs, styles or speeds, SHALL be cut in pieces where Speak cuts, which SHALL be joined into one **take** with Speak's
+pauses between them. Speak cuts a sentence only at a space, so a long text without spaces, as in Chinese, SHALL stay one piece.
 
 #### Scenario: The settings of the result are used
 
@@ -202,6 +203,16 @@ When the user changes its text to five long sentences and makes it again
 Then part 3 has one new take that speaks all five sentences
 ```
 
+#### Scenario: A long text without spaces stays one piece
+
+```gherkin
+Given a Chinese result is open as parts
+And the user opened part 1
+When the user changes the text to 230 Chinese characters without a space
+And the user makes part 1 again
+Then the engine speaks all of part 1 in one piece
+```
+
 #### Scenario: A part with nothing to say does not stop the others
 
 ```gherkin
@@ -214,8 +225,9 @@ And part 1 has none, is ticked and says why
 ### Requirement: A task that ends early loses nothing
 When a **retake task** is stopped or fails, the **takes** it made SHALL stay, and its other **parts** SHALL be ticked again
 with their texts. Its row in the queue SHALL have **Open parts** and no **Try again**. A task that was being made when the
-app closed or the engine stopped by itself SHALL go on with the **parts** it has not made. No press SHALL give a **part** two
-**takes**, or none, because the app or the engine ended at a bad moment.
+app closed or the engine stopped by itself SHALL go on with the **parts** it has not made. The engine SHALL NOT begin a task
+that would be lost if the app ended at that moment. So one press SHALL NOT give a **part** two **takes**, and SHALL NOT make
+some of its **parts** and forget the others, whenever the app or the engine ends.
 
 #### Scenario: A stopped task
 
@@ -235,6 +247,17 @@ And part 1 is made
 When the app is closed and started again
 Then the task goes on with part 2
 And part 1 has one new take
+```
+
+#### Scenario: The app is killed as soon as a task starts
+
+```gherkin
+Given the app is killed as soon as the engine starts on part 1
+When the user makes parts 1 and 2 again
+And the app is started again
+Then the task goes on by itself to its end
+And part 1 has one new take
+And part 2 has one new take
 ```
 
 #### Scenario: A made part is sent again while its task still waits
@@ -392,8 +415,10 @@ Then part 60 is open and on the screen
 The **takes** of a **result**, the choice among them, their new marks and the **unmade edits** SHALL stay until the
 **result** is saved or they are deleted, also after a restart of the app or the engine; Undo and Redo need not. While the
 **parts** are closed, the card of the **result** SHALL say what is going on: that a task waits, which **part** is being made,
-or how many **parts** have new **takes** that are not saved. Deleting the **result** SHALL delete its **takes**, take its
-**parts** out of the queue and close its view. **Takes** whose **result** is gone SHALL be deleted when the engine starts.
+or how many **parts** have new **takes** that are not saved. Deleting the **result**, in the app or through the HTTP API, SHALL
+delete its **takes**, take its **parts** out of the queue, also when it is paused, and close its view. No **take** SHALL be
+written for a **result** that is gone or whose file is another one now. **Takes** whose **result** is gone SHALL be deleted when
+the engine starts.
 
 #### Scenario: A restart keeps takes and edits
 
@@ -404,6 +429,17 @@ When the app is closed and started again
 And the user opens the parts of the result
 Then the new take of part 1 is chosen and marked as new
 And part 3 is ticked and holds "Потом пошёл сильный дождь."
+```
+
+#### Scenario: An edit without an engine survives closing the app
+
+```gherkin
+Given part 3 is open
+And the engine stopped and does not start again
+When the user changes the text to "Потом пошёл сильный дождь."
+And the app is closed and started again with a working engine
+And the user opens the parts of the result
+Then part 3 is ticked and holds "Потом пошёл сильный дождь."
 ```
 
 #### Scenario: Deleting the result ends its task
@@ -423,6 +459,17 @@ And the parts of the result are open
 When a program deletes the result through the HTTP API
 Then the queue is not making it any more
 And its takes are deleted
+And the parts view closes and the app says that the result was deleted
+```
+
+#### Scenario: Another program deletes a result whose task waits
+
+```gherkin
+Given the queue is paused
+And a task for part 1 waits
+And the parts of the result are open
+When a program deletes the result through the HTTP API
+Then the queue has no task for the result
 And the parts view closes and the app says that the result was deleted
 ```
 
@@ -542,7 +589,7 @@ And part 2 is ticked
 ### Requirement: The queue shows a retake task as one row
 The row of a **retake task** SHALL name the **result** and its **parts**, shortened when there are many, and SHALL show the
 progress by **parts**. A finished, stopped or failed row SHALL have **Open parts**, which opens the first **part** of the
-task, or gives the reason when the **result** does not open or is gone.
+task, or gives the reason when the **result** does not open, is gone or was replaced by another one of the same name.
 
 #### Scenario: Opening the parts from the queue
 
@@ -560,4 +607,14 @@ Given a task for part 2 is finished
 And the result was deleted
 When the user presses Open parts in the queue
 Then the app says that the result was deleted
+```
+
+#### Scenario: Open parts when another result has the name now
+
+```gherkin
+Given a task for part 2 is finished
+And another result with its record was put in the place of the result
+When the user presses Open parts in the queue
+Then the parts view does not open
+And the app says that the file was changed after it was made
 ```

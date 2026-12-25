@@ -97,8 +97,8 @@ requests of the API and the MCP server keep working.
 ### Modified Capabilities
 
 - `stress-placement`: the **stress button** and the **stress shortcut** also work in a **part**'s text box, by the
-  language of the **result** instead of the one in Style. A capital vowel after a style or speed mark counts as at a
-  sentence start.
+  language of the **result** instead of the one in Style. A capital vowel after a mark that changes the style or the
+  speed counts as at a sentence start.
 - `stress-marks`: the **stress accent** as ordinary text also covers a **part**'s text, which `speak-text.txt` does not
   hold and Generate does not send.
 - `stress-hint`: in the **parts view** the captions and the guide follow the language of the **result**.
@@ -108,14 +108,16 @@ requests of the API and the MCP server keep working.
 - Engine (Python, `engine/src/mimvox_engine/`): `tts.py` (original text of each cut, making **parts** again, joining),
   `results.py` (the record), `media.py` (deleting), `voices.py`. `licence.py` already has the rule for joined sound.
 - Protocol: new methods to read **parts**, make **takes** and save, and an optional field of `tts.generate` for the
-  places Normox reads differently; `docs/protocol/05-speech.md` and `06-results.md`.
+  places Normox reads differently. Other programs also see new fields in `outputs.list` and `tts.done` and a new event
+  when a **result** was deleted; `docs/protocol/05-speech.md` and `06-results.md`.
 - Saving of every **result** (`media.py`): a new one takes a name that no other **result** has, whatever its format.
-- `stress.rs`: the app reads a capital vowel after a style or speed mark as the engine does, a fault that is there today.
+- `stress.rs`: the app reads a capital vowel after such a mark as the engine does, a fault that is there today.
 - App (Rust): `crates/engine-client`, and in `crates/desktop/src/ui/` a new module for the **parts view**, `speak.rs`,
   `queue/` (a new kind of item), `playbar.rs`, `history.rs`, and `normox.rs`, `marks.rs` and `stress.rs`, of which the
   first two know only Speak's own text box today.
-- Disk: a folder for **takes** in the data folder, which grows until the user saves or deletes them. The Windows
-  uninstaller and the data folder's description in `docs/usage.md` have to know it.
+- Disk: a folder for **takes** in the data folder, which grows until the user saves or deletes them, and a small file for
+  edits that no engine has taken yet. The Windows uninstaller and the data folder's description in `docs/usage.md` have
+  to know both.
 - Texts and docs: labels in the 16 files of `crates/desktop/locales/`, `docs/usage.md`, `CHANGELOG.md` and the 15 files
   of `docs/changelog/`.
 - Licence: Commercial mode refuses something new, so the change goes through "Licence matters at each release" in

@@ -1,7 +1,7 @@
 | Term | Definition | Use When | Avoid |
 | --- | --- | --- | --- |
 | stress mark | A sign that tells the engine which vowel of a word is stressed: `+` before the vowel, an acute after it (U+0301, or a spacing `´` or `ˊ`), or a single capital vowel the engine reads as the stress. | Marking or reading stress in Ukrainian, Russian or Belarusian text. | "accent" alone; "plus" when any form is meant. |
-| stress accent | The acute (U+0301) after a vowel that the Stress action writes into the stored text; ordinary text once written. | Naming what the action adds. | "drawn accent"; calling a typed `+` an accent. |
+| stress accent | The acute (U+0301) after a vowel that the Stress action writes into the text it edits, Speak's stored text or the text of a part; ordinary text once written. | Naming what the action adds. | "drawn accent"; calling a typed `+` an accent. |
 | capital mark | A capital vowel that the engine reads as its word's stress once every `+` and acute is left out. | Deciding which capital the Stress action lowercases. | "capital" alone when a name or an all-caps word is meant too. |
 | secondary stress mark | A grave (U+0300) after a vowel that marks a compound word's secondary stress; the engine ignores it. | Words such as `а̀втомо̀того́нщих`. | Calling it a stress mark. |
 | main stress | The stress a word's stress mark sets; when the Stress action sets or moves a stress, it leaves at most one per word. | Contrasting with secondary stress or with variant stresses (`Фено́ме́н`). | "primary accent". |

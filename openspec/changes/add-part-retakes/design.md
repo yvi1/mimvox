@@ -10,6 +10,9 @@ Read in the code at `322a18ac`, checked again at `afadc207`, and deciding for th
 
 - The record has no model, speed, expressiveness, quality or voice match, and no original text per segment. Style and
   speed marks become fields of a segment and are not in its saved text.
+- `outputs.play` finds the playback WAV of a lossy **result** in `tmp/play` by the stem alone, so files of the same name in two
+  folders share it. `media.save_result` looks for a free name only for its own extension, and keeps a WAV when the encoder
+  fails. Requests of the app are handled side by side, and can overtake each other.
 - `speech_language` lets OmniVoice read when HolosTTS is not there, and `accent.choose` falls back to the voice's own
   accent. Both are silent for the request.
 - `results.record` never raises, and writes the licence in use at that moment. `licence.joined` gives none when one source
@@ -20,14 +23,14 @@ Read in the code at `322a18ac`, checked again at `afadc207`, and deciding for th
   by the time they were added.
 - `ui/normox.rs` (89 places) and `ui/marks.rs` (14) use `s.speak` directly, and `AppState` has one `normox`.
   `stress::target` takes the text as an argument already.
-- Rune gives what the list needs without a patch: `virtual_rows` builds only the rows on the screen, `on_scroll_offset`
-  reports the position, `Tx::scroll_center` brings a row by its key.
+- Rune gives what the list needs without a patch: `virtual_rows` builds the rows on the screen and two screens on each side,
+  `on_scroll_offset` reports the position, `Tx::scroll_center` brings a row by its key.
 - The player plays one track at a time, and the queue's autoplay starts the next item when a track ends.
 
 The interface follows the owner's mockup (`docs/superpowers/demo/owner-part-retakes/`) and the owner's answers in
 https://github.com/tarpetos/mimvox/issues/530. Specs: `specs/result-parts`, `specs/part-retakes`, `specs/retake-saving` and
 the changes to the three stress capabilities. ADR 0002 and ADR 0003 are in force; both hold here without a change. ADR 0004,
-0005 and 0006 come from this design.
+0005 and 0006 come from this design. The decisions below were corrected after a Codex review of the plan on 2026-12-25.
 
 ## Goals / Non-Goals
 
@@ -111,13 +114,14 @@ sequenceDiagram
   V->>V: ask when there are unmade edits
   V->>P: parts.save(path, output_format)
   P->>P: mode, licences of the chosen takes
-  P->>O: new file with its tag
+  P->>O: new file under a temporary name, with its tag
   P->>O: new record
+  P->>O: the file gets its name
   alt both are on disk
     P->>D: delete the takes of the first result
     P-->>V: the new result
   else one failed
-    P->>O: remove the new file
+    P->>O: remove what was written
     P-->>V: why; nothing else changed
   end
 ```
@@ -128,51 +132,68 @@ sequenceDiagram
 
 ### D1. The record says how each part was made
 
-`results.record` gets two additions; `version` stays 1, and every field of today keeps its name and meaning.
+`results.record` gets these additions; `version` stays 1, and every field of today keeps its name and meaning.
 
 - `settings`: `model` (the backend that spoke, `holos` included), `speed`, `expressiveness`, `quality`, `voice_match`,
-  `accent`, `native_voice` and `converter`, all as used after every fallback.
+  `accent`, `native_voice` (the clip that spoke, not "auto") and `converter`, all as used after every fallback.
+- `sha256` of the **result**'s file. It tells whether the file is still the one that the record describes, and it is the
+  identity of the **result** in every request of D4. A path alone can name another file later.
 - In each entry of `segments`: `original` (text with marks), `pieces` when Normox changed something, `style`, `speed`,
-  `paragraph` (one ends after it), `samples` (`[from, to]` at 44.1 kHz), `voice` (the **voice fingerprint**) and
-  `mark_added` when the engine repeated a mark (D2).
+  `paragraph` (one ends after it), `samples` (`[from, to]` at 44.1 kHz), `voice` (the **voice fingerprint**), `mark_added`
+  when the engine repeated a mark (D2) and `licence` when the **part** was made under another licence than the file as a
+  whole (D7).
+- `remade` in a **result** that saving made: how many **parts** were made again, for its card.
 
 A **result** can be opened when it has `settings` and every segment has `original`. *Rejected: a second file beside the
-record*, which can get lost alone. *Rejected: a list `parts` beside `segments`*, as the two could disagree.
+record*, which can get lost alone. *Rejected: a list `parts` beside `segments`*, as the two could disagree. *Rejected: comparing
+the length of the file with the record*: another file can be as long.
 
 ### D2. Original texts are found by walking the spoken text after the cut
 
-`segment_text` stays as it is. A new pure function `originals(pieces, segments)` walks the spoken text once and takes from
-it the letters and signs of each segment, skipping white space and the marks that `marks.runs` took out. What lies between
-the end of one segment and the end of the next is the text of the next, so no word is lost and a mark goes with the words
-after it. Positions go back to the original text through `pieces`.
+`segment_text` stays as it is. A new pure function `originals(pieces, segments)` walks the NFC text that was cut and finds the
+letters and signs of each segment in it, in order. Everything between the end of one segment and the end of the next is the
+text of the next one, and what follows the last segment belongs to the last. So nothing of the text is lost.
 
-- `pieces` has the form that `text.normox` answers: `[{"text": "До реки "}, {"text": "пять километров", "was": "5 км"}]`.
-  With `normox: true` the engine has them itself. The app sends them in a new optional field `spoken_pieces` of
-  `tts.generate`, made from its marks. Without it, and with a `spoken` that differs, the spoken words are the original.
-- A place that the cut goes through is recorded as its spoken words in both **parts**.
+- In the text but not in a segment can be: white space, style and speed marks, marks that the model does not read, and a
+  run of signs without a letter before a mark (`🙂 [whisper]`), which `marks.runs` drops. The walk passes over exactly these.
+  Sound marks are compared without their case, as `[LAUGH]` is spoken from `[laugh]`.
+- Positions go back to the original text through `pieces`, which has the form that `text.normox` answers:
+  `[{"text": "До реки "}, {"text": "пять километров", "was": "5 км"}]`. With `normox: true` the engine has them itself. The app
+  sends them in a new optional field `spoken_pieces` of `tts.generate`, made from its marks.
+- Two cases have no original text and are written into the spec: a place that the cut goes through is recorded as its
+  spoken words in both **parts**, and a program that sends `spoken` without `spoken_pieces` gets its spoken words as the text.
 - When a style or speed acts on a segment whose slice has no such mark, the mark is put before it, with `mark_added`.
-- The walk compares NFC text. If a segment is not found, the spoken words are recorded for the whole **result** and the log
-  says so: the **result** still opens.
+- Each slice is then checked: cut on its own, it must give the letters, the style and the speed of its segment. A **part** that
+  fails gets its spoken words behind its marks, and the log says so. The other **parts** keep their original text.
 
 *Rejected: carrying positions through `segment_text`*, which joins, trims and re-cuts strings in many places. *Rejected: a
 diff of the two texts*, which guesses.
 
 ### D3. The engine keeps takes in `<data>/takes/<stem of the result>/`
 
-One WAV (44.1 kHz, 16 bit, tagged) for each **take**, and `state.json` with, per **part**, the **takes** (text, pieces,
-segments, licence label or none, **voice fingerprint**, played, `made_for`), the chosen one and the **unmade edit**. It also
-holds `created` of the record, so that another **result** with the same name never gets them.
+One WAV (44.1 kHz, 16 bit, tagged) for each **take**, and `state.json` with the `sha256` of the **result** and, per **part**, the
+**takes** (text, pieces, segments, licence label or none, **voice fingerprint**, played, `sha256` of the WAV), the chosen one,
+the **unmade edit**, and the ids of what was sent and answered (D5).
 
-- The state names files without their folder, so that it still fits after the data folder was moved.
+- The state names files without their folder, so that it still fits after the data folder was moved. A folder whose
+  `sha256` is not the one in the record belongs to an older **result** of the same name and is deleted.
 - One writer: `parts.py`, under a lock per **result**, by a temporary file and a rename. The sound is written before the
   state names it; a file that the state does not name is removed at the next write.
-- The app sends choice, played marks and edits with `parts.note`, edits a second after the last key and when the view
-  closes, the app quits or a **part** is sent.
-- `outputs.delete` removes the folder of a **result**. At start the engine removes folders whose record is gone, only after
-  `outputs/` could be listed.
+- The app has one outbox per **result**. It sends one change at a time, in the order of the user's actions, and the next one
+  after the answer. A note holds the whole **unmade edit** or choice of a **part**, not a step, so sending it again after a
+  restart of the engine does no harm.
+- An edit goes into the outbox a second after the last key. Choosing, deleting, sending and saving end that wait: they
+  put the edit before themselves, or drop it when the action does away with it. So no late edit comes back.
+- `parts.note` works in every mode and for a **result** that does not open: it holds no sound. A change of the mode, a move of
+  the data folder and quitting wait until the outbox is empty and no **result** is being saved; quitting waits at most two
+  seconds. While no engine runs, nothing waits for it: the outbox goes on with the next engine. A crash can lose the last
+  second of typing.
+- `outputs.delete` removes the folder of a **result**. At start, and only after `outputs/` could be listed, the engine removes
+  the folders whose file or record is gone and finishes a save that was cut off (D6).
 
 *Rejected: `outputs/`*, which users open and copy. *Rejected: `tmp/`*, emptied at each start. *Rejected: state in the app*,
-since the engine has to refuse Personal **takes** (D7) and delete them with their **result**.
+since the engine has to refuse Personal **takes** (D7) and delete them with their **result**. *Rejected: numbers on the
+changes*, so that the engine drops the late ones: it would drop an edit that saving overtook.
 
 ### D4. Six methods in a new module `parts.py`
 
@@ -186,54 +207,90 @@ since the engine has to refuse Personal **takes** (D7) and delete them with thei
 | `parts.save` | The new **result** (D6). |
 
 They are marked `internal` in `crates/api/openapi/methods.json`, so `POST /rpc` and MCP refuse them, as they do the
-receivers' methods. `outputs.list` gets two fields for the card: `parts` (`ok`, or why not) and `takes` (how many **parts**
-have new ones).
+receivers' methods. Every request names the path and the `sha256` of the **result**, and is refused with `result_gone` or
+`result_changed` when these do not fit.
+
+The events of `parts.make` do reach other programs through `GET /events`, as those of every job of the app do. They hold the
+path of the **result**, the numbers of **parts** and **takes** and a reason, never a text or the path of a **take**; the folder
+`takes/` is not served.
+
+`outputs.list` gets three fields for the card: `parts` (`ok`, or why not), `takes` (how many **parts** have new ones) and `remade`.
+Every answer and event of `parts.*` brings the first two as well. The app puts them on a card that it shows already, which
+`history::apply` does not do today, and after a change of the mode it asks again for as many **results** as it had loaded. The
+Personal label of a saved **result** comes from the answer of `parts.save`, not from the mode.
 
 ### D5. A retake task is a job kind of the queue that shortens as it goes
 
-- New `Kind::Takes` with its `Maker` in `ui/parts/turn.rs`. `params` hold the path, a task id and the **parts** with their
-  texts as sent. A second press while the item waits adds to its `params`; the item keeps its time and so its place in the
-  order that it shares with the jobs of other programs.
-- Each `parts.made` takes its **part** off `params`, so Stop, a failure or a restart leaves exactly what is missing.
-- The engine writes the task id into the **take** (`made_for`) and skips a **part** that has one for this task. That closes
-  the gap between the engine's write and the app's.
-- `Maker` gets a flag for kinds that go on by themselves: such an item comes back as Waiting, not under Paused. `not_again`
-  says to use **Open parts**.
+- New `Kind::Takes` with its `Maker` in `ui/parts/turn.rs`. `params` hold the `sha256` of the **result** and the **parts** that are
+  still to be made, each with its text as sent and an id of its own. A second press while the item waits adds to its
+  `params`; the item keeps its time and so its place in the order that it shares with the jobs of other programs.
+- What the row shows stays when `params` shrink: `about` holds the name of the **result**, all **parts** that were sent and how
+  many. The path is in `source` and in `params.path`, which a move of the data folder changes already.
+- Each `parts.made` or `parts.skipped` takes its **part** off `params`, so Stop, a failure or a restart leaves exactly what is
+  missing.
+- The state keeps each id with its answer, **take** or reason, as long as the folder is there. `parts.make` gives the same answer
+  again for an id that it knows, also when the user deleted the **take** since. This closes the gap between the engine's write
+  and the app's. A new press has a new id, so the same **part** can be sent again while the rest of its task waits.
+- Before each write `parts.make` looks, under the lock, whether file and record are still there. If not, it writes nothing
+  and ends with `result_gone`, whoever deleted them; the app then closes the view and takes the item out.
+- `Maker` gets a flag for kinds that go on by themselves: such an item comes back as Waiting, not under Paused. What it says
+  about Try again becomes one of three: offered, refused with a reason, or not shown. A **retake task** shows **Open parts**.
 - `_generate` is split: speaking a list of segments into marked chunks becomes a function that both callers use, with the
   lanes, the converters and the watermark unchanged. A retake is never `first`: the 16 steps of a first segment only serve
   a quick start of the sound.
-- A changed text is cut by `segment_text(..., fixed=LATER_TOKENS)`: up to the size of a normal **part**, without the short
-  first segments that streaming needs. An unchanged text keeps the cut it has.
+- An unchanged text is spoken from the record and keeps its cut. A changed one is cut by `segment_text(..., fixed=LATER_TOKENS)`:
+  whole up to the size of a later **part**, without the short first piece that Speak makes to start playing sooner. The user
+  chose this over Speak's own cut: the rhythm stays nearer to that of the **original take**.
 
 *Rejected: one queue item for each **part***, which the owner did not want and which fills the list. *Rejected: `tts.generate`
-with a flag*: its answer, events and saved file are all different.
+with a flag*: its answer, events and saved file are all different. *Rejected: the id of the task in the **take***: it takes a second
+press for a repeated one, and is lost with a deleted **take**.
 
 ### D6. Saving cuts in the middle of pauses and joins samples
 
-- The first file is read as 44.1 kHz 16-bit samples: a WAV directly, any other format through its playback WAV. It is cut in
-  the middle of each pause, at the places `samples` gives. Untouched neighbours are copied with the pause between them, as
-  one piece, and nothing is scaled, so a WAV stays the same sample by sample. A few milliseconds by which a codec shifts
-  the sound fall into silence.
+What it joins:
+
+- Each source is read once and used as read. The file of the **result** is copied to a folder of its own in `tmp/`; the copy has
+  to fit `sha256`, and a lossy one is decoded from this copy, never taken from `tmp/play`. The **takes** are compared with
+  theirs in the same way. A **take** that does not fit is named, and can only be deleted.
+- The sound is 44.1 kHz with 16 bit. It is cut in the middle of each pause, at the places `samples` gives. Untouched neighbours
+  are copied with the pause between them, as one piece, and nothing is scaled, so a WAV stays the same sample by sample. The
+  last **part** goes to the end of the sound: a decoder can move it by some milliseconds.
 - A **take** goes between the halves of the pauses that were around the first one. Nothing is marked again: every piece has
   its mark.
-- Before cutting, the length of the file is compared with the record: exact for a WAV, within 100 ms for others. Else the
-  file was changed after it was made, and nothing opens or saves.
-- Saving runs under `aio.finish_or_stop`, as every saved result does since #533: a stop of the engine ends it or leaves
-  nothing behind.
-- `media.save_result` gets the tag of the joined licences. `results.record` gets the licence instead of reading the mode,
-  and a strict form that raises. If the record cannot be written, the new file and its playback WAV are removed. The
-  **takes** go last.
+- The new text is that of the pieces. A mark with `mark_added` is left out only behind the piece that it was cut from; behind
+  another **take** it stays, or a whispered **part** would lose its whisper. A **take** without a mark in the middle of a whispered
+  sentence cannot be told in the joined text; the text of the **part** does tell it.
 
-*Rejected: cutting at the rounded times of the record*, which can lose the first half millisecond of a word. *Rejected:
-making a crossfade*: there is silence at every join.
+How it gets on disk (`media.save_result` is split for this into making the file and giving it its name):
+
+1. A name is taken that no file has under any extension, no record and no playback WAV, and it is held for this **result** until
+   its record is there; `state.json` notes it. Speak and Edit take their names in the same way: two **results** of one second
+   could share one before.
+2. The file is made under a temporary name in the chosen format, with the tag of the joined licences. For **parts** there is no
+   fallback to WAV: when the encoder fails, the app says so and the **takes** stay. The user chose this.
+3. The record is written, strictly, with its `licence` and `sha256`.
+4. The file gets its name. This one rename makes the **result**: a record without a file is not listed.
+5. The **takes** are deleted.
+
+An error or a cancel before step 4 removes what was written; saving runs under `aio.finish_or_stop`. After a kill, the next
+start reads the note: with the file in place it does step 5, else it removes the record and the temporary file.
+
+`parts.play`, `parts.delete_take` and `parts.save` take the lock of the **result**, so each sees one state. *Rejected: cutting at the
+rounded times of the record*, which can lose the first half millisecond of a word. *Rejected: making a crossfade*: there is
+silence at every join.
 
 ### D7. The engine decides about licences, three times
 
 | When | Check |
 | --- | --- |
-| `parts.open` | `licence.check_file` on the file; in Commercial mode also every **take** without a licence. |
+| `parts.open` | `licence.check_file` on the file; in Commercial mode also every **take** without a licence, chosen or not. |
 | `parts.make` | The same, and `voices.check_commercial` and `backend.check_allowed`. The **take** records the licence in use. |
-| `parts.save` | The same. The licence is `licence.joined` of the **chosen takes**; for an **original take** it is that of the first file. |
+| `parts.save` | That of `parts.open`, not that of `parts.make`: saving speaks nothing, so a missing voice or model does not matter. |
+
+The licence of the new **result** is `licence.joined` of the **chosen takes**. For an **original take** it is the `licence` of its
+segment, and that of the first file when it has none. The new record keeps the licence of each **part** when they differ.
+Otherwise a **part** made under one licence would carry the other one on after the **part** that brought it was replaced.
 
 The reasons are `personal_file` and the new `personal_takes`. The app greys out from `outputs.list` and shows the engine's
 sentence. A mode change restarts the engine: when it is ready again, an open view asks `parts.open` anew and closes if it is
@@ -242,18 +299,30 @@ refused. A running **retake task** holds the mode change back as a Design take d
 ### D8. Nothing speaks in the place of what is missing
 
 `parts.make` takes the backend by the recorded name and refuses when it, the converter or the native clip is not there or
-not allowed. It does not go through `speech_language`, whose fallbacks fit a new text only. The **voice fingerprint** is a
-short hash of the reference clip that spoke and of the trained model, cached by path, size and time. When it differs from
-the recorded one, `parts.open` says so. *Rejected: `trained_at`*: replacing the sample does not change it, and moving the
-data folder must not count as a change.
+not allowed. It looks for the native clip by its recorded name first, since `accent.pick_native` takes another one silently.
+It does not go through `speech_language`, whose fallbacks fit a new text only.
+
+The **voice fingerprint** is a short hash of everything the voice went in by: the clip that spoke; the user's clip, when the
+zero-shot converter took the timbre from it; the trained model and its index, when RVC converted. What was there but not
+used does not count. Each file is hashed once and cached by path, size and time. When the fingerprint differs from the recorded
+one, `parts.open` says so. *Rejected: `trained_at`*: replacing the sample does not change it, and moving the data folder must not
+count as a change.
 
 ### D9. The engine builds the track, so the player stays as it is
 
-Play all and Play from here ask `parts.play` for one WAV in `tmp/play` and play it as one track. The list shows the **part**
-at the player's position from the times in the answer, and a **take** counts as played when the position reaches it. So
-Loop, seeking and the queue's autoplay work by their own rules, and nothing can start between two **parts**. With no
-**changed part** the file of the **result** itself plays from an offset. *Rejected: a playlist of parts in the player*, which
-needs new rules for autoplay, Loop and the live track.
+Play all and Play from here ask `parts.play` for one WAV in `tmp/play` with the **parts** of this run and nothing else, and play it
+as one track. So Loop repeats the run, the seek bar cannot leave it, and nothing can start between two **parts**. Only Play all
+without a **changed part** needs no WAV of its own: it plays the file of the **result**.
+
+- The list shows the **part** at the player's position, from the times in the answer.
+- A **take** counts as played when the player plays inside it. Dragging the seek bar over it, or a pause there, does not count.
+- While the answer is on its way, `listen::held` holds the queue's autoplay, as it does for a chapter. An answer that comes after
+  another choice, a deletion or the end of the view is dropped.
+- Deleting a **take** stops a track that has it.
+- The last track of `parts.play` is deleted when the next one is made.
+
+*Rejected: a playlist of parts in the player*, which needs new rules for autoplay, Loop and the live track. *Rejected: an offset
+into the whole track*: Loop starts at its beginning.
 
 ### D10. The parts view is its own module, and tools act on the edited text box
 
@@ -263,6 +332,13 @@ needs new rules for autoplay, Loop and the live track.
   `AppState::text_box()` gives the one on the screen with its language, model and stress reading: Style's for Speak, the
   **result**'s for a **part**. `normox.rs`, `marks.rs` and the **stress button** read it instead of `s.speak`. Only Speak's
   box is saved to `speak-text.txt`.
+- A `TextBox` also has its own open request to Normox. An answer goes to the box that asked, also when another one is on the
+  screen, and is dropped when that box is gone. A Generate that waits for Normox when the view opens goes on: the user
+  pressed it before.
+- While the view is open, `speak::settle` does not ask for the language of Speak's text, which it does after each restart of the
+  engine.
+- The mirror of the engine's capital rule (ADR 0003) learns that a style or speed mark begins a new piece: in
+  `[slow] МінОборони` the engine reads the inner capital as a stress, the app does not. The shared cases get such texts.
 - This refactoring comes first and changes no behaviour: the tests of Speak pass before and after it.
 
 *Rejected: putting the text of a **part** into `s.speak.text` while the view is open*. It is less work, but one missed place
@@ -270,18 +346,25 @@ overwrites the user's saved text.
 
 ### D11. The list and its scale
 
-Rows are `virtual_rows` keyed by the number of the **part**. The scale is an element of its own beside a viewport without a
-bar: `on_scroll_offset` moves its thumb, dragging sets the offset, and a mark brings its row by key. All closed rows have
-one height, so the place of a mark follows from its number and the height of the open row. Marks nearer than 4 px are drawn
-as one. Marks are not in the Tab order; the counts and the list reach the same places.
+Rows are `virtual_rows` keyed by the number of the **part**, with Rune's usual reserve of two viewports on each side. That reserve
+is what Tab and a screen reader go on into, so it stays; a row that has the focus is kept too. With 1,000 **parts** some tens of
+rows are built. The scale is an element of its own beside a viewport without a bar: `on_scroll_offset` moves its thumb, dragging
+sets the offset, and a mark brings its row by key. All closed rows have one height, so the place of a mark follows from its
+number and the height of the open row; when an open row is closed outside the screen, its height is set back at once. Marks
+nearer than 4 px are drawn as one. Marks are not in the Tab order; the counts and the list reach the same places.
 
 ### D12. Acceptance tests run the real rules on a fake voice
 
-The driver's fake engine answers `parts.*`, `outputs.*` and the record of `tts.generate` with the engine's own `parts.py`
-and `results.py`, and fakes only the speech: a tone whose length and pitch follow from the text. So the scenarios check the
-rules that ship, for the app and for files alike, and a scenario can compare sound. It needs the engine's Python (`uv`, test
-group), which `engine_forms.py` uses already. *Rejected: a second implementation in the fake engine*, which would only test
-itself. This part stays in the fork.
+The driver's fake engine hands `tts.generate`, `parts.*`, `outputs.*` and `text.normox` to the engine's own handlers, so `_generate`
+chooses the settings and `results.py` writes the record. Only what needs a model is replaced, at the edge of the engine: the
+speech backend is a tone whose length and pitch follow from the text, the converters copy, and Normox's model is a small table
+("5 км" is "пять километров"). So the scenarios check the rules that ship, for the app and for files alike, and a scenario can
+compare sound. It needs the engine's Python (`uv`, test group), which `engine_forms.py` uses already; the modules import without
+a GPU and without models.
+
+The driver opens no sound device today. It gets an `audio` module of its own with the interface of the app's, on a clock that
+the scenario moves, and settles the player, Results and the queue as the app does. *Rejected: a second implementation in the fake
+engine*, which would only test itself. This part stays in the fork.
 
 ## Risks / Trade-offs
 
@@ -289,12 +372,18 @@ itself. This part stays in the fork.
   running it twice before the PR; if one repeats itself, give `parts.make` a seed from the **take**.
 - [A **take** differs in pace or loudness from its neighbours] → listen before the PR, in Russian and English, with a trained
   and an untrained voice. The same holds between the **parts** of any **result** today.
-- [The walk of D2 fails on an odd text] → a property test over random texts, marks and scripts, and the fallback to spoken
-  words.
+- [The walk of D2 fails on an odd text] → a property test over random texts, marks and scripts, the check of each slice, and the
+  fallback to spoken words for that **part** alone.
 - [The refactoring of D10 breaks Speak] → it is a step of its own, without a change of behaviour, reviewed before anything
   builds on it.
-- [Codecs shift or pad the sound] → a test for each format of `formats.list` that cuts and joins; formats that fail the
-  length check open with the reason.
+- [Codecs shift or pad the sound] → a test for each format of `formats.list` that cuts and joins a sound with a clear end, once
+  freshly decoded and once after it was played.
+- [A tag editor changes the file of a **result**, so that `sha256` does not fit] → it does not open, with the reason. Accepted: the
+  engine cannot tell this from another sound.
+- [The change of names and saving in `media.save_result` touches Speak and Edit] → their tests stay as they are, and get one for
+  two **results** in one second.
+- [A long run needs much memory, as the player loads a whole track] → the same as playing a long **result** today; measured with
+  1,000 **parts**.
 - [`takes/` grows] → it is deleted on save, with the **result** and for lost **results**; `docs/usage.md` names it.
 - [Large records slow down `outputs.list`, which reads each one] → measure with 50 **results** of 1,000 **parts**.
 - [In Commercial mode, Personal **takes** are deleted one by one in Personal mode] → accepted for the first version.
@@ -312,4 +401,4 @@ itself. This part stays in the fork.
 ## Open Questions
 
 - None that blocks. In-force ADRs need no change: ADR 0003 covers stress marks in a **part** because the engine reads its
-  text in the same way, and ADR 0002 holds with the extension of D12.
+  text in the same way, and D10 brings the mirror nearer to it; ADR 0002 holds with the extension of D12.

@@ -36,7 +36,8 @@ From a wrong **part** to a better **take** (`part-retakes`):
   **retake task** at the end of the queue; **parts** sent while a task of the same **result** still waits join it. The
   task keeps the texts as they were at the press, and its **parts** are locked until they are made. The user can leave
   the view.
-- A text of any length, with any marks, is cut as Speak cuts any text, and the pieces become one **take**.
+- A changed text that is no longer than a usual **part** is spoken in one piece. A longer one, or one with several paragraphs,
+  styles or speeds, is cut in pieces that become one **take**.
 - A stopped or failed task keeps the **takes** it made, and its other **parts** are ticked again. A task cut off by closing
   the app or by an engine that stopped goes on with the **parts** it has not made.
 - A new **take** becomes the **chosen take** and is marked as new until it is played. It does not play by itself. Each
@@ -66,11 +67,13 @@ A new **result** (`retake-saving`):
 - Saving needs a **changed part** and no **retake task** of this **result** under way. With **unmade edits** the app
   first says how many **parts** have them and offers to save without them or to go back.
 - Only when the new file and its record are on disk are the first **result**'s **takes** and **unmade edits** deleted.
-  If saving fails, everything stays and the app says why. The first **result**'s file never changes.
+  If saving fails, also because the format cannot be made, everything stays and the app says why. The first **result**'s
+  file never changes.
 
 Stress in a **part** whose language is a **stress language**: the **stress button** and **stress shortcut** work in its
 text box (`stress-placement`), a **stress accent** there is ordinary text (`stress-marks`), and the **stress hint**, the
-**action line** and the guide follow the language of the **result** (`stress-hint`).
+**action line** and the guide follow the language of the **result** (`stress-hint`). A word after a style or speed mark begins
+a sentence for the engine, and the **Stress action** now knows it, in Speak's own text box too (`stress-placement`).
 
 Not in this change: a cut inside a **part** (one word, or one sentence of several); another voice or model for one
 **part**; adding, deleting or moving **parts**; Book chapters, Design takes and Edit's **results**; new actions in the
@@ -94,7 +97,8 @@ requests of the API and the MCP server keep working.
 ### Modified Capabilities
 
 - `stress-placement`: the **stress button** and the **stress shortcut** also work in a **part**'s text box, by the
-  language of the **result** instead of the one in Style.
+  language of the **result** instead of the one in Style. A capital vowel after a style or speed mark counts as at a
+  sentence start.
 - `stress-marks`: the **stress accent** as ordinary text also covers a **part**'s text, which `speak-text.txt` does not
   hold and Generate does not send.
 - `stress-hint`: in the **parts view** the captions and the guide follow the language of the **result**.
@@ -105,6 +109,8 @@ requests of the API and the MCP server keep working.
   `results.py` (the record), `media.py` (deleting), `voices.py`. `licence.py` already has the rule for joined sound.
 - Protocol: new methods to read **parts**, make **takes** and save, and an optional field of `tts.generate` for the
   places Normox reads differently; `docs/protocol/05-speech.md` and `06-results.md`.
+- Saving of every **result** (`media.py`): a new one takes a name that no other **result** has, whatever its format.
+- `stress.rs`: the app reads a capital vowel after a style or speed mark as the engine does, a fault that is there today.
 - App (Rust): `crates/engine-client`, and in `crates/desktop/src/ui/` a new module for the **parts view**, `speak.rs`,
   `queue/` (a new kind of item), `playbar.rs`, `history.rs`, and `normox.rs`, `marks.rs` and `stress.rs`, of which the
   first two know only Speak's own text box today.

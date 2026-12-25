@@ -132,3 +132,27 @@ And the caret is just before the "о" of "замок"
 When the user presses the stress shortcut
 Then the text box of part 1 holds "Висел замо́к."
 ```
+
+### Requirement: Capitals count only where the engine reads them
+Whether a capital vowel is a **capital mark** SHALL follow the engine's rule. The **Stress action** SHALL NOT change the
+case of a capital the engine does not read as a stress: a name such as `МінОборони` in mid-sentence, or any letter of an
+all-caps **word**. At a sentence start the engine reads such a capital as the stress, and the action treats it so. A style or
+speed mark begins a new piece of speech, so a **word** right after it is at a sentence start too.
+
+#### Scenario Outline: Capitals in names and all-caps words
+
+```gherkin
+Given the Speak language is <language>
+And the text box holds "<before>"
+And the caret is just before the <vowel> of "<word>"
+When the user presses the stress button
+Then the stored text is "<after>"
+
+Examples:
+  | language  | before                        | vowel | word       | after                          |
+  | Ukrainian | Лист від МінОборони.          | "і"   | МінОборони | Лист від Мі́нОборони.          |
+  | Ukrainian | МінОборони повідомило.        | "і"   | МінОборони | Мі́ноборони повідомило.        |
+  | Russian   | ЗАМОК                         | "А"   | ЗАМОК      | ЗА́МОК                         |
+  | Ukrainian | [slow] МінОборони повідомило. | "і"   | МінОборони | [slow] Мі́ноборони повідомило. |
+  | Ukrainian | Лист від [slow] МінОборони.   | "і"   | МінОборони | Лист від [slow] Мі́ноборони.   |
+```

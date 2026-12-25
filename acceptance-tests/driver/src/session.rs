@@ -102,7 +102,8 @@ impl Driver {
     pub fn settle(&mut self) -> Result<(), String> {
         self.frames();
         for _ in 0..8 {
-            self.rt.update_if(|s, _| crate::ui::speak::settle(s));
+            // `|`, not `||`: the queue starts what Generate added even when Speak changed something.
+            self.rt.update_if(|s, _| crate::ui::speak::settle(s) | crate::ui::queue::settle(s));
             self.engine.sync(&mut self.rt)?;
             self.frames();
             if !self.engine.take_delivered() {

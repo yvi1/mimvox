@@ -12,8 +12,9 @@ publish = false
 [workspace]
 
 [features]
-default = ["self-update"]
+default = ["self-update", "receivers"]
 self-update = ["dep:cargo-packager-updater"]
+receivers = ["dep:mimvox-receivers"]
 
 # The app's `appstore` and `licence-dev` features are not mirrored; its sources still name them.
 [lints.rust]
@@ -24,10 +25,11 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "2c23e0a197e7024dfa247
 mimvox-engine-client = { path = "../../crates/engine-client" }
 mimvox-api = { path = "../../crates/api" }
 mimvox-licence = { path = "../../crates/licence" }
+mimvox-receivers = { path = "../../crates/receivers", optional = true }
 tokio = { version = "1.54", features = ["rt-multi-thread"] }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 sys-locale = "0.3"
 toml = "0.8"
 dirs = "6"
@@ -43,7 +45,7 @@ unicode-normalization = "0.1"
 unicode-general-category = "1.1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -52,6 +54,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+zbus = "5.19"
 
 # The root manifest's patches, with their paths moved to the driver's place.
 [patch."https://github.com/anomalyco/rune"]

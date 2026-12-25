@@ -13,7 +13,7 @@ tools: Read, Write, Edit, Bash, Grep, Glob, Skill, mcp__context7__resolve-librar
 skills:
   - test-driven-development
   - spec-as-source
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: high
 color: blue
 ---

@@ -1,7 +1,7 @@
 ---
 name: code-reviewer
 description: |
-  FALLBACK code reviewer on Claude Opus 5.5 at max effort. The code-reviewer
+  FALLBACK code reviewer on Claude Opus 5.6 at max effort. The code-reviewer
   role normally runs as an Orca worker on Codex (gpt-6.3-astra), started by
   the main agent through the Orca orchestration skill, as the apply guidance
   in openspec/config.yaml says. Do not use this subagent for a group review,
@@ -46,7 +46,7 @@ skills:
   - spec-as-source
   - acceptance-test-authoring
   - test-driven-development
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: max
 color: red
 ---

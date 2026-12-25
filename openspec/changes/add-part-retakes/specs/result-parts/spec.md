@@ -28,7 +28,7 @@ Examples:
   | setting            | value   |
   | the Speak language | Russian |
   | the speed          | 0.9     |
-  | the expressiveness | 1.1     |
+  | the expressiveness | 0.6     |
   | the quality        | fast    |
   | the voice match    | 0.7     |
 ```
@@ -45,8 +45,10 @@ Then its Parts button is on
 For each **part** the record SHALL hold, beside the spoken words and the times it holds today: the original text as the user
 wrote it, with its marks; its style and speed; the places that Normox reads differently, with their words; and whether a
 paragraph ends after the **part**. When one style or speed mark acts on several **parts**, the original text of each SHALL
-begin with that mark, so that the text of a **part** alone says how it is spoken. The original texts together SHALL lose no
-word of the text the user sent.
+begin with that mark, so that the text of a **part** alone says how it is spoken. The original texts together SHALL hold
+everything of the text the user sent, signs and marks included. Two cases have no original text of their own, and there the
+spoken words SHALL be the text of the **part**: a place that Normox reads differently and that Speak cuts in two, and spoken
+words that a program sends without saying which places they stand for.
 
 #### Scenario: A style mark stays with its part
 
@@ -68,6 +70,17 @@ Then the original text of each of its parts begins with "[whisper]"
 And each of its parts records the style "whisper"
 ```
 
+#### Scenario: Signs and marks at the edges are kept
+
+```gherkin
+Given a model that whispers
+When the engine speaks "🙂 [whisper] Не шуми. До реки 5 км. [slow]"
+Then the result records these parts
+  | original text          | spoken words   | style   |
+  | 🙂 [whisper] Не шуми.  | Не шуми.       | whisper |
+  | До реки 5 км. [slow]   | До реки 5 км.  | none    |
+```
+
 #### Scenario: A number that only the speech says in words
 
 ```gherkin
@@ -76,6 +89,22 @@ When the user generates speech from "До реки 5 км."
 Then part 1 records the original text "До реки 5 км."
 And part 1 records the spoken words "До реки пять километров."
 And part 1 records that "5 км" is read "пять километров"
+```
+
+#### Scenario: Spoken words that a program sends alone
+
+```gherkin
+Given a program sends the text "До реки 5 км." with the spoken words "До реки пять километров."
+When the engine speaks it
+Then part 1 records the original text "До реки пять километров."
+```
+
+#### Scenario: A highlighted place that is cut in two
+
+```gherkin
+Given Normox highlights a number whose words Speak cuts in two parts
+When the user generates speech
+Then each of the two parts records its own spoken words as its original text
 ```
 
 #### Scenario: Paragraphs are recorded
@@ -120,7 +149,7 @@ In Commercial mode a **result** made without a licence SHALL NOT open as **parts
 **takes** for it and to save it. When the mode changes to Commercial while such a **result** is open, its **parts view**
 SHALL close with the reason, and its **takes** and **unmade edits** SHALL stay. The licence of a **result** SHALL be read as
 the export reads it: from the file's own tag first, then from its record. A **result** made under a licence SHALL open in
-both modes.
+both modes, unless it has **takes** made without one (`part-retakes`).
 
 #### Scenario Outline: The mode and the licence decide
 
@@ -161,7 +190,8 @@ And the new take of part 2 is there again in Personal mode
 The **parts view** SHALL show in place of Speak's text box and SHALL list every **part** in order with its number, a play
 button, the original text of its **chosen take** and its length. One **part** at most SHALL be open at a time. Closing the
 view SHALL bring back Speak's text, its caret and its undo steps unchanged. While the view is open, nothing SHALL send
-Speak's hidden text. Opening the **parts** of another **result**, or a queue item with **Open in Speak**, SHALL close the
+Speak's hidden text to the engine, a restart of the engine included. Only what the user started before SHALL go on: a Generate
+that waits for Normox, and an answer of Normox, which SHALL change the text that it was asked for and no other. Opening the **parts** of another **result**, or a queue item with **Open in Speak**, SHALL close the
 view and lose nothing of it. A sound that plays when the view opens SHALL go on.
 
 #### Scenario: Speak's text comes back as it was
@@ -180,6 +210,28 @@ Given the text box holds "Новый текст."
 And the parts of a result are open
 When the user presses Ctrl+Enter
 Then nothing is added to the queue
+```
+
+#### Scenario: A restarted engine does not get the hidden text
+
+```gherkin
+Given the text box holds "Новый текст."
+And the parts of a result are open
+When the engine stops and starts again
+Then the engine is not asked about "Новый текст."
+```
+
+#### Scenario: An answer of Normox goes to the text it was asked for
+
+```gherkin
+Given the Speak language is Russian
+And the text box holds "До реки 5 км."
+And the user pressed Replace in Normox and the engine has not answered
+When the user opens the parts of a result
+And the engine answers
+Then no part is ticked
+When the user goes back to the text
+Then the text box shows "До реки пять километров."
 ```
 
 #### Scenario: One part is open at a time
@@ -204,8 +256,8 @@ Then part 2 still has the unmade edit "Замо́к."
 The play button of a **part** SHALL play its **chosen take**. With no **part** open, **Play all** SHALL play the **chosen
 takes** of all **parts** from the first one, with the pauses of the **result**. With a **part** open the button SHALL read
 **Play from here** and SHALL start one **part** before the open one, or with the open one when it is the first. The list
-SHALL show which **part** plays. The queue's autoplay SHALL start nothing between two **parts**, and with **Loop** on the
-whole run SHALL repeat, not its first **part**.
+SHALL show which **part** plays. The seek bar SHALL hold the **parts** of the run and no other. The queue's autoplay SHALL start
+nothing between two **parts**, and with **Loop** on the whole run SHALL repeat, from the **part** it started with.
 
 #### Scenario Outline: Where playing starts
 
@@ -232,6 +284,16 @@ When the user presses "Play from here"
 Then the new take of part 3 plays between part 2 and part 4
 ```
 
+#### Scenario: Loop repeats the run
+
+```gherkin
+Given a result with 4 parts is open as parts
+And Loop is on
+And part 3 is open
+When the user presses "Play from here"
+Then the parts play in the order 2, 3, 4, 2, 3, 4
+```
+
 #### Scenario: Autoplay waits for the end of the run
 
 ```gherkin
@@ -244,8 +306,8 @@ Then the queue's item plays after part 4 and not before
 
 ### Requirement: The scale at the side is the scrollbar
 A scale beside the list SHALL show which stretch of the list is on the screen, SHALL scroll the list when it is dragged,
-and SHALL bring the **part** at that place into view when it is clicked. The view SHALL stay usable with 1,000 **parts**:
-only the rows on the screen are built.
+and SHALL bring the **part** at that place into view when it is clicked. The view SHALL stay usable with 1,000 **parts**: only
+rows on the screen and near it are built.
 
 #### Scenario: A click on the scale goes to that place
 
@@ -297,8 +359,18 @@ the keyboard reaches through the list and the line at the bottom.
 ```gherkin
 Given a result with 4 parts is open as parts
 When the user reaches part 2 with the keyboard and opens it
-Then part 2 is open
+Then the view shows part 2 open
 And the play button of part 2 can be reached with Tab
+```
+
+#### Scenario: The keyboard goes on past the screen
+
+```gherkin
+Given a result with 1000 parts is open as parts
+And the keyboard is on the last button that the screen shows
+When the user presses Tab
+Then the keyboard is on the next row
+And that row is on the screen
 ```
 
 #### Scenario: A screen reader hears which part a button belongs to

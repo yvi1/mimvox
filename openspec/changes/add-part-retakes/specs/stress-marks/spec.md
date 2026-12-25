@@ -3,8 +3,8 @@
 ## MODIFIED Requirements
 
 ### Requirement: A stress accent is ordinary text
-The **Stress action** SHALL put a **stress accent**, a real U+0301 after the vowel, into the **stored text**. Speak's
-text box SHALL draw the **stored text** as it is, a typed `+` included. Copy and Cut SHALL put the **stored text** of the
+The **Stress action** SHALL put a **stress accent**, a real U+0301 after the vowel, into the text that it edits, which for
+Speak's own text box is the **stored text**. Speak's text box SHALL draw the **stored text** as it is, a typed `+` included. Copy and Cut SHALL put the **stored text** of the
 selection on the clipboard, `speak-text.txt` SHALL hold the **stored text**, and Generate SHALL send the engine the
 **stored text** with its outer spaces trimmed, all as before this change. In the text box of a **part** the accent SHALL be
 ordinary text of the **part** in the same way: the box SHALL draw it, Copy and Cut SHALL give it, and Make again SHALL send

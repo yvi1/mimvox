@@ -10,6 +10,10 @@ with D7, and D12. The others stay in `design.md` only, the player's single track
 revisited: ADR 0006 extends ADR 0002 and does not replace it, and ADR 0003 covers the text of a part because the engine
 reads its marks in the same way.
 
+Reviewed again on 2026-12-25 after the Codex review of the plan: the ADRs stay as they are. D1, D3 and D7 carry them out in
+more detail. D12 replaces the converters and Normox's model at the same edge as the speech of ADR 0006, because none of them
+runs without its model.
+
 ## In-Force ADRs Reviewed
 
 - `adr/0002-acceptance-tests-drive-a-headless-app.md` (accepted).

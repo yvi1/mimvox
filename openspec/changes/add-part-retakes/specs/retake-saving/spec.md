@@ -5,17 +5,18 @@
 ### Requirement: Saving joins the chosen takes into a new result
 **Save as a new result** SHALL join the **chosen take** of every **part** in order, with the pause that followed the **part**
 in the first **result** and none after the last one. The sound of an **original take** SHALL be cut from the file of the
-**result** without a change to it. The new **result** SHALL have the format that **Save as** in Results names. The file of
-the first **result** SHALL NOT change.
+**result** itself without a change to it. A file of a **result** or a **take** that is not the one Mimvox made SHALL NOT be used;
+the app SHALL say which **part** it is. The new **result** SHALL have the format that **Save as** in Results names and SHALL NOT
+take the name of another **result**. The file of the first **result** SHALL NOT change.
 
 The scenarios of this capability use this **result** unless they say otherwise. It is Russian, was made in Personal mode
 as a WAV file, its **parts view** is open, and its **parts** are:
 
-| part | text               | sound | pause after it |
-| ---- | ------------------ | ----- | -------------- |
-| 1    | Висел замок.       | 2.0 s | 200 ms         |
-| 2    | Рядом стоял воз.   | 3.0 s | 480 ms         |
-| 3    | Потом пошёл дождь. | 1.5 s | none           |
+| part | text                                | sound | pause after it |
+| ---- | ----------------------------------- | ----- | -------------- |
+| 1    | Утром на старых дверях висел замок. | 2.0 s | 200 ms         |
+| 2    | Рядом стоял воз.                    | 3.0 s | 480 ms         |
+| 3    | Потом пошёл дождь.                  | 1.5 s | none           |
 
 A paragraph ends after part 2.
 
@@ -56,27 +57,65 @@ When the user saves the parts as a new result
 Then the new result is an MP3 file
 ```
 
+#### Scenario: The sound comes from the result's own file
+
+```gherkin
+Given a result saved as MP3 is open as parts and part 2 has a new take
+And an MP3 file with the same name and another sound is in a folder inside the results folder
+And that other file was played
+When the user saves the parts as a new result
+Then part 1 of the new file sounds as in the first result
+```
+
+#### Scenario: A take whose file was replaced
+
+```gherkin
+Given part 2 has a new take
+And the file of the take was replaced by another sound of the same length
+When the user saves the parts as a new result
+Then the app says that the take of part 2 was changed
+And Results has no new result
+```
+
 ### Requirement: The new result has a full record of its own
 The new **result** SHALL record everything that a **result** made by Generate records, so that it can be opened as **parts**,
 exported with subtitles and made into a video. Each piece of a **take** that Speak cut in several SHALL be a **part** there.
-Its text SHALL be the original texts of the **chosen takes**, with the paragraphs of the first **result** and without a
-repeated mark. Its card SHALL say how many **parts** were made again.
+Its text SHALL be the original texts of the **chosen takes**, with the paragraphs of the first **result**. A mark that was
+repeated for a cut sentence SHALL be left out only where the text before it still gives the same style and speed. Its card SHALL say how many **parts** were made again.
 
 #### Scenario: The new result can be opened as parts
 
 ```gherkin
-Given part 1 has a new take with the text "Висел замо́к."
+Given part 1 has a new take with the text "Утром на старых дверях висел замо́к."
 When the user saves the parts as a new result
 And the user opens the parts of the new result
-Then part 1 holds "Висел замо́к." and has only its original take
+Then part 1 holds "Утром на старых дверях висел замо́к." and has only its original take
 ```
 
 #### Scenario: The text of the new result
 
 ```gherkin
-Given part 1 has a new take with the text "Висел замо́к."
+Given part 1 has a new take with the text "Утром на старых дверях висел замо́к."
 When the user saves the parts as a new result
-Then the text of the new result is "Висел замо́к. Рядом стоял воз.", a new paragraph, "Потом пошёл дождь."
+Then the text of the new result is "Утром на старых дверях висел замо́к. Рядом стоял воз.", a new paragraph, "Потом пошёл дождь."
+```
+
+#### Scenario: A repeated mark stays where it is needed
+
+```gherkin
+Given a result whose parts 1 and 2 are one whispered sentence that was cut
+And part 1 has a new take with the text "Все уже спят."
+When the user saves the parts as a new result
+Then the text of the new result has "[whisper]" before the text of part 2
+```
+
+#### Scenario: A repeated mark goes where nothing changed
+
+```gherkin
+Given a result whose parts 1 and 2 are one whispered sentence that was cut
+And part 3 has a new take
+When the user saves the parts as a new result
+Then the text of the new result has "[whisper]" once
 ```
 
 #### Scenario: The pieces of a long take are parts
@@ -108,7 +147,8 @@ Then the view says that new takes can sound different
 
 ### Requirement: The licence of the new result comes from its sound
 The licence of the new **result** SHALL be the licences of all its **chosen takes** together, and none when one of them was
-made without a licence, whatever the mode is when it is saved. The tag of the file, the record and the card SHALL agree.
+made without a licence, whatever the mode is when it is saved. The tag of the file, the record and the card SHALL agree. Each
+**part** SHALL keep the licence it was made under, also when the new **result** is opened and saved again.
 
 #### Scenario Outline: The licences of the takes decide
 
@@ -126,6 +166,16 @@ Examples:
   | under licence MVX-0427193 | under licence MVX-0427193 | Personal   | licensed by MVX-0427193                      |
   | under licence MVX-0427193 | without a licence         | Personal   | a Personal result                            |
   | under licence MVX-0000011 | under licence MVX-0427193 | Commercial | licensed by MVX-0000011 and MVX-0427193       |
+```
+
+#### Scenario: A licence goes with the last part that was made under it
+
+```gherkin
+Given a result licensed by MVX-0000011 and MVX-0427193
+And only its part 2 was made under licence MVX-0427193
+And part 2 has a chosen take made under licence MVX-0000011
+When the user saves the parts as a new result
+Then the new result is licensed by MVX-0000011
 ```
 
 ### Requirement: Saving needs a changed part and no task
@@ -185,8 +235,9 @@ Then the new result is saved without a question
 ### Requirement: Takes go only after the new result is safe
 When the file of the new **result** and its record are both on disk, all **takes** of the first **result** and its **unmade
 edits** SHALL be deleted, the **takes** that were not chosen included, the view SHALL close, and the new **result** SHALL be
-at the top of Results. When the file or the record cannot be written, everything SHALL stay as it was, no half-made
-**result** SHALL be left in Results, and the app SHALL say why.
+at the top of Results. When the file or the record cannot be written, or the format cannot be made, everything SHALL stay as it
+was, no half-made **result** SHALL be left in Results, and the app SHALL say why. It SHALL NOT save in another format instead.
+When the app or the engine ends during saving, the next start SHALL find either the whole new **result** or nothing of it.
 
 #### Scenario: After saving
 
@@ -212,4 +263,20 @@ Examples:
   | problem                               |
   | the disk is full                      |
   | the record cannot be written          |
+  | the MP3 encoder fails                 |
+```
+
+#### Scenario Outline: The engine is killed while it saves
+
+```gherkin
+Given part 2 has a new take
+And the engine is killed <moment>
+When the app is closed and started again
+Then <results>
+And <takes>
+
+Examples:
+  | moment                                       | results                                      | takes                          |
+  | before the new file has its name             | Results has no new result                    | part 2 still has its new take  |
+  | after the new file has its name              | the new result is at the top of Results      | the first result has no new takes |
 ```

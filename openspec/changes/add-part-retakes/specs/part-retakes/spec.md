@@ -16,11 +16,13 @@ its **parts view** is open, and its **parts** are:
 | 2    | На дверях висел тяжёлый замок. Рядом стоял воз. |
 | 3    | Потом пошёл дождь.                              |
 
+A paragraph ends after part 2.
+
 #### Scenario: The tools follow the language of the result
 
 ```gherkin
 Given the Speak language is English
-And part 3 is open and its text box holds "До реки 5 км."
+And the user opened part 3 and typed "До реки 5 км."
 When the user presses Replace in Normox
 Then the text box of part 3 holds "До реки пять километров."
 ```
@@ -77,7 +79,9 @@ Then part 2 is ticked
 #### Scenario: A change of the spoken words alone ticks the part
 
 ```gherkin
-Given part 3 is open and its text box holds "До реки 5 км."
+Given a result whose part 3 is "До реки 5 км." and was spoken as it is written
+And the user opened part 3
+Then part 3 is not ticked
 When the user presses Highlight in Normox
 Then the text box of part 3 still holds "До реки 5 км."
 And part 3 is ticked
@@ -150,8 +154,9 @@ Then the engine is asked to speak "Потом пошёл дождь." for part 3
 
 ### Requirement: Takes are made as the result was
 Each **part** SHALL be made with the **result settings** and with the style and speed marks of its text, whatever Style says.
-A text of any length and with any marks SHALL be cut as Speak cuts any text, and its pieces SHALL be joined into one
-**take** with the pauses that Speak puts between them.
+A text that was not changed SHALL keep its cut. A changed text SHALL be spoken in one piece when it is no longer than a usual
+**part** of a long text: Speak's own short first piece only serves to start playing sooner. A longer text, and one with several
+paragraphs, styles or speeds, SHALL be cut in pieces, which SHALL be joined into one **take** with Speak's pauses between them.
 
 #### Scenario: The settings of the result are used
 
@@ -170,6 +175,25 @@ When the user makes part 1 again without a change
 Then the engine makes part 1 in the style "whisper"
 ```
 
+#### Scenario: Two short sentences stay in one piece
+
+```gherkin
+Given the user opened part 2
+When the user changes the text to "На дверях висел тяжёлый замо́к. Рядом стоял воз."
+And the user makes part 2 again
+Then the engine speaks both sentences of part 2 in one piece
+```
+
+#### Scenario: A style in the middle makes two pieces
+
+```gherkin
+Given the user opened part 3
+When the user changes the text to "Потом пошёл дождь. [slow] Стало холодно."
+And the user makes part 3 again
+Then the engine speaks "Потом пошёл дождь." and then "Стало холодно." slowly
+And part 3 has one more take
+```
+
 #### Scenario: A text too long for one part becomes one take
 
 ```gherkin
@@ -183,14 +207,15 @@ Then part 3 has one new take that speaks all five sentences
 ```gherkin
 Given the text of part 1 was changed to "[laugh]" for a model without sounds
 When the user makes parts 1 and 3 again
-Then part 3 has a new take
+Then part 3 got a new take
 And part 1 has none, is ticked and says why
 ```
 
 ### Requirement: A task that ends early loses nothing
 When a **retake task** is stopped or fails, the **takes** it made SHALL stay, and its other **parts** SHALL be ticked again
 with their texts. Its row in the queue SHALL have **Open parts** and no **Try again**. A task that was being made when the
-app closed or the engine stopped by itself SHALL go on with the **parts** it has not made.
+app closed or the engine stopped by itself SHALL go on with the **parts** it has not made. No press SHALL give a **part** two
+**takes**, or none, because the app or the engine ended at a bad moment.
 
 #### Scenario: A stopped task
 
@@ -198,7 +223,7 @@ app closed or the engine stopped by itself SHALL go on with the **parts** it has
 Given a task for parts 1, 2 and 3 is being made
 And part 1 is made
 When the user stops the task
-Then part 1 has a new take
+Then part 1 got a new take
 And parts 2 and 3 are ticked
 ```
 
@@ -212,9 +237,29 @@ Then the task goes on with part 2
 And part 1 has one new take
 ```
 
+#### Scenario: A made part is sent again while its task still waits
+
+```gherkin
+Given a task for parts 1 and 2 was cut off after part 1 by closing the app
+And the queue was paused when the app started again
+When the user makes part 1 again and resumes the queue
+Then part 1 has two new takes
+And part 2 has one new take
+```
+
+#### Scenario: A deleted take is not made again
+
+```gherkin
+Given a task for parts 1 and 2 is being made
+And part 1 is made and the user deleted its new take
+When the app is closed and started again
+Then the task goes on with part 2
+And part 1 has only its original take
+```
+
 ### Requirement: A new take is chosen and marked as new
 A **take** that was just made SHALL become the **chosen take** of its **part** and SHALL be marked as new until it starts to
-play for the first time, by any play button. It SHALL NOT play by itself. Each **take** SHALL keep its own text and
+play for the first time, by any play button; dragging the seek bar over it is not playing. It SHALL NOT play by itself. Each **take** SHALL keep its own text and
 SHALL record the licence it was made under, or that there was none. The list of **takes** SHALL show with two or more
 **takes**, the **original take** first, and SHALL show their texts only when these, or their spoken words, differ.
 
@@ -248,7 +293,7 @@ Then the list of its takes shows no texts
 Choosing a **take** SHALL put its text in the text box, SHALL drop the **unmade edit** of the **part** and SHALL empty Undo
 and Redo. Every **take** except the **original take** SHALL have a delete button that asks in the row of the **take** first.
 When the **chosen take** is deleted, the one before it in the list SHALL be chosen. A **take** that plays SHALL stop when it
-is deleted.
+is deleted. What the user did last SHALL count: an edit from before it SHALL NOT come back later.
 
 #### Scenario: Choosing an older take brings back its text
 
@@ -258,11 +303,21 @@ When the user chooses the original take of part 2
 Then the text box of part 2 holds "На дверях висел тяжёлый замок. Рядом стоял воз."
 ```
 
+#### Scenario: An edit from before the choice does not come back
+
+```gherkin
+Given part 2 has a take with the text "На дверях висел тяжёлый замо́к."
+When the user changes the text of part 2 and at once chooses the original take of part 2
+And the app is closed and started again
+And the user opens the parts of the result
+Then part 2 has no unmade edit
+```
+
 #### Scenario Outline: Deleting a take
 
 ```gherkin
 Given part 2 has the takes "Original", "Take 2" and "Take 3"
-And "<chosen>" is chosen
+And the user chose "<chosen>"
 When the user deletes "<deleted>" and confirms
 Then "<then chosen>" is chosen
 
@@ -310,9 +365,9 @@ Then the line at the bottom reads "3 parts · 2 changed · 1 not played yet"
 Given parts 1 and 3 are changed
 And part 1 is open
 When the user presses "2 changed"
-Then part 3 is open
+Then the view shows part 3 open
 When the user presses "2 changed"
-Then part 1 is open
+Then the view shows part 1 open
 ```
 
 #### Scenario: The progress of a task
@@ -360,6 +415,17 @@ Then the queue is not making it any more
 And its takes are deleted
 ```
 
+#### Scenario: Another program deletes the result
+
+```gherkin
+Given a task for parts 1 and 2 is being made
+And the parts of the result are open
+When a program deletes the result through the HTTP API
+Then the queue is not making it any more
+And its takes are deleted
+And the parts view closes and the app says that the result was deleted
+```
+
 #### Scenario: Takes of a result that was deleted elsewhere
 
 ```gherkin
@@ -372,13 +438,14 @@ Then the takes of the result are deleted
 ### Requirement: Personal takes keep a result closed in Commercial mode
 In Commercial mode a **result** made under a licence SHALL NOT open as **parts** while it has a **take** made without a
 licence. The reason SHALL say that its new **takes** have to be saved or deleted in Personal mode first. The engine SHALL
-refuse to save such a **result** in Commercial mode.
+refuse to save such a **result** in Commercial mode, also when the **take** is not chosen.
 
 #### Scenario: A licensed result with a personal take
 
 ```gherkin
 Given a result made under licence MVX-0427193
 And part 2 has a take made in Personal mode
+And Results shows its card with the Parts button on
 When the app changes to Commercial mode
 Then its Parts button is greyed out
 And the reason says to save or delete its new takes in Personal mode
@@ -391,6 +458,17 @@ Given a result made under licence MVX-0427193
 And part 2 has a take made in Commercial mode
 When Results lists it in Commercial mode
 Then its Parts button is on
+```
+
+#### Scenario: The engine refuses to save beside a personal take
+
+```gherkin
+Given a result made under licence MVX-0427193
+And part 2 has a take made in Personal mode that is not chosen
+And part 3 has a chosen take made in Commercial mode
+And the engine is in Commercial mode
+When a program asks the engine to save the parts of the result
+Then the engine refuses with the reason "personal_takes"
 ```
 
 ### Requirement: Making again is off when the result's voice or model cannot speak
@@ -421,11 +499,34 @@ Examples:
 #### Scenario: A model that Commercial mode does not allow
 
 ```gherkin
-Given a result made under licence MVX-0427193 with a voice that Commercial mode refuses
+Given a result made under licence MVX-0427193 with a model that Commercial mode refuses
+And its voice is allowed in Commercial mode
 And the app is in Commercial mode
 When the user opens its parts
 Then the parts can be played
-And Make again is off with the reason of Commercial mode
+And Make again is off and the view names the model
+```
+
+#### Scenario: A voice that Commercial mode does not allow
+
+```gherkin
+Given a result made under licence MVX-0427193 with a voice that Commercial mode refuses
+And its model is allowed in Commercial mode
+And the app is in Commercial mode
+When the user opens its parts
+Then the parts can be played
+And Make again is off and the view names the voice
+```
+
+#### Scenario: A voice of unknown origin
+
+```gherkin
+Given a result made under licence MVX-0427193 with a voice of unknown origin
+And the app is in Commercial mode
+When the user makes part 2 again
+Then the app asks its usual question about the voice
+When the user answers that the voice may be used
+Then the engine is asked to make part 2
 ```
 
 #### Scenario: The model goes while a task waits
@@ -449,7 +550,7 @@ task, or gives the reason when the **result** does not open or is gone.
 Given a task for parts 2 and 3 is finished
 When the user presses Open parts in the queue
 Then Speak shows the parts of the result
-And part 2 is open
+And the view shows part 2 open
 ```
 
 #### Scenario: Open parts on a deleted result

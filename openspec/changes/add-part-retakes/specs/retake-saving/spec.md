@@ -60,10 +60,10 @@ Then the new result is an MP3 file
 #### Scenario: The sound comes from the result's own file
 
 ```gherkin
-Given a result saved as MP3 is open as parts and part 2 has a new take
+Given a result saved as MP3 whose part 2 has a new take
 And an MP3 file with the same name and another sound is in a folder inside the results folder
-And that other file was played
-When the user saves the parts as a new result
+And after a new start of the engine a program played that other file first
+When the user opens the parts of the result and saves them as a new result
 Then part 1 of the new file sounds as in the first result
 ```
 
@@ -237,7 +237,8 @@ When the file of the new **result** and its record are both on disk, all **takes
 edits** SHALL be deleted, the **takes** that were not chosen included, the view SHALL close, and the new **result** SHALL be
 at the top of Results. When the file or the record cannot be written, or the format cannot be made, everything SHALL stay as it
 was, no half-made **result** SHALL be left in Results, and the app SHALL say why. It SHALL NOT save in another format instead.
-When the app or the engine ends during saving, the next start SHALL find either the whole new **result** or nothing of it.
+When the app or the engine ends during saving, the next start SHALL find either the whole new **result** or nothing of it. The
+**takes** SHALL go only when file and record are there and fit each other, also when a program deletes files at that moment.
 
 #### Scenario: After saving
 
@@ -260,10 +261,10 @@ And part 2 still has its new take
 And Results has no new result
 
 Examples:
-  | problem                               |
-  | the disk is full                      |
-  | the record cannot be written          |
-  | the MP3 encoder fails                 |
+  | problem                                                 |
+  | the disk is full                                        |
+  | the record cannot be written                            |
+  | Save as in Results is "MP3" and the MP3 encoder fails   |
 ```
 
 #### Scenario Outline: The engine is killed while it saves

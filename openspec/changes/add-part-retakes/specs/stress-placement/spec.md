@@ -136,8 +136,9 @@ Then the text box of part 1 holds "Висел замо́к."
 ### Requirement: Capitals count only where the engine reads them
 Whether a capital vowel is a **capital mark** SHALL follow the engine's rule. The **Stress action** SHALL NOT change the
 case of a capital the engine does not read as a stress: a name such as `МінОборони` in mid-sentence, or any letter of an
-all-caps **word**. At a sentence start the engine reads such a capital as the stress, and the action treats it so. A style or
-speed mark begins a new piece of speech, so a **word** right after it is at a sentence start too.
+all-caps **word**. At a sentence start the engine reads such a capital as the stress, and the action treats it so. Where a
+mark changes the style or the speed, a new piece of speech begins, so a **word** right after it is at a sentence start too. A
+mark that repeats what is in force in its sentence, or that the model does not use, SHALL begin none.
 
 #### Scenario Outline: Capitals in names and all-caps words
 
@@ -149,10 +150,27 @@ When the user presses the stress button
 Then the stored text is "<after>"
 
 Examples:
-  | language  | before                        | vowel | word       | after                          |
-  | Ukrainian | Лист від МінОборони.          | "і"   | МінОборони | Лист від Мі́нОборони.          |
-  | Ukrainian | МінОборони повідомило.        | "і"   | МінОборони | Мі́ноборони повідомило.        |
-  | Russian   | ЗАМОК                         | "А"   | ЗАМОК      | ЗА́МОК                         |
-  | Ukrainian | [slow] МінОборони повідомило. | "і"   | МінОборони | [slow] Мі́ноборони повідомило. |
-  | Ukrainian | Лист від [slow] МінОборони.   | "і"   | МінОборони | Лист від [slow] Мі́ноборони.   |
+  | language  | before                             | vowel | word       | after                              |
+  | Ukrainian | Лист від МінОборони.               | "і"   | МінОборони | Лист від Мі́нОборони.               |
+  | Ukrainian | МінОборони повідомило.             | "і"   | МінОборони | Мі́ноборони повідомило.             |
+  | Russian   | ЗАМОК                              | "А"   | ЗАМОК      | ЗА́МОК                              |
+  | Ukrainian | [slow] МінОборони повідомило.      | "і"   | МінОборони | [slow] Мі́ноборони повідомило.      |
+  | Ukrainian | Лист від [slow] МінОборони.        | "і"   | МінОборони | Лист від [slow] Мі́ноборони.        |
+  | Ukrainian | [slow] Лист від [slow] МінОборони. | "і"   | МінОборони | [slow] Лист від [slow] Мі́нОборони. |
+```
+
+#### Scenario Outline: A mark begins a sentence only when the model uses it
+
+```gherkin
+Given the Speak language is Ukrainian
+And the model in Style <does> use the mark "[whisper]"
+And the text box holds "Лист від [whisper] МінОборони."
+And the caret is just before the "і" of "МінОборони"
+When the user presses the stress button
+Then the stored text is "<after>"
+
+Examples:
+  | does     | after                          |
+  | does     | Лист від [whisper] Мі́ноборони. |
+  | does not | Лист від [whisper] Мі́нОборони. |
 ```

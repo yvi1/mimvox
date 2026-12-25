@@ -46,7 +46,7 @@ For each **part** the record SHALL hold, beside the spoken words and the times i
 wrote it, with its marks; its style and speed; the places that Normox reads differently, with their words; and whether a
 paragraph ends after the **part**. When one style or speed mark acts on several **parts**, the original text of each SHALL
 begin with that mark, so that the text of a **part** alone says how it is spoken. The original texts together SHALL hold
-everything of the text the user sent, signs and marks included. Two cases have no original text of their own, and there the
+everything of the text the user sent, signs and marks included, also a mark that repeats the one in force. Two cases have no original text of their own, and there the
 spoken words SHALL be the text of the **part**: a place that Normox reads differently and that Speak cuts in two, and spoken
 words that a program sends without saying which places they stand for.
 
@@ -68,6 +68,15 @@ Given a model that whispers
 When the engine speaks a whispered sentence that is too long for one part
 Then the original text of each of its parts begins with "[whisper]"
 And each of its parts records the style "whisper"
+```
+
+#### Scenario: A mark repeated inside a sentence stays there
+
+```gherkin
+When the engine speaks a sentence with "[slow]" at its start and before its last word that is too long for one part
+Then the original text of each of its parts begins with "[slow]"
+And the original text of its last part has "[slow]" before the last word too
+And each of its parts records the speed "slow"
 ```
 
 #### Scenario: Signs and marks at the edges are kept
@@ -117,7 +126,8 @@ Then part 1 records that a paragraph ends after it
 ### Requirement: Only a result with a full record opens as parts
 In Results, the card of a Speak **result** SHALL have a Parts button that opens its **parts view**. The button SHALL be
 greyed out, with the reason beside it, when the **result** cannot be opened. A **result** SHALL be opened only when its
-file still fits its record.
+file still fits its record, and only as the **result** that the user pressed: another one that has its name by then SHALL
+NOT open in its place.
 
 #### Scenario Outline: Which results open
 

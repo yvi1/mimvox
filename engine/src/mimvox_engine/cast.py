@@ -540,7 +540,7 @@ def _find(body: str, remark: str, at: int) -> tuple[int, int] | None:
     return (m.start(), m.end()) if m else None
 
 
-# "— …, — he said. — And…": the full stop belongs to the remark, and the dash after it opens the speech again.
+# "— …, — he said. — And…": the period belongs to the remark, and the dash after it opens the speech again.
 _AFTER_REMARK = re.compile(r"^\s*[.,;:!?…]+\s*[—–]\s*")
 
 

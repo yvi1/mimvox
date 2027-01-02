@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn words_break_as_chromium_breaks_them() {
-        // A full stop or colon between letters ends a word; between digits, and an apostrophe, don't.
+        // A period or colon between letters ends a word; between digits, and an apostrophe, don't.
         let s = "foo.bar_baz qux";
         assert_eq!(unit_at(s, 1, Unit::Word), (0, 3));
         assert_eq!(unit_at(s, 3, Unit::Word), (3, 4));

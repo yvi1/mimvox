@@ -1,6 +1,6 @@
 use super::components::Tone;
 use super::formats;
-use super::licence::{self, Item};
+use super::license::{self, Item};
 use super::playbar;
 use super::redub;
 use super::shell;
@@ -254,7 +254,7 @@ impl Editor {
         }
     }
 
-    /// What the engine mixes for it; `None` when it is not there any more.
+    /// What the engine mixes for it; `None` when it is not there anymore.
     fn edit_of(&self, what: &Heard) -> Option<Vec<TrackEdit>> {
         let p = self.project.as_ref()?;
         let alone = |clips: Vec<Clip>| vec![TrackEdit { muted: false, clips: clips.iter().map(Clip::wire).collect() }];
@@ -504,6 +504,13 @@ pub(super) fn fetching_mix(s: &AppState) -> bool {
     s.redub.editor.asked.as_ref().is_some_and(|a| a.play)
 }
 
+/// Another sound was pressed since.
+pub(super) fn forget_play(s: &mut AppState) {
+    if let Some(asked) = &mut editor(s).asked {
+        asked.play = false;
+    }
+}
+
 fn toggle_play(s: &mut AppState) {
     listen(s, Heard::Mix);
 }
@@ -535,7 +542,11 @@ fn listen(s: &mut AppState, what: Heard) {
         _ if e.head >= total - 0.05 => e.head = 0.0,
         _ => {}
     }
-    if e.fresh().is_some() { play_from_head(s) } else { ask_preview(s, true) }
+    if e.fresh().is_some() {
+        return play_from_head(s);
+    }
+    super::parts::drop_play(s);
+    ask_preview(s, true);
 }
 
 fn play_picked(s: &mut AppState) {
@@ -612,7 +623,7 @@ fn add(s: &mut AppState, to: To, files: Vec<FullPath>, at: Option<f64>) {
         return;
     }
     let personal = redub::file_is_personal(s, &path);
-    if let Some(why) = licence::personal_only(s, Item::Result { personal }) {
+    if let Some(why) = license::personal_only(s, Item::Result { personal }) {
         shell::toast(s, Tone::Warning, why);
         return;
     }
@@ -659,7 +670,7 @@ pub(super) fn voice_ordered(s: &mut AppState, item: u64) {
 
 /// Puts a made voice into the edit it was ordered for, also when another file is open now.
 pub(super) fn voice_made(s: &mut AppState, project: &str, order: &Order, voice_id: String, got: TrackFile) {
-    let personal = licence::makes_personal(s);
+    let personal = license::makes_personal(s);
     let name = got.name.unwrap_or_default();
     let put = |tracks: &mut Vec<Track>| {
         let track = model::track_mut(tracks, &order.track);
@@ -1091,14 +1102,14 @@ fn choose_voice(s: &mut AppState, id: &str) {
 
 fn use_voice(s: &mut AppState, asked: VoiceMenu, id: &str) {
     let Some(voice) = s.shell.voices.iter().find(|v| v.id == id).cloned() else { return };
-    if licence::personal_only(s, Item::Voice(&voice)).is_some() {
+    if license::personal_only(s, Item::Voice(&voice)).is_some() {
         return;
     }
     if redub::convert_lacks(s, Some(&voice)).is_some() {
         editor(s).voices = Some(VoiceMenu { lacks: Some(id.to_owned()), ..asked });
         return;
     }
-    if licence::asks_origin(s, id, licence::Pick::Nothing) {
+    if license::asks_origin(s, id, license::Pick::Nothing) {
         return;
     }
     if let Some((why, _)) = redub::render_blocker(s) {

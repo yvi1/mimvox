@@ -1,4 +1,4 @@
-"""Recording quality. Quiet but clean takes (peak 0.1-0.15) are fine: the dataset step normalises loudness."""
+"""Recording quality. Quiet but clean takes (peak 0.1-0.15) are fine: the dataset step normalizes loudness."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def _sum_squares(y: np.ndarray, block: int = 1 << 20) -> float:
 
 def measure(y: np.ndarray, sr: int, denoised: bool = False) -> dict[str, Any]:
     """Keys starting with ``_`` are frame-level arrays other modules reuse. Digitally silent frames (a noise gate, zero
-    padding) do not count towards the noise floor, unless ``denoised``: in a copy without noise they are its pauses."""
+    padding) do not count toward the noise floor, unless ``denoised``: in a copy without noise they are its pauses."""
     n = len(y)
     peak = max(float(np.max(y)), -float(np.min(y))) if n else 0.0
     clipping_pct = float(100.0 * np.count_nonzero(np.abs(y) >= peak * 0.999) / n) if peak >= 0.95 else 0.0
@@ -67,12 +67,13 @@ def measure(y: np.ndarray, sr: int, denoised: bool = False) -> dict[str, Any]:
 
 
 def assess(m: dict[str, Any], expected_s: float | None = None) -> tuple[str, list[str]]:
-    """The verdict and the issue codes (stored with a part; :func:`issue_texts` words them)."""
+    """The verdict and the issue codes (stored with a part; :func:`issue_texts` words them). ``expected_s``: how long
+    the text takes to read, none for a file, which nobody read a text for."""
     found: list[tuple[str, str]] = []
     dur = m["duration_s"]
     if dur < MIN_DURATION_BAD_S:
-        found.append(("bad", "too_short"))
-    elif dur < MIN_DURATION_WARN_S:
+        found.append(("bad", "too_short" if expected_s else "file_too_short"))
+    elif expected_s and dur < MIN_DURATION_WARN_S:
         found.append(("warn", "very_short"))
     elif expected_s and dur < 0.6 * expected_s:
         found.append(("warn", "shorter_than_expected"))
@@ -110,6 +111,7 @@ def issue_texts(issues: list[Any]) -> list[str]:
     """Each code in the client's language; a part stored before codes keeps its English sentence."""
     said = {
         "too_short": t("dataset.issue.too_short"),
+        "file_too_short": t("dataset.recording_too_short"),
         "very_short": t("dataset.issue.very_short"),
         "shorter_than_expected": t("dataset.issue.shorter_than_expected"),
         "low_sample_rate": t("dataset.issue.low_sample_rate"),

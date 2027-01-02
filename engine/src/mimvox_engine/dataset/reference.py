@@ -25,15 +25,6 @@ def _vdir(ctx: Any, params: dict[str, Any]) -> tuple[str, Path]:
     return str(vid), vdir
 
 
-def _ensure_meta(vdir: str | Path, meta: dict[str, Any]) -> bool:
-    changed = False
-    for n in store._existing_parts(vdir):
-        if str(n) not in meta["parts"]:
-            meta["parts"][str(n)] = store._analyse_stored(vdir, n)
-            changed = True
-    return store._ensure_analysed(vdir, meta) or changed
-
-
 def _public(c: dict[str, Any], title: str | None, median: float) -> dict[str, Any]:
     return {
         "source": c.get("source") or "part",
@@ -153,7 +144,8 @@ def reference_candidates(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
     vid, vdir = _vdir(ctx, params)
     with store._LOCK:
         meta = store._load_meta(vdir)
-        if _ensure_meta(vdir, meta):
+        measured = store._measure_new(vdir, meta)
+        if store._ensure_analyzed(vdir, meta) or measured:
             if not (vdir / "reference.wav").is_file():
                 store._refresh_reference(vdir, meta)
             store._save_meta(vdir, meta)
@@ -347,14 +339,14 @@ def add_reference(ctx: Any, params: dict[str, Any]) -> dict[str, Any]:
 
 
 def keep_language_clip(vdir: Path, code: str, y: np.ndarray, sr: int, origin: str | None) -> float:
-    """Blocking. ``y`` cleaned, trimmed and levelled as the voice's ``reference_<code>.wav``; its length in seconds."""
+    """Blocking. ``y`` cleaned, trimmed and leveled as the voice's ``reference_<code>.wav``; its length in seconds."""
     from . import quality
 
     if sr > store.MAX_RATE:
         y, sr = store.resample(y, sr, 44100), 44100
     y = y - float(np.mean(y))
     trimmed = store.trim_silence(y, sr, quality.measure(y, sr))
-    clip = store.normalise(trimmed, quality.measure(trimmed, sr))
+    clip = store.normalize(trimmed, quality.measure(trimmed, sr))
     duration = len(clip) / float(sr)
     if duration < LANG_REF_MIN_S:
         raise EngineError(

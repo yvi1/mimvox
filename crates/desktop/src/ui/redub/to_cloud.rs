@@ -85,7 +85,7 @@ fn model(s: &AppState, row: &Row) -> Result<String, Lack> {
     if keeps_music && !s.cloud.keeps_music {
         return Err(t("cloud.row_music").into());
     }
-    if let Some(why) = licence::personal_only(s, Item::Result { personal: turn::is_personal(s, row) }) {
+    if let Some(why) = license::personal_only(s, Item::Result { personal: turn::is_personal(s, row) }) {
         return Err(why.into());
     }
     if shell::voices_listed(s) && !s.shell.voices.iter().any(|voice| voice.id == row.voice_id) {
@@ -95,11 +95,21 @@ fn model(s: &AppState, row: &Row) -> Result<String, Lack> {
     if !cloud::is_ready(s) {
         return Err(t("redub.wait_engine").into());
     }
-    if !crate::ui::setuprun::has(s, "translation") {
-        return Err(t("redub.dub_needs_translation").into());
-    }
     seconds(s, row)?;
     Ok(cloud_model(s, row))
+}
+
+/// Why this computer cannot make the dub of a row that failed or comes back from the cloud.
+pub(in crate::ui) fn lacks_here(s: &AppState, row: &Row) -> Option<String> {
+    let was = row.away.as_ref().and_then(|away| away.was.as_deref());
+    if !turn::is_dub(was.unwrap_or(row)) {
+        return None;
+    }
+    if !crate::ui::setuprun::has(s, "translation") {
+        return Some(t("redub.dub_needs_translation"));
+    }
+    let why = if license::commercial(s) { "speak.none_here" } else { "no_model.choose" };
+    crate::ui::nomodel::is_on(s).then(|| t(why))
 }
 
 pub(in crate::ui) fn demo_film(seconds: f32) -> Found {

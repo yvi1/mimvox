@@ -2,8 +2,65 @@
 
 ## Unreleased
 
+* **XFCE'de doğru boyut:** pencere ölçeği 2x olan bir XFCE masaüstünde, örneğin 4K ekranda, Mimvox yarı boyutta
+  görünüyordu. Artık bu ayara uyuyor.
+* **Amerikan yazımı:** uygulamanın, kılavuzların ve web sitesinin İngilizce metinleri artık yalnızca Amerikan
+  İngilizcesi kullanıyor. Sunucuda lisans yükleyen komut artık `mimvox-server license`; eski yazım da çalışmaya devam
+  ediyor.
+* **Sonucun tek bir parçasını yeniden oluşturma:** bir cümle kötü çıktığında Konuşma'daki sonuçta **Parçalar** düğmesine
+  basın, yanlış duyulanı işaretleyin veya metnini değiştirin ve **Yeniden oluştur** düğmesine basın. Yalnızca o kısım,
+  sonucun sesi, modeli ve ayarlarıyla yeniden yapılır. Yeni denemeleri dinleyin, en iyilerini seçin ve **Yeni sonuç
+  olarak kaydet** düğmesine basın; ilk sonuç olduğu gibi kalır. Henüz kaydetmediğiniz denemeler yeniden başlatmadan
+  sonra da durur. Bu sürümden itibaren yapılan sonuçlarla çalışır.
+* **Normox okurken yazdıklarınızı da okur:** **Yazarken** açıkken, Normox metni hâlâ okurken yazdığınız bir sayı olduğu
+  gibi kalıyordu. Artık o da okunuyor.
+* **Dosyası yapılamayan konuşma kaybolmuyor:** FFmpeg olmayan bir bilgisayarda, MP3 olarak veya başka bir biçimde
+  kaydedilecek bir sonuç, kayıt başarısız olunca kayboluyordu. Artık WAV olarak saklanıyor.
+* **Başka bir programın sildiği Konuşma sonucu listeden hemen kalkar:** API veya MCP üzerinden silinen sonucun kartı,
+  siz Konuşma'yı yeniden açana kadar kalıyordu. Artık hemen kalkıyor.
+* **Programlar ve yapay zekâ asistanları için:** yeni `outputs.deleted` olayı uygulamada veya API üzerinden az önce
+  silinen sonuçları bildirir, böylece listeniz güncel kalır; `voices.changed` artık bir sesin kayıtları veya referans
+  klibi değiştikten sonra da gelir. `outputs.list` ve `tts.done` içindeki yeni `sha256`, bir Konuşma sonucunun
+  dosyasının oluşturulduktan sonra değişip değişmediğini, `outputs.list` içindeki `takes` ise kaç parçasında, sonuçla
+  birlikte silinen yeni denemeler olduğunu gösterir. `tts.generate`, `spoken` yanında `spoken_pieces` de kabul eder; bu,
+  `text.normox` yanıtındaki `pieces` listesidir: sonucun parçaları metni o zaman söylendiği gibi değil, yazıldığı gibi
+  gösterir.
+* **“AI-generated” etiketi ve Ticari mod:** Mimvox'un yeniden başlatmadan sonra, MP3 olarak veya başka bir biçimde
+  kaydedilmiş bir sonucu çalmak için yaptığı WAV'da bu etiket eksik olabiliyordu, artık her zaman var; Ticari mod da bir
+  sesin kayıtlarının listesi okunamadığında, onları sizin saymak yerine sesin nereden geldiğini soruyor.
+
+## 0.15.0
+
+* **Mimvox bulutu:** kiralanan ekran kartları artık uzun bir metni, bir kitabı, bir seslendirmeyi veya bir sesin
+  eğitimini sizin için yapabilir; bu sırada kendi bilgisayarınız boş kalır. **Nerede oluşturulsun** altında **Bulut**
+  seçeneğini seçin: **Oluştur** düğmesinin yanında veya **Kuyruk** içinde bekleyen bir satırda. Bir şey göndermeden önce
+  fiyatı kredi olarak ve yaklaşık süreyi en fazla üç hız için görürsünüz. Ticari modda, [web
+  sitemizden](https://hevlich.com/mimvox/commercial) alınan bir lisans ve ön ödemeli kredilerle, 2.000 karakter ve üzeri
+  metinler ile bir dakika ve üzeri seslendirmeler için çalışır. Her lisansa bulutu denemek için 300 ücretsiz kredi
+  verilir. Mac App Store sürümünde yoktur.
+* **Buluta neyin gideceğine siz karar verirsiniz:** buluta bir iş göndermediğiniz sürece her şey kendi bilgisayarınızda
+  yapılır. Gönderirseniz o işin metni, dosyası veya kayıtları ve sesi Mimvox'un kiraladığı sunuculara gider. Bunlar iş
+  bitince oradan silinir; sonuç ise bilgisayarınız onu aldığında veya bir gün sonra silinir. Hepsi [gizlilik
+  sayfasında](https://hevlich.com/mimvox/privacy) yazılıdır. Kredileriniz iş başlayana kadar yalnızca ayrılır ve
+  zamanında boş bir ekran kartı bulunmazsa geri gelir.
+* **Bulutta yapılan seslendirmelerde henüz arka plan müziği yok:** müziği korumak için seslendirmeyi kendi
+  bilgisayarınızda yapın. Bulutta bir seslendirme için bilgisayarınızda ses modeli veya **Çeviri** modülü gerekmez;
+  Ukraynaca seslendirmede **Otomatik** dots.tts modelini seçer.
+* **Buluta gönderilen işin nerede olduğunu görürsünüz:** sonucu gelene kadar **Konuşma** ve **Düzenleme** ekranlarında
+  **Sonuçlar** bölümünün ilk satırıdır, kitaplarda ise **Kitaplarınız** bölümünün üstünde durur. Satır, işin durumunu,
+  bloke edilen kredileri ve ne kadar ilerlediğini gösterir. Aynı metin veya dosya zaten yoldayken düğmede **Yeniden
+  gönder** yazar, çünkü iki kez yapılır ve iki kez ödenir.
+* **ZONOS3-Small, çok büyük ekran kartları için bir ses modeli:** üreticisine göre 70 dilin hepsini konuşur ve Ticari
+  modda çalışır. Linux ve NVIDIA H100 sınıfı bir ekran kartı gerektirir; bu yüzden çoğu bilgisayar onu çalıştıramaz, ama
+  bulut çalıştırır. Çalışamadığı yerde listelerde soluk görünür. **Model** listesinin sonundadır, **Çok ağır** olarak
+  işaretlidir ve **Otomatik** onu bilgisayarınızda seçmez. **Model** seçimi artık yalnızca bir model kuruluyken de
+  görünür.
+* **Mimvox erken kapatıldığında hata penceresi çıkmıyor:** parçalarının boyutunu ölçerken kapatırsanız Windows bir
+  `uv.exe` hatası gösterebiliyordu. Artık göstermiyor.
 * **dots.tts daha sessiz nefes alıyor:** iki söz öbeği arasında çoğu zaman yüksek sesle nefes alıyordu. Mimvox artık bu
   nefesleri kısıyor; hafif bir nefes yine de duyulabilir.
+* **dots.tts Ukraynaca ve Fincede sona kadar okuyor:** uzunca bir bölümün son sözcüklerini sık sık atlıyordu. Mimvox bu
+  dillerde ona artık daha kısa bölümler veriyor.
 * **Dil uyarısı Ticari modda da çalışıyor:** Yüklü ses modellerinden hiçbiri metnin dilini ticari kullanım için
   okuyamıyorsa **Konuşma**, metnin seçilenden başka bir dilde olduğunu bildirmiyordu. Artık her modda bildiriyor. Böyle
   bir dildeki kitap da tanınıyor.
@@ -11,25 +68,46 @@
   cümlede giderek sönüyordu. “Konuşma” ve “Kitap” artık her modelde tüm konuşmayı aynı ses yüksekliğine getiriyor.
   Yalnızca ünlem işaretli cümle biraz daha yüksek, `[shout]` yüksek ve `[whisper]` kısık kalıyor.
 * **Daha az atlanan kelime:** bir ses modeli bazen metnin sonundan çok önce duruyordu ve dublajda birkaç cümle eksik
-  kalıyordu. Mimvox artık bunu fark ediyor ve o parçayı, gerekirse cümle cümle, yeniden oluşturuyor. OmniVoice ve
-  ZONOS3-Small denetlenmez.
+  kalıyordu. Mimvox artık bunu fark ediyor ve o parçayı, gerekirse cümle cümle, yeniden oluşturuyor. Konuşma metnine
+  göre çok kısa kalırsa bir ileti ve kuyruktaki kayıt yerleri belirtir; hem bu bilgisayarın hem de bulutun sonuçlarında.
+  Kitapta da böyle bir parça yeniden oluşturulur, ama hiçbir ileti yerini belirtmez. OmniVoice denetlenmez.
 * **On saniyeden kısa bir kayıttan yapılan ses hemen konuşuyor:** Mimvox böyle bir sesin hazır olduğunu söylüyor, sonra
   da henüz kaydı olmadığını bildiriyordu. Artık üç saniyelik konuşma yeterli. Daha önce böyle oluşturduğunuz bir ses,
   onu seçip **Sesleri yönet** bölümünü açtığınızda çalışır.
-* **Mimvox nerede kelime eksik olabileceğini söylüyor:** konuşma metnine göre çok kısa kalırsa bir ileti ve kuyruktaki
-  kayıt yerleri belirtir; hem bu bilgisayarın hem de bulutun sonuçlarında.
+* **Uzun boşluk bırakmayan, aynı yükseklikte dublaj:** ses orijinalden daha hızlı konuştuğunda, birkaç cümlelik bir
+  bölümden sonra bazen saniyelerce sessizlik kalıyordu. Bu süre artık cümleler arasındaki duraklamalara dağıtılıyor,
+  böylece cümleler orijinale daha yakın başlıyor. Tüm bölümler de aynı yükseklikte, `[whisper]` ise kısık kalıyor.
 * **ZONOS3-Mini bir metni anlaşılmaz okumadan önce uyarı:** Ses, metinden başka bir dil konuştuğunda bu olabilir;
   örneğin İngilizce bir ses ve Ukraynaca bir metin. **Konuşma** ve **Düzenleme** artık bunu bildiriyor ve metnin dilinde
   bir referans klibi ya da başka bir model öneriyor.
 * **Yeni kurulum daha az yer kaplıyor:** ses klonlama modellerinden artık başlangıçta yalnızca OmniVoice işaretli;
   diğerlerini aynı yerde işaretleyebilir veya sonradan yükleyebilirsiniz. Yüklü olanlar kalır. Bu listede OmniVoice ve
-  “Ukraynaca konuşma” için artık yalnızca ticari olmayan kullanıma açık oldukları yazıyor.
+  “Ukraynaca konuşma” için artık yalnızca ticari olmayan kullanıma açık oldukları yazıyor. Konuşmayı yalnızca bulut
+  üretecekse **Şimdilik ses modeli yok** seçeneğini işaretleyin.
 * **Chatterbox son sözcükten sonra duruyor:** bir cümleden sonra çoğu zaman üç saniyeye kadar gürültü ya da uydurma
   sözcüklerle devam ediyordu. Mimvox artık konuşmayı son sözcükten sonraki duraklamada kesiyor, böyle bir duraklama
   yoksa cümleyi yeniden oluşturuyor.
 * **ZONOS3-Mini daha az boğuk:** bir cümle net, sonraki boğuk çıkabiliyordu. Cümleler artık birbirine çok daha yakın
   geliyor, en çok da sesin kaydı metnin dilindeyse. Çoğu dublajda olduğu gibi başka bir dili okuyan ses en tiz tonlarda
   hâlâ biraz değişebilir.
+* **Dosyadan yapılan sese artık metin okuması söylenmiyor:** bir dosyada on saniyeden az konuşma varsa Mimvox en iyi sonuç
+  için metnin tamamını okumayı öneriyordu. Artık bunu yalnızca uygulamada kaydettikleriniz için söylüyor.
+* **Kurulumu açmak artık Windows'a Python yükletmiyor:** Python'un kurulum yöneticisi olan ama Python'u olmayan bir
+  bilgisayarda Windows, kurulum açılır açılmaz bir Python yüklüyordu. Mimvox'un buna ihtiyacı yok: kendi Python'u var.
+* **Bir seslendirme, konuştuğu dile göre yapılır:** **Düzenleme** içinde başka dilde bir döküm kaldığında, hangi ses
+  modelinin konuşacağına ve Normox'un sayıları okuyup okumayacağına o dil karar veriyordu. Artık seslendirdiğiniz dil
+  karar verir.
+* **Ticari modda OmniVoice hakkında yanlış hata yok:** OmniVoice Ticari modda kullanılmaz ve uygulama onu orada
+  başarısız veya eksik olarak gösteriyordu. Artık göstermiyor.
+* **Lisans dosyasının kendi simgesi var:** `.mvxlic` dosyası artık Mimvox simgeli ve altın mühürlü bir sayfa olarak
+  görünür. Çift tıklama onu eskisi gibi Mimvox'ta açar.
+* **Daha kısa bir kuyruk:** her iş metninin tek satırını gösterir, metne basınca tamamı görünür. Biten işler bittikleri
+  güne göre gruplanır, en yeniler önce gelir.
+* **Düğmeler yerinde kalır:** **Otomatik oynatma** değiştirildiğinde genişliğini korur. **Konuşma**, **Kitap** ve
+  **Düzenleme** içinde düğmeler metinlerinin yanında durur ve yalnızca küçük bir pencerede altına geçer.
+* **Programlar ve yapay zekâ asistanları için:** `book.take` bitmiş bir bölüm dosyasını kitaba koyar, `book.settings`
+  ise atlanacak bölümleri `skip` ile alır. `hello` kurulu olmayan ses modellerini listeler ve bu bilgisayarın onları
+  çalıştırıp çalıştıramayacağını söyler. `not_ready` hatası eksik parçayı adlandırır, örneğin `whisper_missing`.
 
 ## 0.14.1
 

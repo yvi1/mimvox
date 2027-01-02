@@ -6,7 +6,7 @@ use crate::ui::components::Tone;
 use crate::ui::shell;
 use crate::ui::speed::Rate;
 use crate::ui::theme::Palette;
-use crate::ui::{book, design, history, redub, speak, train};
+use crate::ui::{book, design, history, parts, redub, speak, train};
 use rune::El;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -29,8 +29,24 @@ pub struct Maker {
     /// What Stop or Remove asks first; `None` where nothing is lost.
     pub asks: fn(&Item) -> Option<Question>,
     pub pauses: Option<Pauses>,
-    /// Why Try again is refused.
-    pub not_again: fn(&AppState, &Item) -> Option<String>,
+    /// A job that the end of the app cut off goes on in the next run. The others wait for the user.
+    pub by_itself: bool,
+    pub again: fn(&AppState, &Item) -> Again,
+}
+
+/// Try again in the row of a job that failed, was stopped or was interrupted.
+#[derive(Debug, PartialEq)]
+pub enum Again {
+    Offered,
+    /// With the reason.
+    Refused(String),
+    NotShown,
+}
+
+impl Again {
+    pub fn unless(why: Option<String>) -> Self {
+        why.map_or(Again::Offered, Again::Refused)
+    }
 }
 
 /// For a kind whose jobs can stop and go on later.
@@ -81,6 +97,7 @@ pub fn maker(kind: Kind) -> Option<&'static Maker> {
         Kind::Design => Some(&design::turn::MAKER),
         Kind::Cast => Some(&book::search::MAKER),
         Kind::Role => Some(&book::samples::MAKER),
+        Kind::Takes => Some(&parts::turn::MAKER),
     }
 }
 
@@ -163,6 +180,7 @@ impl NewJob {
             play: None,
             duration_s: 0.0,
             elapsed_s: None,
+            ended: None,
             personal: false,
             commercial: false,
             made_by: None,
@@ -232,6 +250,8 @@ pub(super) struct Line {
     duration_s: f32,
     #[serde(default)]
     elapsed_s: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ended: Option<i64>,
     #[serde(default)]
     personal: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -268,6 +288,7 @@ impl Line {
             video: job.video,
             duration_s: i.duration_s,
             elapsed_s: i.elapsed_s,
+            ended: i.ended,
             personal: i.personal,
             commercial: i.commercial,
             error: i.error,
@@ -293,7 +314,7 @@ impl Line {
         };
         let mut item = new.item(self.id, self.added);
         (item.status, item.starts, item.path) = (self.status, self.starts, self.path);
-        (item.duration_s, item.elapsed_s) = (self.duration_s, self.elapsed_s);
+        (item.duration_s, item.elapsed_s, item.ended) = (self.duration_s, self.elapsed_s, self.ended);
         (item.personal, item.commercial, item.error) = (self.personal, self.commercial, self.error);
         if let Some(job) = &mut item.job {
             (job.video, job.needed, job.other, job.text) = (self.video, self.needed, self.other, self.text);
@@ -328,14 +349,25 @@ impl QueueState {
         self.change(id, |i| (i.status, i.starts) = (Status::Paused, 0));
     }
 
-    /// The app was closed during the job, or before a job that the engine's stop ended was made again.
+    /// The app was closed during the job, or before a job that the engine's stop ended was made again. A job that goes on
+    /// by itself does so after the engine's stop too.
     pub fn app_closed(&mut self, id: u64) {
-        let theirs = |i: &Item| i.job.as_ref().is_some_and(|job| job.about.value["theirs"] == true);
-        if self.get(id).is_some_and(theirs) {
+        let Some(item) = self.get(id) else { return };
+        let noted = |what: &str| item.job.as_ref().is_some_and(|job| job.about.value[what] == true);
+        if parts::turn::all_made(item) {
+            self.job_done(id, Made::default());
+        } else if noted("theirs") || noted("stopping") {
             self.stopped(id);
+        } else if maker(item.kind).is_some_and(|maker| maker.by_itself) {
+            self.change(id, |i| i.status = Status::Waiting);
         } else {
             self.change(id, |i| (i.status, i.starts) = (Status::Paused, 0));
         }
+    }
+
+    /// The job got on since it started: only stops in a row without that make it fail.
+    pub fn got_on(&mut self, id: u64) {
+        self.change(id, |i| i.starts = i.starts.min(1));
     }
 
     /// What the item sends at its next turn.
@@ -422,7 +454,7 @@ pub fn fail(s: &mut AppState, id: u64, why: String) {
 }
 
 /// The engine refused the request or gave the job up; `why` says it to the user. True when the item failed: it is
-/// put back when the engine is busy, and stopped when the user cancelled it.
+/// put back when the engine is busy, and stopped when the user canceled it.
 pub fn not_made(s: &mut AppState, id: u64, e: &EngineError, why: String) -> bool {
     if s.queue.running() != Some(id) {
         return false;
@@ -445,8 +477,23 @@ pub fn cancel(s: &mut AppState) {
     }
 }
 
+pub fn again(s: &AppState, item: &Item) -> Again {
+    match maker(item.kind).map(|maker| (maker.again)(s, item)) {
+        None | Some(Again::Offered) => Again::unless(redub::to_cloud::lacks_here(s, item)),
+        Some(other) => other,
+    }
+}
+
+pub fn can_try_again(s: &AppState, item: &Item) -> bool {
+    again(s, item) == Again::Offered
+}
+
+/// Why it cannot be tried again.
 pub fn not_again(s: &AppState, item: &Item) -> Option<String> {
-    (maker(item.kind)?.not_again)(s, item)
+    match again(s, item) {
+        Again::Refused(why) => Some(why),
+        Again::Offered | Again::NotShown => None,
+    }
 }
 
 pub fn question(item: &Item) -> Option<Question> {
@@ -459,7 +506,10 @@ pub fn stop_or_remove(s: &mut AppState, id: u64) {
     match (item.status, item.pauses()) {
         (Status::Running, _) => cancel(s),
         (Status::Paused | Status::Waiting, Some(pauses)) if item.goes_on() => (pauses.discard)(s, &item),
-        _ => s.queue.remove(id),
+        _ => {
+            s.queue.remove(id);
+            parts::turn::removed(s, &item);
+        }
     }
 }
 
@@ -537,7 +587,7 @@ pub(in crate::ui) mod tests {
         back.started(id);
         back.job_done(id, Made::default());
         save(&mut back, &folder);
-        assert!(!folder.dir().join("queue-books").join("1-1500.json").exists(), "nobody needs it any more");
+        assert!(!folder.dir().join("queue-books").join("1-1500.json").exists(), "nobody needs it anymore");
     }
 
     #[test]
@@ -684,7 +734,7 @@ pub(in crate::ui) mod tests {
         assert_eq!(back.get(2).unwrap().job.as_ref().unwrap().video, Some(full(&to, "outputs/x.mp4")));
     }
 
-    /// A job of each kind that begins again at another turn.
+    /// A job of each kind that begins again at another turn, which the user asks for once the app was closed.
     fn one_of_each() -> [NewJob; 5] {
         [Kind::Dub, Kind::Train, Kind::Design, Kind::Cast, Kind::Role].map(|kind| NewJob {
             kind,

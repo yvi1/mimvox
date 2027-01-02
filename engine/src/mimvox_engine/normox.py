@@ -294,7 +294,7 @@ async def prepare(ctx: Context, lang: str) -> None:
                 return
             old.sort(key=lambda c: c != lang)
             _fetching[0] = aio.spawn(_update(ctx, old, not any(map(_there, MODELS))), name="normox-models")
-    failed = await asyncio.shield(_fetching[0])  # it goes on when this caller is cancelled
+    failed = await asyncio.shield(_fetching[0])  # it goes on when this caller is canceled
     if failed and not await aio.run_io(_there, lang):
         raise failed
 
@@ -356,7 +356,7 @@ def _bare(line: str, start: int, end: int, said: str, at: int) -> _Change:
 def _changes(line: str, said: str) -> Iterator[_Change]:
     """What to replace in ``line`` to get ``said``, as whole words."""
     old, new = (list(_TOKEN.finditer(text.translate(_APOSTROPHES))) for text in (line, said))
-    # The same end first, else the dot of an abbreviation is matched with the full stop of the sentence.
+    # The same end first, else the dot of an abbreviation is matched with the period of the sentence.
     pairs = enumerate(zip(reversed(old), reversed(new), strict=False))
     end = next((i for i, (a, b) in pairs if a[0] != b[0]), min(len(old), len(new)))
     texts = [[m[0] for m in tokens[: len(tokens) - end]] for tokens in (old, new)]
@@ -372,7 +372,7 @@ def _changes(line: str, said: str) -> Iterator[_Change]:
                     _span(spans, line, old, [i - 1, i + 1, j - 1, j + 1])
             continue
         a, b, c, d = span
-        if a == b or c == d:  # nothing to show on one side: a neighbour comes along
+        if a == b or c == d:  # nothing to show on one side: a neighbor comes along
             if a and c:
                 a, c = a - 1, c - 1
             elif b < len(old) and d < len(new):
@@ -389,7 +389,7 @@ def _changes(line: str, said: str) -> Iterator[_Change]:
 
 
 def _other(said: str, chosen: str, reading: str) -> str | None:
-    """``said`` with another ``reading``, which begins a sentence or stands beside a full stop as the chosen one did."""
+    """``said`` with another ``reading``, which begins a sentence or stands beside a period as the chosen one did."""
     if chosen not in said and chosen:
         chosen, reading = chosen[0].upper() + chosen[1:], reading[:1].upper() + reading[1:]
     return said.replace(chosen, reading, 1) if chosen and chosen in said else None
@@ -537,6 +537,20 @@ def read(
 
 async def say(text: str, lang: str, on: bool) -> str:
     return await aio.run_io(read, text, lang) if on else text
+
+
+def _read_pieces(text: str, lang: str) -> list[dict[str, str]]:
+    if lang in languages():
+        try:
+            return [_answer(p._replace(sure=True)) for p in pieces(text, lang)]
+        except Exception:
+            log.exception("Normox could not read a text in %s", lang)
+    return [{"text": text}]
+
+
+async def say_pieces(text: str, lang: str, on: bool) -> list[dict[str, str]]:
+    """``say`` in the pieces that ``text.normox`` answers, without the doubts."""
+    return await aio.run_io(_read_pieces, text, lang) if on else [{"text": text}]
 
 
 def asked(params: dict[str, Any]) -> bool:

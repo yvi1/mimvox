@@ -213,7 +213,7 @@ def test_plain_text_without_headings_is_one_chapter(tmp_path, import_book):
 def test_bad_requests(tmp_path, import_book):
     with pytest.raises(EngineError, match="absolute"):
         import_book("relative.txt")
-    with pytest.raises(EngineError, match="not there any more"):
+    with pytest.raises(EngineError, match="not there anymore"):
         import_book(tmp_path / "missing.txt")
     (tmp_path / "x.xyz").write_text("text")
     with pytest.raises(EngineError, match=r"cannot read \.xyz files"):
@@ -227,7 +227,7 @@ def test_bad_requests(tmp_path, import_book):
 
 
 def long_book(n_words=9000):
-    words = ["river", "garden", "window", "morning", "letter", "harbour", "candle", "winter", "station", "orchard"]
+    words = ["river", "garden", "window", "morning", "letter", "harbor", "candle", "winter", "station", "orchard"]
     paras, total, i = [], 0, 0
     while total < n_words:
         s = " ".join(words[(i + k) % len(words)] for k in range(12))

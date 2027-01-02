@@ -1,5 +1,6 @@
 import asyncio
 import json
+import shutil
 import stat
 import subprocess
 import sys
@@ -7,7 +8,7 @@ import sys
 import numpy as np
 import pytest
 import soundfile as sf
-from mimvox_engine import aio, backends, lanes, licence, receivers, rvc, workerproc, zsvc
+from mimvox_engine import aio, backends, lanes, licensing, receivers, rvc, workerproc, zsvc
 from mimvox_engine.backends import SynthParams
 from mimvox_engine.registry import EngineError
 from test_lanes import Voice
@@ -62,11 +63,13 @@ for line in sys.stdin:
         break
     if msg["op"] == "cancel":
         if hung == msg["id"]:
-            say(id=hung, ok=False, code="cancelled", error="cancelled")
+            say(id=hung, ok=False, code="canceled", error="canceled")
         continue
     if msg["op"] == "voice":
         voices += 1
-        if not (data / "hold").exists():
+        if (data / "hold").exists():
+            say(**{**state, "name": "holds a voice"})
+        else:
             say(id=msg["id"], ok=True, result={"sha256": Path(msg["path"]).read_text(encoding="utf-8")})
         continue
     if msg["op"] == "forget":
@@ -76,6 +79,7 @@ for line in sys.stdin:
     blocks += 1
     if (data / "hold").exists() and blocks == 2 and not voices:  # the voice is sent beside the second block
         note(json.loads(sys.stdin.readline()))
+        say(**{**state, "name": "holds a voice"})
     if text == "die":
         sys.exit(1)
     if text == "third time":
@@ -136,14 +140,12 @@ class Ctx:
 
 @pytest.fixture
 def run(tmp_path, monkeypatch):
-    licence.load(NUMBER)
+    licensing.load(NUMBER)
     program = tmp_path / "link.py"
     program.write_text(LINK, encoding="utf-8")
     monkeypatch.setenv("MIMVOX_LINK", str(program))
     monkeypatch.setattr(receivers, "TELL_S", 0.0)
     monkeypatch.setattr(receivers, "SETTLE_S", 0.0)
-    monkeypatch.setattr(aio, "_loop", None)
-    monkeypatch.setattr(aio, "_loop_thread", None)
     monkeypatch.setattr(receivers, "_argv", lambda p, d: [sys.executable, p, "--data-dir", str(d), "link"])
 
     def go(body):
@@ -620,13 +622,13 @@ def test_a_receiver_cannot_tell_a_time_that_is_none(run, tmp_path, text):
     async def body(ctx, where):
         await receivers.receivers_add(ctx, {"address": LINE})
         await ctx.until(connected)
-        lane, learnt = where.receivers[0], []
-        lane.learn = lambda block, seconds: learnt.append(seconds)
+        lane, learned = where.receivers[0], []
+        lane.learn = lambda block, seconds: learned.append(seconds)
         for _ in range(2):
             lane.models = {"chatterbox": "idle"}
             assert await make(where, tmp_path, text, Voice(work=0.0, cpu=True)) == f"far:{text}"
-        assert len(learnt) == 2
-        assert all(0.0 < seconds < 60.0 and seconds is not True for seconds in learnt)
+        assert len(learned) == 2
+        assert all(0.0 < seconds < 60.0 and seconds is not True for seconds in learned)
         assert (await ctx.until(lambda r: r["blocks"] == 2))["speech_s"] == 4.0
 
     run(body)
@@ -664,7 +666,7 @@ def test_a_bad_take_of_the_model_is_used_as_one_of_the_host(run, tmp_path, text)
     run(body)
 
 
-def test_cancelling_reaches_the_link_and_frees_the_lane(run, tmp_path):
+def test_canceling_reaches_the_link_and_frees_the_lane(run, tmp_path):
     async def body(ctx, where):
         await receivers.receivers_add(ctx, {"address": LINE})
         await ctx.until(connected)
@@ -713,7 +715,7 @@ def test_a_build_without_the_link_has_none(run, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("kept", [LINE, CODE])
-def test_other_computers_need_the_licence(run, tmp_path, kept):
+def test_other_computers_need_the_license(run, tmp_path, kept):
     async def body(ctx, where):
         for asked in (
             receivers.receivers_add(ctx, {"address": LINE}),
@@ -734,7 +736,7 @@ def test_other_computers_need_the_licence(run, tmp_path, kept):
         return [listed["receivers"][0], named["receivers"][0], off["receivers"][0]], none["receivers"]
 
     keep(tmp_path, kept)
-    licence.load(None)
+    licensing.load(None)
     shown, none = run(body)
     assert [(r["on"], r["connected"], r["reason"]) for r in shown] == [
         (True, False, "needs_licence"),
@@ -745,7 +747,7 @@ def test_other_computers_need_the_licence(run, tmp_path, kept):
     assert not (tmp_path / "link.log").exists()
 
 
-def test_when_the_licence_ends_the_list_stays_and_the_work_goes_on_here(run, tmp_path):
+def test_when_the_license_ends_the_list_stays_and_the_work_goes_on_here(run, tmp_path):
     async def with_it(ctx, where):
         await receivers.receivers_add(ctx, {"address": LINE})
         await ctx.until(connected)
@@ -760,22 +762,22 @@ def test_when_the_licence_ends_the_list_stays_and_the_work_goes_on_here(run, tmp
 
     assert run(with_it) == "far:one"
     kept = (tmp_path / "receivers.json").read_bytes()
-    licence.load(None)
+    licensing.load(None)
     made, listed = run(without)
     assert (made, listed["receivers"][0]["reason"]) == ("host:two", "needs_licence")
     assert (tmp_path / "receivers.json").read_bytes() == kept
-    licence.load(NUMBER)
+    licensing.load(NUMBER)
     assert run(again) == "far:three"
 
 
 @pytest.mark.parametrize("number", [None, NUMBER])
-def test_a_second_card_needs_no_licence_and_gets_the_mode(run, tmp_path, number):
+def test_a_second_card_needs_no_license_and_gets_the_mode(run, tmp_path, number):
     async def body(ctx, where):
         await receivers.receivers_add(ctx, {"address": "mimvox-card://1"})
         await ctx.until(connected)
         return await make(where, tmp_path, "one", Voice(cpu=True))
 
-    licence.load(number)
+    licensing.load(number)
     assert run(body) == "far:one"
     first, block = log(tmp_path)[:2]
     assert (first["commercial"], block["commercial"]) == (number, number is not None)
@@ -847,6 +849,32 @@ def test_a_trained_voice_is_sent_once_and_the_blocks_come_converted(run, tmp_pat
     assert not any("convert" in m for m in asked if m.get("text") == "Three.")
 
 
+def test_a_voice_replaced_while_it_was_written_for_a_receiver_is_not_used_for_the_one_put_back(run, tmp_path):
+    (tmp_path / "converts").write_text("ready", encoding="utf-8")
+    pth, kept, worker = tmp_path / "model.pth", tmp_path / "kept.pth", Converter()
+    kept.write_bytes(b"anna")
+    shutil.copy2(kept, pth)
+    export = worker.export
+
+    async def replaced(*args):
+        pth.write_bytes(b"another voice")
+        await export(*args)
+
+    worker.export = replaced
+
+    async def body(ctx, where):
+        await receivers.receivers_add(ctx, {"address": LINE})
+        await ctx.until(connected)
+        lane = where.receivers[0]
+        keeps_sending(lane)
+        await two(where, tmp_path, "One.", worker)
+        await ctx.until(lambda _: worker.exported and not lane._sending)
+        kept.replace(pth)
+        return await two(where, tmp_path, "Two.", worker)
+
+    assert run(body) == [False, False]
+
+
 @pytest.mark.parametrize("state", [None, "missing"])
 def test_a_receiver_that_cannot_convert_gets_no_voice(run, tmp_path, state):
     if state:
@@ -914,6 +942,20 @@ def test_a_native_accent_gets_its_voice_where_the_block_is_made(run, tmp_path, r
     assert steps == [with_voice, with_voice, (None, None)]
 
 
+def none_waits():
+    """In ``Lanes.behind`` the work is not over between two blocks."""
+    return False
+
+
+def holds_a_voice(r):
+    """The link has the request for one, which it does not answer."""
+    return r["name"] == "holds a voice"
+
+
+def asked_beside_speech(tmp_path):
+    return [m for m in log(tmp_path) if m.get("op", "synth") != "synth"]
+
+
 def test_a_voice_that_is_not_needed_any_more_is_not_sent_on(run, tmp_path):
     (tmp_path / "converts").write_text("ready", encoding="utf-8")
     (tmp_path / "hold").touch()
@@ -922,12 +964,18 @@ def test_a_voice_that_is_not_needed_any_more_is_not_sent_on(run, tmp_path):
         await receivers.receivers_add(ctx, {"address": LINE})
         await ctx.until(connected)
         worker = Converter()
+        where.behind.add(none_waits)
         assert await two(where, tmp_path, "One.", worker) == [False, False]
+        await ctx.until(holds_a_voice)
+        where.behind.discard(none_waits)
+        assert await two(where, tmp_path, "Two.", worker) == [False, False]
         await ctx.until(converting("ready"))
         assert not worker.exported[0].exists()
 
     run(body)
-    assert [m["op"] for m in log(tmp_path) if "op" in m][-2:] == ["cancel", "quit"]
+    asked = asked_beside_speech(tmp_path)
+    assert [m["op"] for m in asked] == ["voice", "cancel", "quit"]
+    assert asked[0]["id"] == asked[1]["id"]
 
 
 def test_a_voice_is_sent_on_while_all_that_was_asked_for_waits_for_the_converter(run, tmp_path):
@@ -937,13 +985,11 @@ def test_a_voice_is_sent_on_while_all_that_was_asked_for_waits_for_the_converter
     async def body(ctx, where):
         await receivers.receivers_add(ctx, {"address": LINE})
         await ctx.until(connected)
-
-        def none_waits():
-            return False
-
         where.behind.add(none_waits)
         await two(where, tmp_path, "One.", Converter())
-        assert where.receivers[0]._sending
+        await ctx.until(holds_a_voice)
+        await two(where, tmp_path, "Two.", Converter())
+        assert [m["op"] for m in asked_beside_speech(tmp_path)] == ["voice"]
         where.behind.discard(none_waits)
         where.work_over()
         await ctx.until(converting("ready"))

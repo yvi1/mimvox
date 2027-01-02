@@ -18,11 +18,13 @@ use crate::ui::voices::{
     kit::{self, BtnKind},
 };
 use crate::ui::{cloud, errors, queue, shell, speed};
-use mimvox_licence::cloud::train_units;
+use mimvox_license::cloud::train_units;
 
 pub(in crate::ui) mod to_cloud;
 pub(in crate::ui) mod turn;
 
+/// How long quitting waits at most for the engine to store the last changes of parts.
+const QUIT_S: f64 = 2.0;
 const EPOCH_MIN: u32 = 25;
 const EPOCH_MAX: u32 = 1000;
 const EPOCH_STEP: u32 = 25;
@@ -138,6 +140,8 @@ pub struct TrainState {
     pub close_note: Option<Said>,
     /// Carried out when the event settles: the shell owns the `Tx` that can quit.
     pub(crate) quit_requested: bool,
+    /// See [`quit_waits_until`].
+    quit_by: Option<f64>,
     pub note: Option<Said>,
     pending: HashMap<u64, Tag>,
     /// How often the first list of voices was asked for since it failed.
@@ -182,6 +186,7 @@ impl Default for TrainState {
             close: CloseDialog::Hidden,
             close_note: None,
             quit_requested: false,
+            quit_by: None,
             note: None,
             pending: HashMap::new(),
             list_tries: 0,
@@ -348,13 +353,15 @@ pub fn on_close(s: &mut AppState, tx: &mut Tx) {
         }
         return;
     }
-    quit_now(s, tx);
+    s.train.quit_requested = true;
+    take_quit(s, tx);
 }
 
 /// Only asks the engine to exit: waiting here froze the window and Windows painted it white; `main` waits instead.
 fn quit_now(s: &mut AppState, tx: &mut Tx) {
     super::stats::write();
     turn::closing(s);
+    super::parts::keep_unsent(s);
     super::queue::save_now(s);
     super::api::save_line_now(s);
     if let Some(c) = super::api::detach(s) {
@@ -380,12 +387,23 @@ pub fn finish_closing() {
 }
 
 pub fn take_quit(s: &mut AppState, tx: &mut Tx) -> bool {
-    if s.train.quit_requested {
-        s.train.quit_requested = false;
-        quit_now(s, tx);
-        return true;
+    if !s.train.quit_requested {
+        return false;
     }
-    false
+    if let Some(due) = quit_waits_until(s) {
+        tx.wake_at(due);
+        return false;
+    }
+    // The request stays: Rune still runs the updates that wait, and nothing may start in them.
+    quit_now(s, tx);
+    true
+}
+
+/// When the app quits at the latest, as long as the engine still stores the last changes of parts.
+pub(super) fn quit_waits_until(s: &mut AppState) -> Option<f64> {
+    let now = shell::clock_now(s);
+    let by = *s.train.quit_by.get_or_insert(now + QUIT_S);
+    (!super::parts::store(s) && !rune::quitting() && now + 1e-3 < by).then_some(by)
 }
 
 fn level_ok(level: &str) -> bool {
@@ -414,8 +432,8 @@ fn cloud_job(s: &AppState) -> Result<(Order, queue::New, pack::Draft), String> {
         return Err(t("cloud.training_module"));
     }
     let voice = voices::active_voice_info(s).ok_or_else(|| t("speak.add_voice_first"))?;
-    if super::speak::active_is_greyed(s) {
-        return Err(t("licence.choose_voice"));
+    if super::speak::active_is_grayed(s) {
+        return Err(t("license.choose_voice"));
     }
     if turn::paused_of(s, voice).is_some() {
         return Err(tf("cloud.training_paused", &[("button", &t("train.discard"))]));
@@ -496,7 +514,7 @@ pub fn where_overlay(s: &AppState, p: Palette) -> Option<El> {
     }
     let starts_here = super::setuprun::has(s, "training")
         && voices::active_voice_info(s)
-            .is_some_and(|voice| turn::paused_of(s, voice).is_none() && !super::speak::active_is_greyed(s));
+            .is_some_and(|voice| turn::paused_of(s, voice).is_none() && !super::speak::active_is_grayed(s));
     let here = epochs_shown(&s.train).filter(|_| starts_here).and_then(|epochs| here_s(s, epochs));
     let here = here.and_then(|seconds| speed::time_for(&[(Some(speed::Rate::Measured(1.0)), seconds)]));
     s.train.chooser.menu(s, p, order(s).as_ref(), here)
@@ -556,7 +574,7 @@ fn measured(s: &mut AppState, turn: u64, recordings: Recordings) {
 fn start(s: &mut AppState) {
     let is_making = matches!(shown_phase(s), Phase::Starting | Phase::Running);
     let Some(pressed) = chooser::pressed(s, chooser, is_making) else { return };
-    if super::licence::asks_origin_of_active(s) {
+    if super::license::asks_origin_of_active(s) {
         return;
     }
     let order = order(s);
@@ -594,7 +612,7 @@ fn discard(s: &mut AppState, voice: &str) {
 fn cancel(s: &mut AppState) {
     s.train.confirm_cancel = false;
     s.train.stopping = true;
-    s.train.note = Some(Said::key("train.cancelling"));
+    s.train.note = Some(Said::key("train.canceling"));
     if let Some(job) = s.train.job.clone() {
         send(s, Tag::Cancel, "train.cancel", json!({ "job": job }));
     }
@@ -766,7 +784,7 @@ pub fn on_engine(s: &mut AppState, msg: &EngineMsg) {
                     tr.close = CloseDialog::Hidden;
                     if code == "cancelled" {
                         finish_run(tr, Phase::Idle);
-                        tr.note = Some(Said::key("train.cancelled"));
+                        tr.note = Some(Said::key("train.canceled"));
                         turn::stopped(s);
                     } else {
                         finish_run(tr, Phase::Failed(message.clone()));
@@ -859,8 +877,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         Phase::Idle => {
             if name.is_none() {
                 body = body.child(no_voice(&p)).children(place(s, &p));
-            } else if super::speak::active_is_greyed(s) {
-                let why = kit::notice(&p, Tone::Warning, &t("licence.choose_voice"));
+            } else if super::speak::active_is_grayed(s) {
+                let why = kit::notice(&p, Tone::Warning, &t("license.choose_voice"));
                 body = body.child(why).children(place(s, &p));
             } else if let Some(item) = waits {
                 body = body.child(turn::waiting_view(s, &p, item, name_or));
@@ -1684,7 +1702,7 @@ mod away_tests {
     use super::*;
     use crate::i18n::{Lang, set_for_thread};
     use crate::ui::cloud::chooser::tests::{ORDER_CHANGED, says_why};
-    use crate::ui::licence;
+    use crate::ui::license;
     use crate::ui::queue::store::Folder;
     use rune::runtime::{Env, Runtime};
 
@@ -1788,7 +1806,7 @@ mod away_tests {
         let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         let before = shown(&window(today()));
         assert!(before.len() > 30);
-        for close in [cloud::demo_closed as fn(&mut AppState), licence::demo_none] {
+        for close in [cloud::demo_closed as fn(&mut AppState), license::demo_none] {
             let mut s = ready();
             close(&mut s);
             // The mode shows in the title bar.
@@ -1849,9 +1867,9 @@ mod away_tests {
         const MEASURING: &str = "The recordings are being measured…";
         let cases: [(Change, &str, Change); 13] = [
             (
-                |s| licence::demo(s, true, false),
+                |s| license::demo(s, true, false),
                 "The cloud works in Commercial mode only.",
-                |s| licence::demo(s, true, true),
+                |s| license::demo(s, true, true),
             ),
             (
                 |s| s.shell.components = Some(vec![]),
@@ -2269,10 +2287,10 @@ mod away_tests {
         let mut s = ready();
         s.shell.data_dir = folder.dir();
         s.train.recordings = None;
-        licence::demo(&mut s, true, false);
+        license::demo(&mut s, true, false);
         settle(&mut s);
         assert_eq!(s.train.recordings, None);
-        licence::demo(&mut s, true, true);
+        license::demo(&mut s, true, true);
         settle(&mut s);
         assert_eq!(s.train.recordings.unwrap().ms, 180_000, "Commercial mode came on after the summary");
     }

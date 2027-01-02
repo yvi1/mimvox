@@ -1,8 +1,9 @@
 use super::components::{Button, Tone, badge, icons};
-use super::licence::{self, Item};
+use super::license::{self, Item};
 use super::setuprun::{self, Component, SPEECH_MODELS};
 use super::shell::{self, EngineStatus};
 use super::theme::{Palette, radius, ty};
+use super::voicemodels;
 use crate::engine::EngineMsg;
 use crate::i18n::{grouped, t, tf, tn};
 use crate::state::AppState;
@@ -58,7 +59,7 @@ fn busy_with(s: &AppState, item: bool) -> Option<String> {
         Some(t("modules.busy_setup"))
     } else if s.book.running() {
         Some(t("modules.busy_book"))
-    } else if item || super::refclip::making(s) {
+    } else if item || super::refclip::making(s) || super::parts::making(s) {
         Some(t("modules.busy_speech"))
     } else if super::design::generating(s) {
         Some(t("modules.busy_design"))
@@ -106,9 +107,10 @@ fn saving(s: &AppState) -> bool {
         || super::train::saving(s)
         || super::book::saving(s)
         || super::trash::busy(s)
+        || super::parts::saving(s)
 }
 
-/// `id` is the last voice model, and someone with a licence can do without one: the cloud makes speech.
+/// `id` is the last voice model, and someone with a license can do without one: the cloud makes speech.
 pub(super) fn may_go_without(s: &AppState, id: &str) -> bool {
     let is_only = SPEECH_MODELS.iter().all(|m| (*m == id) == (status(s, m) == Status::On));
     is_only && super::cloud::is_shown(s)
@@ -196,7 +198,7 @@ pub fn section(s: &AppState, p: Palette) -> El {
         .child(text(intro).font(ty::CAPTION).color(p.text_dim).wrap());
     if super::nomodel::is_on(s) {
         body = body.child(match super::cloud::usable(s) {
-            true => super::voices::kit::notice(&p, Tone::Neutral, &t("no_model.cloud_makes")),
+            true => super::voices::kit::notice(&p, Tone::Neutral, &super::nomodel::cloud_makes(s)),
             false => super::nomodel::cloud_card(s, p, super::nomodel::Work::Speech),
         });
     }
@@ -222,7 +224,7 @@ pub fn section(s: &AppState, p: Palette) -> El {
         body = body.child(module_row(s, p, c));
     }
     // The App Store build carries its engine inside the signed app.
-    body.children((!crate::flavour::APP_STORE).then(|| repair_row(s, p)))
+    body.children((!crate::flavor::APP_STORE).then(|| repair_row(s, p)))
 }
 
 fn repair_row(s: &AppState, p: Palette) -> El {
@@ -271,12 +273,17 @@ fn offered(s: &AppState, id: &str) -> bool {
     id != "better_noise_removal" || super::onboarding::backend(s) != Some("cpu")
 }
 
+/// Why a part is grayed.
+fn module_why(s: &AppState, id: &str) -> Option<String> {
+    license::personal_only(s, Item::Module(id)).or_else(|| voicemodels::why_not_installed(s, id))
+}
+
 fn module_row(s: &AppState, p: Palette, c: &'static Component) -> El {
     let id = c.id;
     let state = status(s, id);
     let blocked = busy_reason(s).is_some();
-    let why = licence::personal_only(s, Item::Module(id));
-    let same_use = |m: &str| why.is_some() || licence::personal_only(s, Item::Module(m)).is_none();
+    let why = module_why(s, id);
+    let same_use = |m: &str| why.is_some() || license::personal_only(s, Item::Module(m)).is_none();
     let last_model = SPEECH_MODELS.contains(&id)
         && state == Status::On
         && SPEECH_MODELS.iter().filter(|m| same_use(m) && status(s, m) == Status::On).count() == 1;
@@ -310,7 +317,7 @@ fn module_row(s: &AppState, p: Palette, c: &'static Component) -> El {
         .children(last_model.then(|| text(last_said()).font(ty::CAPTION).color(p.text_faint).wrap()));
     if let Some(why) = &why {
         info = info
-            .key(format!("module-greyed-{id}"))
+            .key(format!("module-grayed-{id}"))
             .role("group")
             .label(c.label())
             .aria_disabled(true)
@@ -452,7 +459,7 @@ mod tests {
 
     #[cfg(not(feature = "appstore"))]
     #[test]
-    fn the_last_voice_model_goes_only_with_a_licence_for_the_cloud() {
+    fn the_last_voice_model_goes_only_with_a_license_for_the_cloud() {
         let last = |change: fn(&mut AppState)| {
             let mut s = AppState::default();
             super::super::settings::scene_modules(&mut s);
@@ -472,7 +479,7 @@ mod tests {
         };
         use super::super::cloud;
         assert!(last(cloud::demo));
-        assert!(!last(cloud::demo_open), "no licence");
+        assert!(!last(cloud::demo_open), "no license");
         assert!(!last(|s| {
             cloud::demo(s);
             cloud::demo_closed(s);
@@ -481,6 +488,38 @@ mod tests {
         cloud::demo(&mut s);
         s.shell.components = Some(vec!["voxcpm".into(), "zonos".into()]);
         assert!(!may_go_without(&s, "voxcpm"), "another one stays");
+    }
+
+    #[cfg(not(feature = "appstore"))]
+    #[test]
+    fn a_model_that_this_computer_cannot_run_has_no_install_button_and_says_why() {
+        let row = |change: fn(&mut AppState)| {
+            crate::i18n::set_for_thread(crate::i18n::Lang::En);
+            let mut s = AppState::default();
+            super::super::settings::scene_modules(&mut s);
+            voicemodels::demo_missing(&mut s);
+            change(&mut s);
+            let text =
+                rune::text::TextSystem::new(&[crate::NOTO_REGULAR, crate::NOTO_BOLD], ("Noto Sans", "Noto Sans"));
+            let mut rt =
+                rune::Runtime::with_text(s, super::super::view, (1040.0, 4000.0), rune::Env::new(true, 1.0), text);
+            rt.frame(0.0);
+            let keys: Vec<_> = rt.elements().into_iter().filter_map(|e| e.key).collect();
+            let has = |key: &str| keys.iter().any(|k| k == key);
+            let why = module_why(&rt.state, "zonos_small");
+            assert_eq!(why.is_some(), has("module-grayed-zonos_small"));
+            (has("module-install-zonos_small"), has("module-remove-zonos_small"), why)
+        };
+        let why = "Needs Linux and a very large graphics card.";
+        let cloud = Some(format!("{why} The cloud can run it."));
+        assert_eq!(row(super::super::cloud::demo_closed), (false, false, Some(why.into())));
+        let with_cloud = |s: &mut AppState| {
+            super::super::cloud::demo(s);
+            s.shell.components = Some(vec!["speech".into(), "zonos".into()]);
+        };
+        assert_eq!(row(with_cloud), (false, false, cloud));
+        assert_eq!(row(|s| s.shell.speech_models_missing[0].fits = true), (true, false, None));
+        assert_eq!(row(|s| s.shell.components = Some(vec!["zonos_small".into()])), (false, true, None));
     }
 
     #[test]

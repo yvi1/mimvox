@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The local API | Mimvox docs</title>
-<meta name="description" content="Turn on the Mimvox API and use your voice from scripts and other programs: speech and transcription in OpenAI's format, every engine method, the queue and live progress.">
+<meta name="description" content="Turn on the Mimvox API and use your voice from scripts and other programs: speech and transcription in OpenAI's format, the engine's methods, the queue and live progress.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="../icon.png">
 <link rel="canonical" href="https://hevlich.com/mimvox/docs/api">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Mimvox">
 <meta property="og:title" content="The local API">
-<meta property="og:description" content="Turn on the Mimvox API and use your voice from scripts and other programs: speech and transcription in OpenAI's format, every engine method, the queue and live progress.">
+<meta property="og:description" content="Turn on the Mimvox API and use your voice from scripts and other programs: speech and transcription in OpenAI's format, the engine's methods, the queue and live progress.">
 <meta property="og:url" content="https://hevlich.com/mimvox/docs/api">
 <meta property="og:image" content="https://hevlich.com/mimvox/social-preview.png">
 <link rel="stylesheet" href="docs.css">
@@ -37,7 +37,7 @@
   <main>
     <article>
       <h1>The local API</h1>
-      <p class="lede">Turn on the API and your scripts and other programs can use Mimvox over HTTP: make speech in your voice, transcribe files, start books and call every method of the engine. It is off until you turn it on.</p>
+      <p class="lede">Turn on the API and your scripts and other programs can use Mimvox over HTTP: make speech in your voice, transcribe files, start books and call almost every method of the engine. It is off until you turn it on.</p>
 
       <h2 id="turn-on">Turn on the API</h2>
       <ol class="steps">
@@ -105,13 +105,13 @@
         <li><code>response_format</code> is <code>json</code> (the default), <code>text</code>, <code>srt</code>, <code>vtt</code> or <code>verbose_json</code>, which has the start and end of each line.</li>
         <li><code>model</code>, <code>prompt</code> and <code>temperature</code> are accepted and not used.</li>
       </ul>
-      <p>Whisper does the work, or Omnilingual ASR for its languages when that module is installed and <code>language</code> names one of them. The copy of your file is deleted afterwards.</p>
+      <p>Whisper does the work, or Omnilingual ASR for its languages when that module is installed and <code>language</code> names one of them. The copy of your file is deleted afterward.</p>
 
       <h3 id="lists">Lists of models and voices</h3>
       <p><code>GET /v1/models</code> lists <code>mimvox</code> and the installed voice models. <code>GET /v1/audio/voices</code> lists your voices.</p>
 
       <h2 id="docs">Try every endpoint in the browser</h2>
-      <p>The link next to <strong>API docs</strong> in Settings opens the interactive reference, <code>http://127.0.0.1:8765/docs</code>. It describes every endpoint and every method of the engine, with an example that you can send from the page. When a token is needed, paste it under Authentication. The page works without the internet.</p>
+      <p>The link next to <strong>API docs</strong> in Settings opens the interactive reference, <code>http://127.0.0.1:8765/docs</code>. It describes every endpoint and every method of the engine that you can call, with an example that you can send from the page. When a token is needed, paste it under Authentication. The page works without the internet.</p>
       <p><code>/openapi.json</code> is the same description as an OpenAPI 3.1 file, for other tools.</p>
 
       <h2 id="access">Choose who can connect</h2>
@@ -137,7 +137,7 @@
       <p>The token is kept in the file <code>api/token</code> in <a href="data-folder">your data folder</a>, and <code>mimvox-server</code> uses the same one. When the environment variable <code>MIMVOX_API_TOKEN</code> is set, that token is used and shown instead, and <strong>New token</strong> is off.</p>
 
       <h2 id="rpc">Call the engine's own methods</h2>
-      <p><code>POST /rpc</code> calls any method that the app itself uses: voices, speech, audiobooks, Edit, training. Send the name of the method, and its parameters in <code>params</code>. This lists your voices with their ids:</p>
+      <p><code>POST /rpc</code> calls almost any method that the app itself uses: voices, speech, audiobooks, Edit, training. Only in the app can you <a href="results#parts">make a part of a result again</a>. Send the name of the method, and its parameters in <code>params</code>. This lists your voices with their ids:</p>
       <pre><code>curl http://127.0.0.1:8765/rpc -H "Content-Type: application/json" -d '{"method": "voices.list"}'</code></pre>
       <p>The answer is the method's result. A method that starts long work answers with the id of a job, and you follow the job through its events. The parameters of each method are in <code>/docs</code>. For example, <code>tts.generate</code> takes the text as English unless you give <code>language</code>. A request can be up to 16 MiB.</p>
 
@@ -189,13 +189,13 @@
       <p>Any other code comes with the status 500. <code>GET /health</code> tells you whether the engine runs.</p>
 
       <h2 id="commercial">Commercial mode and the API</h2>
-      <p>The API works in the mode that the app is in. What you make in Personal mode is not for commercial use, whichever model speaks. With a <a href="../commercial">commercial licence</a>, turn on <a href="commercial-mode">Commercial mode</a> first.</p>
+      <p>The API works in the mode that the app is in. What you make in Personal mode is not for commercial use, whichever model speaks. With a <a href="../commercial">commercial license</a>, turn on <a href="commercial-mode">Commercial mode</a> first.</p>
       <ul>
         <li>In Commercial mode <code>/v1/models</code> lists only the models it allows. OmniVoice is not one of them.</li>
         <li>Mimvox may not know where an older voice comes from. It is then refused with the reason <code>voice_origin_unknown</code> and the id of the voice. Answer with the method <code>voices.rename</code> and <code>designed_by</code>: <code>none</code> when the voice is a recording of a person, <code>unknown</code> when a model made it.</li>
-        <li>If the licence is lost, jobs that make speech and were sent to the queue in Commercial mode wait until the mode is on again. <code>GET /queue</code> then shows the reason <code>licence</code>.</li>
-        <li>While a program uses the API, the switch for Commercial mode does not change the mode. Press it again afterwards.</li>
-        <li>Raw AAC and PCM files have no place for the tag that names your licence. See <a href="ai-mark">The mark in generated speech and Check a file</a>.</li>
+        <li>If the license is lost, jobs that make speech and were sent to the queue in Commercial mode wait until the mode is on again. <code>GET /queue</code> then shows the reason <code>licence</code>.</li>
+        <li>While a program uses the API, the switch for Commercial mode does not change the mode. Press it again afterward.</li>
+        <li>Raw AAC and PCM files have no place for the tag that names your license. See <a href="ai-mark">The mark in generated speech and Check a file</a>.</li>
       </ul>
 
       <h2 id="problems">When the API does not start</h2>
@@ -224,7 +224,7 @@
   <div class="bar">
     <a href="./">All topics</a>
     <a href="../">Mimvox</a>
-    <a href="../commercial">Commercial licence</a>
+    <a href="../commercial">Commercial license</a>
     <a href="../privacy">Privacy</a>
     <a href="https://github.com/tarpetos/mimvox">GitHub</a>
     <a href="mailto:mimvox@hevlich.com">mimvox@hevlich.com</a>

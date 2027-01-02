@@ -21,8 +21,9 @@ from mimvox_engine import (
     config,
     design,
     i18n,
-    licence,
+    licensing,
     media,
+    parts,
     reflang,
     results,
     server,
@@ -35,16 +36,17 @@ from mimvox_engine import (
 )
 from mimvox_engine import cast as casting
 from mimvox_engine.backends import clone, holos, omnivoice
-from mimvox_engine.dataset import media_ref
+from mimvox_engine.dataset import media_ref, reference, store
 from mimvox_engine.redub import handlers as redub
 from mimvox_engine.redub import tracks, video
 from mimvox_engine.registry import EngineError
 from mimvox_engine.training import handlers as training
 from mimvox_engine.workerproc import WorkerClient
 from test_book import Backend, make, voice
+from test_dataset_clean import bursts
 
 TABLE = json.loads((Path(__file__).parents[2] / "crates/api/openapi/methods.json").read_text(encoding="utf-8"))
-ON_THE_WAY = {"tts.chunk", "book.chapter", "voice.warm"}
+ON_THE_WAY = {"tts.chunk", "parts.made", "parts.skipped", "book.chapter", "voice.warm"}
 
 
 class Engine(server.Server):
@@ -108,6 +110,21 @@ def tts_generate(srv, monkeypatch):
         return tts._generate(srv, job, data, backend, "en", "", segs, 0.8, "fast", "", "", 0.0, None, 1.0, "wav")
 
     return tts.start_exclusive(srv, body)
+
+
+def parts_make(srv, monkeypatch):
+    backend = Backend()
+    backend.synthesize = srv.block
+    data = config.data_dir(srv)
+    path = data.outputs / "20261113_141500.wav"
+    sf.write(path, np.zeros(4410, np.float32), 44_100)
+    made = {"text": "Hello.", "original": "Hello.", "style": None, "speed": None}
+    settings = {"speed": 1.0, "expressiveness": 0.8, "quality": "fast", "native_voice": None, "converter": None}
+    fields = {"voice_id": voices.voices_create(srv, {"name": "V"})["voice"]["id"], "language": "en"}
+    fields |= {"kind": "speak", "segments": [made], "settings": {"model": backend.name, **settings}}
+    record = results.record({"path": path}, fields)
+    voice, again = tts.Voice(data, None, "en", settings, backend, ""), [parts.Wanted("a1", 1, {"text": "Hello."})]
+    return tts.start_exclusive(srv, lambda j: parts._make(srv, j, path, record, voice, again, {}, {}))
 
 
 def book_start(srv, monkeypatch):
@@ -194,6 +211,7 @@ def _async(fn):
 
 JOBS = {
     "tts.generate": (tts_generate, "tts.error"),
+    "parts.make": (parts_make, "parts.error"),
     "book.start": (book_start, "book.paused"),
     "book.resume": (book_start, "book.paused"),
     "book.cast": (book_cast, "book.cast_error"),
@@ -219,7 +237,7 @@ def test_every_kind_of_job_is_tested_here():
 
 @pytest.mark.parametrize("cancels", ["at once", "at work", "twice"])
 @pytest.mark.parametrize("method", JOBS)
-def test_a_cancelled_job_says_so_once(root, monkeypatch, method, cancels):
+def test_a_canceled_job_says_so_once(root, monkeypatch, method, cancels):
     start, event = JOBS[method]
     monkeypatch.setattr(speech, "yield_gpu", nothing)
 
@@ -277,7 +295,7 @@ def test_a_stopped_book_can_be_continued(root, monkeypatch, at_work, ask, event,
     assert [e for e, _ in asyncio.run(go_on(bid))] == ["book.done"]
 
 
-def test_a_book_cancelled_while_it_pauses_is_cancelled(root, monkeypatch):
+def test_a_book_canceled_while_it_pauses_is_canceled(root, monkeypatch):
     data = config.DataDir(root)
     saving, go = threading.Event(), threading.Event()
     real = book._save_state
@@ -514,7 +532,7 @@ async def cancel_job(srv, job):
         (book_with_characters, cancel_book, "book.error"),
         (characters_alone, cancel_job, "book.cast_error"),
     ],
-    ids=["book paused", "book cancelled", "search cancelled"],
+    ids=["book paused", "book canceled", "search canceled"],
 )
 def test_a_search_stopped_while_the_models_are_freed_loads_them_again(root, models, start, stop, event):
     async def run():
@@ -1086,7 +1104,7 @@ class Clone(Second, clone.WorkerBackend):
         clone.WorkerBackend.__init__(self, "zonos", "ZONOS3-Mini", frozenset({"en"}), (), False)
         self._status, self.loads = "idle", 0
 
-    def installed(self, runtime, honour_off=True):
+    def installed(self, runtime, honor_off=True):
         return True
 
 
@@ -1716,7 +1734,7 @@ def test_an_edit_without_omnivoice_is_told_what_has_the_card(
         srv, omni, _clone = beside()
         srv.left.set()
         if mode == "commercial":
-            licence.load(427193)
+            licensing.load(427193)
         else:
             omni._absent, omni._status = True, "missing"
             omni.load = omni.release = nothing
@@ -1758,7 +1776,7 @@ def test_an_edit_without_omnivoice_is_told_of_a_training_that_starts_while_it_is
         srv, omni, _clone = beside()
         srv.left.set()
         if mode == "commercial":
-            licence.load(427193)
+            licensing.load(427193)
         else:
             omni._absent, omni._status = True, "missing"
             omni.load = omni.release = nothing
@@ -1798,7 +1816,7 @@ def test_commercial_mode_refuses_an_edit_in_its_own_words_with_the_card_free(bes
         second._status = "missing"
         monkeypatch.setattr(second, "installed", lambda *_args: False)
         monkeypatch.setattr(voices, "check_commercial", nothing)
-        licence.load(427193)
+        licensing.load(427193)
         with pytest.raises(EngineError) as refused:
             await edits(srv, method, more, False)
         return refused.value, backends.advice("en")
@@ -1811,7 +1829,7 @@ def test_commercial_mode_refuses_an_edit_in_its_own_words_with_the_card_free(bes
     assert (refused.code, refused.reason, refused.message) == (code, None, advice)
 
 
-def test_the_separation_of_a_cancelled_edit_does_not_run_beside_a_training(
+def test_the_separation_of_a_canceled_edit_does_not_run_beside_a_training(
     root, reloading, hanging, trainable, monkeypatch
 ):
     make_client, starts = hanging
@@ -1970,7 +1988,7 @@ def test_the_models_are_away_during_the_work_and_loaded_after(root, models, monk
     assert during == "paused" and model.loads == 1 and events == ["paused", "loading", "ready"]
 
 
-def test_media_cancelled_while_the_voice_warms_is_done(root, monkeypatch):
+def test_media_canceled_while_the_voice_warms_is_done(root, monkeypatch):
     """The reference is in place by then."""
     monkeypatch.setattr(media_ref, "_install", lambda *_args: {"start_s": 0.0})
     monkeypatch.setattr(media_ref, "_write_pool", lambda *_args: None)
@@ -1993,7 +2011,7 @@ def test_media_cancelled_while_the_voice_warms_is_done(root, monkeypatch):
 
 
 def told(root, body, cancel_after=None, closing=False):
-    """The end events of one job, cancelled after so many turns of the loop."""
+    """The end events of one job, canceled after so many turns of the loop."""
 
     async def run():
         srv = Engine(root)
@@ -2026,7 +2044,7 @@ def test_the_engine_speaks_for_a_job_that_says_nothing(root):
     assert told(root, fails) == [("job.error", "internal")]
 
 
-def test_a_cancelled_job_of_any_kind_is_told_in_neutral_words(root):
+def test_a_canceled_job_of_any_kind_is_told_in_neutral_words(root):
     async def run():
         srv = Engine(root)
         job = srv.start_job(_async(lambda _job: asyncio.Event().wait()))
@@ -2034,10 +2052,10 @@ def test_a_cancelled_job_of_any_kind_is_told_in_neutral_words(root):
         srv.cancel(job)
         return await srv.end()
 
-    assert asyncio.run(run()) == [("job.error", {"code": "cancelled", "message": i18n.t("errors.task_cancelled")})]
+    assert asyncio.run(run()) == [("job.error", {"code": "cancelled", "message": i18n.t("errors.task_canceled")})]
     for code in i18n.LANGUAGES:
         said = i18n._table(code)
-        assert said["errors.task_cancelled"] not in ("", said["tts.cancelled"]), code
+        assert said["errors.task_canceled"] not in ("", said["tts.canceled"]), code
 
 
 STARTS = """
@@ -2206,6 +2224,72 @@ def test_a_changed_list_of_voices_is_told_after_the_answer(root):
 
     told = "voices.changed"
     assert asyncio.run(run()) == [(0, True), told, (1, True), told, (2, True), (3, True), told, (4, False)]
+
+
+@pytest.fixture
+def recorded(root, monkeypatch):
+    """The voice ``anna`` with two recordings, of which its sample is cut, and a clip for Polish."""
+    monkeypatch.setattr(clone.CHATTERBOX, "_status", "idle")  # speaks Polish
+    sound, ctx = bursts(root / "me.wav", 0.0005), types.SimpleNamespace(data_dir=str(root), runtime={})
+    voices.voices_create(ctx, {"name": "Anna"})
+    for part in (1, 2):
+        store.dataset_add(ctx, {"voice_id": "anna", "part_index": part, "path": str(sound)})
+    reference.add_reference(ctx, {"id": "anna", "language": "pl", "path": str(sound)})
+    return sound
+
+
+@pytest.mark.parametrize(
+    ("method", "params"),
+    [
+        ("voices.set_reference", {"id": "anna", "part": 2, "start_s": 1.0, "end_s": 9.0}),
+        ("voices.add_reference", {"id": "anna", "language": "pl"}),
+        ("voices.remove_reference", {"id": "anna", "language": "pl"}),
+        ("dataset.remove", {"voice_id": "anna", "part_index": 1}),
+        ("dataset.clean", {"voice_id": "anna", "part_index": 1, "clean": False}),
+    ],
+)
+def test_a_changed_sample_or_recording_of_a_voice_is_told_after_the_answer(root, recorded, method, params):
+    async def run():
+        srv = Engine(root)
+        asked = {"id": 1, "client": "api", "method": method, "params": {"path": str(recorded), **params}}
+        srv.on_line(json.dumps(asked).encode())
+        await asyncio.wait_for(asyncio.gather(*srv._requests), 10)
+        return [m.get("event") or "result" in m for m in await srv.said()]
+
+    assert asyncio.run(run()) == [True, "voices.changed"]
+
+
+def test_the_table_has_the_event_of_a_changed_voice_at_every_request_that_the_engine_tells_of():
+    told = {method["name"] for method in TABLE["methods"] if "voices.changed" in method.get("events", ())}
+    (form,) = [event for event in TABLE["events"] if event["name"] == "voices.changed"]
+    assert told == server.CHANGE_VOICES == {name for name in told if name in form["description"]}
+
+
+def delete_a_result(root):
+    """Its path, and what the engine writes when the API asks for its deletion."""
+    path = config.DataDir(root).outputs / "take.wav"
+    path.touch()
+
+    async def run():
+        srv = Engine(root)
+        asked = {"id": 1, "client": "api", "method": "outputs.delete", "params": {"path": str(path)}}
+        srv.on_line(json.dumps(asked).encode())
+        await asyncio.wait_for(asyncio.gather(*srv._requests), 10)
+        return await srv.said()
+
+    return str(path), asyncio.run(run())
+
+
+def test_a_deleted_result_is_told_before_the_answer(root):
+    path, said = delete_a_result(root)
+    told = {"event": "outputs.deleted", "job": None, "data": {"paths": [path]}}
+    assert said == [told, {"id": 1, "result": {"deleted": [path]}}]
+
+
+def test_the_table_has_what_is_told_of_a_deleted_result(root):
+    told = delete_a_result(root)[1][0]
+    (form,) = [event for event in TABLE["events"] if event["name"] == told["event"]]
+    assert (form["job"], form["data"]["required"], [*form["data"]["properties"]]) == (False, ["paths"], [*told["data"]])
 
 
 def test_the_engine_knows_the_events_that_end_a_job():

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::queue::jobs::{self, Maker, NewJob, Question, Row};
+use crate::ui::queue::jobs::{self, Again, Maker, NewJob, Question, Row};
 use crate::ui::queue::{self, Kind, Status};
 use crate::ui::speed::Rate;
 use crate::ui::{book, design, history, receivers, setuprun, train};
@@ -24,7 +24,8 @@ pub(in crate::ui) static MAKER: Maker = Maker {
         item.needed().then(|| Question::remove(lost))
     },
     pauses: None,
-    not_again: |_, _| None,
+    by_itself: false,
+    again: |_, _| Again::Offered,
 };
 
 /// What the tab notes on its item.
@@ -285,11 +286,11 @@ fn cannot_make(s: &AppState, item: &queue::Item) -> Option<String> {
     let personal = is_personal(s, item);
     let model = item.params["model"].as_str();
     let refused = (!makes(item, "redub.transcribe"))
-        .then(|| licence::personal_only(s, Item::Result { personal }))
+        .then(|| license::personal_only(s, Item::Result { personal }))
         .flatten()
-        .or_else(|| (notes.mode == RedubMode::Tracks).then(|| licence::personal_only(s, Item::Module("tracks")))?)
-        .or_else(|| licence::personal_only(s, Item::Voice(voice?)).map(|_| t("licence.choose_voice")))
-        .or_else(|| licence::personal_only(s, Item::Model(model?)));
+        .or_else(|| (notes.mode == RedubMode::Tracks).then(|| license::personal_only(s, Item::Module("tracks")))?)
+        .or_else(|| license::personal_only(s, Item::Voice(voice?)).map(|_| t("license.choose_voice")))
+        .or_else(|| license::personal_only(s, Item::Model(model?)));
     let deleted = !item.voice_id.is_empty() && voice.is_none();
     deleted
         .then(|| tf("redub.voice_gone", &[("voice", &item.voice)]))
@@ -676,7 +677,7 @@ fn on_done(s: &mut AppState, run: Run, made: RedubDone) {
     // Subtitles change no sound: their result is what its source was.
     let personal = match mode {
         RedubMode::Subtitles | RedubMode::Tracks => source_personal,
-        _ => licence::makes_personal(s),
+        _ => license::makes_personal(s),
     };
     let result = jobs::Made {
         path: Some(path.clone()),

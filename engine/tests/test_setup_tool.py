@@ -44,6 +44,59 @@ setup = _load("mimvox_setup", "setup.py")
 move_runtime = _load("move_runtime", "move_runtime.py")
 
 
+ENGINE_SRC = TOOLS.parents[1] / "engine" / "src" / "mimvox_engine"
+WORKER_ENVS = {"omnivoice": "engine", "speech": "engine", "zsvc": "engine", "rvc": "applio"}  # else its own name
+PACKAGE_OF = {
+    "chatterbox": "chatterbox-tts",
+    "faiss": "faiss-cpu",
+    "holos": "holos-tts",
+    "inworld": "inworld-voice-isolation",
+    "whisper": "openai-whisper",
+}
+
+
+def imported(path, seen):
+    """The packages that a worker and the files it loads by path import, and where."""
+    seen.add(path)
+    found = {}
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        names = []
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [node.module]
+        elif isinstance(node, ast.Constant) and str(node.value).endswith(".py"):
+            for other in (path.parent / node.value, path.parent.parent / node.value):
+                if other.is_file() and other not in seen:
+                    found |= imported(other, seen)
+        for package in {name.split(".")[0] for name in names} - sys.stdlib_module_names:
+            found[package] = f"{path.name}:{node.lineno}"
+    return found
+
+
+@pytest.mark.parametrize(
+    "worker",
+    sorted(set(ENGINE_SRC.rglob("*_worker.py")) - {ENGINE_SRC / "backends" / "clone_worker.py"}),
+    ids=Path.stem.fget,
+)
+def test_setup_installs_all_that_a_worker_imports(worker):
+    name = worker.stem.removesuffix("_worker")
+    env = WORKER_ENVS.get(name, name)
+    spec = setup.CLONE_MODELS.get(env, {})
+    asked = [*spec.get("packages", ()), *spec.get("no_deps", ())]
+    if env == "holos":
+        asked = [*setup.HOLOS_PACKAGES, *setup.HOLOS_NO_DEPS]
+    lock = (setup.LOCKS / f"{env}.txt").read_text(encoding="utf-8")
+    installed = {line.split("==")[0].split(" @ ")[0].split("[")[0] for line in (*lock.splitlines(), *asked)}
+    missing = {
+        package: where
+        for package, where in imported(worker, set()).items()
+        if PACKAGE_OF.get(package, package.replace("_", "-")) not in installed
+        and not (env == "applio" and (setup.APPLIO_SOURCE / package).is_dir())
+    }
+    assert not missing
+
+
 @pytest.fixture(autouse=True)
 def no_sizes_from_the_internet(monkeypatch):
     monkeypatch.setattr(setup.Setup, "step_bytes", lambda *_: 0)
@@ -754,7 +807,7 @@ def test_a_computer_that_cannot_run_a_model_refuses_it_unless_forced(tmp_path, c
     s = make(tmp_path / "data", gpu=gpu)
     named = "speech,zonos_small"
     for refused in (["--add", "zonos_small"], ["--gui", "--components", named], ["--gui", "--add", "zonos_small"]):
-        with pytest.raises(setup.SetupError, match=r"H100-class.*69 GB of disk") as e:
+        with pytest.raises(setup.SetupError, match=r"H100-class.*72 GB of disk") as e:
             s.resolve_components(setup.parse_args(refused))
         assert setup.failure_kind(e.value, 1000.0) == "hardware"
     s.resolve_components(setup.parse_args(["--components", named]))
@@ -796,11 +849,22 @@ def test_zonos_small_has_a_python_and_torch_of_its_own(tmp_path):
 def test_the_size_of_a_model_this_computer_cannot_run_is_not_asked_for(tmp_path, monkeypatch):
     s, asked = make(tmp_path / "data"), []
     monkeypatch.setattr(s, "step_bytes", lambda step, _with_engine: asked.append(step) or 0)
-    assert s.component_gb()["zonos_small"] == 69.0
+    assert s.component_gb()["zonos_small"] == 72.0
     assert asked and not [step for step in asked if step.startswith("zonos_small")]
     s.gpu = H100
     s.component_gb()
     assert {"zonos_small_env", "zonos_small_models"} <= set(asked)
+
+
+@pytest.mark.parametrize(("gpu", "cannot_run"), [(H100, []), *((gpu, ["zonos_small"]) for gpu in SMALL_CARDS)])
+def test_the_app_is_told_what_this_computer_cannot_run(tmp_path, monkeypatch, capsys, gpu, cannot_run):
+    s = make(tmp_path / "data", gpu=gpu)
+    monkeypatch.setattr(setup, "GUI", True)
+    monkeypatch.setattr(setup, "build_setup", lambda _args: s)
+    monkeypatch.setattr(s, "detect", lambda: None)
+    monkeypatch.setattr(s, "component_gb", dict)
+    assert setup.main(["--gui", "--sizes"]) == 0
+    assert events(capsys.readouterr().out)[-1]["cannot_run"] == cannot_run
 
 
 def test_omnivoice_is_installed_when_no_voice_model_is_chosen(tmp_path):
@@ -1012,6 +1076,25 @@ def test_the_size_of_a_component_is_what_the_servers_say(tmp_path, monkeypatch):
     assert "speech" not in gb
 
 
+def test_what_components_share_is_named_once(tmp_path, monkeypatch):
+    s = make(tmp_path / "data")
+    step_gb = {"llama": 0.2, "zero_shot_vc": 1.1, "chatterbox_models": 3.2, "cast_model": 7.1}
+    monkeypatch.setattr(s, "step_bytes", lambda step, _with_engine: int(step_gb.get(step, 0) * 1e9))
+    gb = s.component_gb()
+    assert (gb["native_accent"], gb["chatterbox"], gb["cast"]) == (1.1, 3.2, 7.3)
+    assert s.shared_gb() == [
+        {"gb": 0.2, "components": ["translation", "better_translation", "cast"]},
+        {"gb": 1.1, "components": ["native_accent", "chatterbox"]},
+    ]
+    # Setup's own sum of everything and the sum of the parts differ by what they share.
+    s.components = {c for c in setup.COMPONENTS if c not in setup.SPECIAL_HARDWARE}
+    monkeypatch.setattr(s, "free_gb", lambda: 1000.0)
+    s.announce()
+    parts = sum(gb[c] for c in s.components)
+    twice = sum(part["gb"] * (len(part["components"]) - 1) for part in s.shared_gb())
+    assert parts - twice == pytest.approx(sum(s.sizes.values()))
+
+
 def test_the_space_check_uses_the_real_size(tmp_path, monkeypatch):
     s = make(tmp_path / "data", components={"speech", "omnivoice"})
     monkeypatch.setattr(s, "step_bytes", lambda step, _with_engine: 20_000_000_000 if step == "engine_env" else 0)
@@ -1023,7 +1106,7 @@ def test_the_space_check_uses_the_real_size(tmp_path, monkeypatch):
     assert s.sizes["engine_env"] == 20.0
 
 
-def test_a_cancelled_environment_is_not_in_place(tmp_path):
+def test_a_canceled_environment_is_not_in_place(tmp_path):
     s = make(tmp_path / "data")
     py = s.clone_python("zonos")
     py.parent.mkdir(parents=True)

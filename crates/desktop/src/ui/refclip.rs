@@ -112,6 +112,9 @@ pub enum AddPhase {
     Saving,
 }
 
+/// Seconds that the text of a clip takes to read.
+const SAMPLE_S: f32 = 10.0;
+
 #[derive(Default)]
 pub struct LangRef {
     pub voice: String,
@@ -138,7 +141,7 @@ pub struct Making {
     pub lang: String,
     req: Option<u64>,
     job: Option<String>,
-    cancelling: bool,
+    canceling: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -301,18 +304,19 @@ pub(super) fn recording(s: &AppState) -> bool {
     s.voices.refclip.adding.as_ref().is_some_and(|a| a.phase == AddPhase::Recording)
 }
 
-fn toggle_capture(s: &mut AppState) {
+pub(super) fn toggle_capture(s: &mut AppState) {
     let recording = s.voices.refclip.adding.as_ref().is_some_and(|a| a.recorder.is_some());
     if recording {
         stop_capture(s)
     } else {
         start_capture(s)
     }
-    super::queue::listen::advance(s);
+    playbar::go_on(s);
 }
 
 fn start_capture(s: &mut AppState) {
     stop_preview(s);
+    super::parts::drop_play(s);
     s.voices.refclip.capture_seq += 1;
     let seq = s.voices.refclip.capture_seq;
     let device = s.record.input_device.clone();
@@ -346,7 +350,7 @@ fn stop_capture(s: &mut AppState) {
     match shell::guard(|| rec.stop(&path)) {
         Ok(Ok(info)) => {
             a.duration_s = info.duration_s;
-            check_take(s, info.path);
+            check_take(s, info.path, Some(SAMPLE_S));
         }
         Ok(Err(e)) => fail_adding(s, super::errors::logged(&super::errors::not_saved(), e)),
         Err(e) => fail_adding(s, super::errors::logged(&super::errors::not_saved(), e)),
@@ -360,8 +364,9 @@ fn fail_adding(s: &mut AppState, msg: String) {
     }
 }
 
-fn check_take(s: &mut AppState, path: PathBuf) {
-    match shell::request(s, "recording.check", json!({ "path": path, "expected_s": 10.0 })) {
+/// `read_s`: how long the text is that was read for it, none for a file.
+fn check_take(s: &mut AppState, path: PathBuf, read_s: Option<f32>) {
+    match shell::request(s, "recording.check", json!({ "path": path, "expected_s": read_s })) {
         Some(req) => {
             s.voices.refclip.pending.insert(req, Kind::Check(path.clone()));
             if let Some(a) = s.voices.refclip.adding.as_mut() {
@@ -394,7 +399,7 @@ fn import_take(s: &mut AppState) {
             if let Some(path) = choice {
                 super::handoff::bring_in(s, vec![path], |s, files| {
                     if let Some(path) = files.into_iter().next() {
-                        check_take(s, path.to_path_buf());
+                        check_take(s, path.to_path_buf(), None);
                     }
                 });
             }
@@ -464,7 +469,7 @@ fn friendly(e: &crate::engine::protocol::EngineError) -> String {
 
 impl Making {
     pub(super) fn scene(voice: &str, lang: &str) -> Self {
-        Making { voice: voice.into(), lang: lang.into(), req: None, job: Some("job-1".into()), cancelling: false }
+        Making { voice: voice.into(), lang: lang.into(), req: None, job: Some("job-1".into()), canceling: false }
     }
 }
 
@@ -484,20 +489,20 @@ pub fn make_clip(s: &mut AppState, code: &str) {
     match shell::request(s, "voices.make_reference", json!({ "id": id, "language": code })) {
         Some(req) => {
             s.voices.refclip.making =
-                Some(Making { voice: id, lang: code, req: Some(req), job: None, cancelling: false })
+                Some(Making { voice: id, lang: code, req: Some(req), job: None, canceling: false })
         }
         None => shell::toast(s, Tone::Danger, shell::engine_down(s, t("refclip.engine_off"))),
     }
 }
 
 fn cancel_making(s: &mut AppState) {
-    let Some(job) = s.voices.refclip.making.as_ref().filter(|m| !m.cancelling).and_then(|m| m.job.clone()) else {
+    let Some(job) = s.voices.refclip.making.as_ref().filter(|m| !m.canceling).and_then(|m| m.job.clone()) else {
         return;
     };
     if shell::request(s, "tts.cancel", json!({ "job": job })).is_some()
         && let Some(m) = s.voices.refclip.making.as_mut()
     {
-        m.cancelling = true;
+        m.canceling = true;
     }
 }
 
@@ -530,7 +535,7 @@ pub fn make_offer(s: &AppState, p: Palette, key: &str, code: &str) -> El {
                     .ghost()
                     .small()
                     .key(format!("{key}-cancel"))
-                    .disabled(m.cancelling || m.job.is_none())
+                    .disabled(m.canceling || m.job.is_none())
                     .on_press(cancel_making)
                     .build(p),
             );
@@ -554,13 +559,12 @@ fn made(s: &mut AppState, v: &Value) {
         cancel_adding(s);
     }
     shell::toast(s, Tone::Success, tf("refclip.lang_saved", &[("lang", &lang::name(&m.lang))]));
-    shell::refresh_voices(s);
 }
 
 fn not_made(s: &mut AppState, e: &crate::engine::protocol::EngineError) {
     let Some(m) = s.voices.refclip.making.take() else { return };
     if e.code == "cancelled" {
-        shell::toast(s, Tone::Neutral, t("refmedia.cancelled"));
+        shell::toast(s, Tone::Neutral, t("refmedia.canceled"));
         return;
     }
     let said = if e.code == "busy" && e.reason_is("generation") {
@@ -653,7 +657,7 @@ pub fn on_engine(s: &mut AppState, msg: &EngineMsg) {
                         let t = part.get("text").and_then(Value::as_str).unwrap_or("");
                         let est = part.get("est_seconds").and_then(Value::as_f64).unwrap_or(0.0) as f32;
                         if !t.trim().is_empty() {
-                            a.sample = Some(first_sentences(t, est, 10.0));
+                            a.sample = Some(first_sentences(t, est, SAMPLE_S));
                         }
                     }
                 }
@@ -1445,7 +1449,7 @@ fn scene_none(s: &mut AppState) {
     super::voices::scene_list(s);
 }
 
-fn scene_langs(s: &mut AppState) {
+pub(super) fn scene_langs(s: &mut AppState) {
     demo(s);
     s.voices.refclip.more = Some(More::Languages);
     s.shell.voices[0].references = vec!["uk".into(), "de".into()];
@@ -1551,7 +1555,7 @@ pub(super) const ASKED: &[shell::Asked] = &[
         what: "a made clip",
         ask: |s| {
             s.voices.refclip.making =
-                Some(Making { voice: "a".into(), lang: "ru".into(), req: Some(7), job: None, cancelling: false })
+                Some(Making { voice: "a".into(), lang: "ru".into(), req: Some(7), job: None, canceling: false })
         },
         asks: making,
         waits: Some("modules.busy_speech"),
@@ -1572,7 +1576,7 @@ mod made_clip_tests {
     }
 
     fn says(s: &mut AppState, event: &str, job: &str, data: Value) {
-        on_engine(s, &EngineMsg::Event(Event { event: event.into(), job: Some(job.into()), data }));
+        shell::engine_says(s, &EngineMsg::Event(Event { event: event.into(), job: Some(job.into()), data }));
     }
 
     fn asked(s: &AppState) -> Vec<(String, Value)> {
@@ -1594,11 +1598,12 @@ mod made_clip_tests {
         let done = json!({ "id": "me", "language": "ru", "duration_s": 7.4, "references": ["ru"] });
         says(&mut s, "voices.make_reference.done", "job-2", done.clone());
         assert!(making(&s) && s.shell.voices[0].references.is_empty(), "another job's end");
+        let before = asked(&s).len();
         says(&mut s, "voices.make_reference.done", "job-3", done);
         assert!(!making(&s));
         assert_eq!(s.shell.voices[0].references, ["ru"]);
         assert_eq!(toast(&s), tf("refclip.lang_saved", &[("lang", &lang::name("ru"))]));
-        assert_eq!(asked(&s).last().unwrap().0, "voices.list");
+        assert_eq!(asked(&s)[before..], [("voices.list".into(), json!({}))]);
     }
 
     #[test]
@@ -1631,7 +1636,7 @@ mod made_clip_tests {
     }
 
     #[test]
-    fn a_clip_being_made_can_be_cancelled() {
+    fn a_clip_being_made_can_be_canceled() {
         let mut s = designed();
         make_clip(&mut s, "ru");
         cancel_making(&mut s);
@@ -1641,12 +1646,12 @@ mod made_clip_tests {
         cancel_making(&mut s);
         assert_eq!(asked(&s)[1..], [("tts.cancel".into(), json!({ "job": "job-3" }))]);
         assert!(making(&s));
-        let cancelled = json!({ "code": "cancelled", "message": "Making the clip was cancelled" });
-        says(&mut s, "voices.make_reference.error", "job-3", cancelled);
+        let canceled = json!({ "code": "cancelled", "message": "Making the clip was canceled" });
+        says(&mut s, "voices.make_reference.error", "job-3", canceled);
         assert!(!making(&s) && s.shell.voices[0].references.is_empty());
         assert_eq!(
             s.shell.toasts.last().map(|t| (t.text.clone(), t.tone)),
-            Some((t("refmedia.cancelled"), Tone::Neutral))
+            Some((t("refmedia.canceled"), Tone::Neutral))
         );
     }
 
@@ -1655,7 +1660,7 @@ mod made_clip_tests {
         let mut s = designed();
         make_clip(&mut s, "ru");
         assert_eq!(super::super::modules::busy_job(&s), Some(t("modules.busy_speech")));
-        s.speak.text = rune::TextEdit::new("Привет.");
+        s.speak.text.edit = rune::TextEdit::new("Привет.");
         super::super::speak::generate(&mut s);
         assert!(!queue::pump(&mut s));
         assert_eq!(asked(&s).len(), 1);

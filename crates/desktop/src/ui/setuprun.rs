@@ -4,6 +4,7 @@ use super::components::{Tone, icon_el, icons, progress_bar, status_dot};
 use super::events;
 use super::setuplog;
 use super::theme::{Palette, ty};
+use super::voicemodels;
 use crate::i18n::{Said, t, tf};
 use crate::state::AppState;
 use rune::{El, col, el, row, text};
@@ -82,7 +83,7 @@ pub struct SetupRunState {
     pub removing: Option<String>,
     pub repairing: bool,
     pub left_out: Vec<String>,
-    /// "No voice model now" is ticked; what was left out before that.
+    /// "No voice model now" is selected; what was left out before that.
     with_model: Option<Vec<String>>,
     /// Optional components that did not install, with setup's kind of failure; the app works without them.
     pub missing: Vec<(String, String)>,
@@ -92,7 +93,11 @@ pub struct SetupRunState {
     pub log_file: Option<FullPath>,
     /// GB of each component as setup measured it: to download, or on the drive when installed.
     pub sizes: HashMap<String, f32>,
+    /// GB that each of these components counts, but setup downloads once.
+    shared: Vec<(f32, Vec<String>)>,
     sizes_asked: bool,
+    /// Parts that this computer cannot run, as setup tells them.
+    pub(super) cannot_run: Vec<String>,
     /// Setup ended while the engine it kept was busy: it restarts once that work is done.
     restart: bool,
 }
@@ -113,17 +118,19 @@ impl Default for SetupRunState {
             stopped_kind: None,
             log_file: None,
             sizes: HashMap::new(),
+            shared: Vec::new(),
             sizes_asked: false,
+            cannot_run: Vec::new(),
             restart: false,
         }
     }
 }
 
-/// Parts left out of a first setup until the user ticks them.
+/// Parts left out of a first setup until the user selects them.
 #[cfg(not(feature = "appstore"))]
 const ASKED_FOR: [&str; 9] =
     ["voxcpm", "chatterbox", "zonos", "dots", "qwen", "zonos_small", "better_noise_removal", "omniasr", "tracks"];
-/// The App Store build offers about 6 GB first, enough for a voice and its training; everything is over 40 GB.
+/// The App Store build offers about 7 GB first, enough for a voice and its training; everything is over 50 GB.
 #[cfg(feature = "appstore")]
 const ASKED_FOR: [&str; 14] = [
     "voxcpm",
@@ -251,7 +258,7 @@ pub const SPEECH_MODELS: &[&str] = &[
     "zonos_small",
 ];
 
-/// For computers few people have: ticked only by hand, and in no App Store build.
+/// For computers few people have: selected only by hand, and in no App Store build.
 pub const SPECIAL_HARDWARE: [&str; 1] = ["zonos_small"];
 
 pub fn component(id: &str) -> Option<&'static Component> {
@@ -366,14 +373,19 @@ pub fn command(args: &[OsString]) -> Result<Command, String> {
         return Err(format!("The setup program is missing: {script}. Reinstall Mimvox."));
     }
     let uv = uv_path().ok_or("uv (the Python installer setup runs with) was not found. Reinstall Mimvox.")?;
+    command_with(&uv, &res, &script, args)
+}
+
+fn command_with(uv: &FullPath, res: &FullPath, script: &FullPath, args: &[OsString]) -> Result<Command, String> {
     let refused = |refused: Refused| refused.to_string();
     let uv_plain = uv.plain().map_err(refused)?;
     let mut cmd = uv.command().map_err(refused)?;
-    cmd.args(["run", "--no-project", "--python", SETUP_PYTHON, "python", "-u"])
-        .path_arg(&script)
+    // --managed-python: else uv starts python.exe from PATH, and the one of Python's install manager installs a Python.
+    cmd.args(["run", "--no-project", "--managed-python", "--python", SETUP_PYTHON, "python", "-u"])
+        .path_arg(script)
         .map_err(refused)?
         .args(args)
-        .run_in(&res)
+        .run_in(res)
         .map_err(refused)?
         .env("MIMVOX_UV", &uv_plain)
         .env("PYTHONUNBUFFERED", "1")
@@ -403,8 +415,7 @@ pub fn running(s: &AppState) -> bool {
 
 /// What a first setup is told to install.
 fn chosen_args(s: &AppState) -> Vec<OsString> {
-    let chosen: Vec<&str> =
-        COMPONENTS.iter().map(|c| c.id).filter(|id| !s.setup.left_out.iter().any(|x| x == id)).collect();
+    let chosen: Vec<&str> = COMPONENTS.iter().map(|c| c.id).filter(|id| selected(s, id)).collect();
     let mut args = vec!["--components".into(), chosen.join(",").into()];
     args.extend(no_model(s).then(|| NO_MODEL.into()));
     args
@@ -539,12 +550,16 @@ pub fn settle(s: &mut AppState) -> bool {
     if restart_when_idle(s) {
         return true;
     }
-    let wanted = super::settings::shows_sizes(s) || super::onboarding::shows_sizes(s) || super::licence::shows_sizes(s);
+    let wanted = super::settings::shows_sizes(s) || super::onboarding::shows_sizes(s) || super::license::shows_sizes(s);
     let wanted = wanted || super::nomodel::shows_sizes(s);
     if !wanted || s.setup.sizes_asked || running(s) || s.relocate.busy() || s.shell.scripted() {
         return false;
     }
     s.setup.sizes_asked = true;
+    // Setup's answer takes a few seconds, and does not come without a connection.
+    if !cfg!(target_os = "linux") {
+        s.setup.cannot_run = SPECIAL_HARDWARE.map(str::to_owned).into();
+    }
     #[cfg(feature = "appstore")]
     {
         s.setup.sizes = crate::weights::MANIFEST.sizes();
@@ -616,7 +631,7 @@ fn start_with(s: &mut AppState, mut more: Vec<OsString>, adding: Option<String>,
         return;
     }
     more.extend(for_receiver(s));
-    *CANCELLED.lock().unwrap_or_else(|e| e.into_inner()) = false;
+    *CANCELED.lock().unwrap_or_else(|e| e.into_inner()) = false;
     stop_measuring();
     // Setup may update the engine's environment, and Windows refuses to replace files a running engine holds open.
     if !keeps_engine(s, adding.as_deref())
@@ -629,6 +644,7 @@ fn start_with(s: &mut AppState, mut more: Vec<OsString>, adding: Option<String>,
     let left_out = std::mem::take(&mut s.setup.left_out);
     let with_model = s.setup.with_model.take();
     let missing = std::mem::take(&mut s.setup.missing);
+    let cannot_run = std::mem::take(&mut s.setup.cannot_run);
     s.setup = SetupRunState {
         phase: Phase::Running,
         show_log: s.setup.show_log,
@@ -636,6 +652,7 @@ fn start_with(s: &mut AppState, mut more: Vec<OsString>, adding: Option<String>,
         left_out,
         with_model,
         missing,
+        cannot_run,
         ..Default::default()
     };
     let data_dir = match handed_dir(data_dir) {
@@ -806,7 +823,7 @@ fn tidy_progress(line: &str) -> Option<String> {
     Some(out)
 }
 
-/// The text without terminal colour codes (`ESC [ ... m` and the like).
+/// The text without terminal color codes (`ESC [ ... m` and the like).
 fn strip_ansi(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
@@ -881,6 +898,14 @@ fn on_event(s: &mut AppState, v: &Value) {
         Some("sizes") => {
             let gb = v.get("gb").and_then(Value::as_object).into_iter().flatten();
             s.setup.sizes = gb.filter_map(|(id, gb)| Some((id.clone(), gb.as_f64()? as f32))).collect();
+            let shared = v.get("shared").and_then(Value::as_array).into_iter().flatten();
+            let one = |v: &Value| {
+                let ids = v.get("components")?.as_array()?.iter().filter_map(Value::as_str).map(str::to_owned);
+                Some((v.get("gb")?.as_f64()? as f32, ids.collect()))
+            };
+            s.setup.shared = shared.filter_map(one).collect();
+            let parts = v.get("cannot_run").and_then(Value::as_array).into_iter().flatten();
+            s.setup.cannot_run = parts.filter_map(Value::as_str).map(str::to_owned).collect();
         }
         Some("progress") => {
             let id = str_of("id");
@@ -912,10 +937,10 @@ fn on_event(s: &mut AppState, v: &Value) {
 fn on_exit(s: &mut AppState, code: Option<i32>, signal: Option<i32>) {
     if s.setup.phase == Phase::Running {
         // Ended without its final report: stopped, or failed before the steps (the log says why).
-        let cancelled = std::mem::take(&mut *CANCELLED.lock().unwrap_or_else(|e| e.into_inner()));
+        let canceled = std::mem::take(&mut *CANCELED.lock().unwrap_or_else(|e| e.into_inner()));
         s.setup.phase = match code {
             Some(0) => Phase::Finished(true),
-            _ if cancelled => Phase::Stopped,
+            _ if canceled => Phase::Stopped,
             _ => {
                 s.setup.log.push_back(match (code, signal) {
                     (Some(c), _) => format!("Setup ended with exit code {c}."),
@@ -978,11 +1003,11 @@ pub fn cancel(_s: &mut AppState) {
 }
 
 /// Cancel was pressed, so the end of the process is not a crash.
-static CANCELLED: Mutex<bool> = Mutex::new(false);
+static CANCELED: Mutex<bool> = Mutex::new(false);
 
 /// Called on Cancel and by `main` when the app closes.
 pub fn stop_on_exit() {
-    *CANCELLED.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    *CANCELED.lock().unwrap_or_else(|e| e.into_inner()) = true;
     #[cfg(feature = "appstore")]
     crate::weights::CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
     stop_measuring();
@@ -1250,8 +1275,13 @@ pub fn scene_finished_missing(s: &mut AppState) {
 
 /// `None` until the size of every chosen component is known.
 pub fn chosen_gb(s: &AppState) -> Option<f32> {
-    let chosen = COMPONENTS.iter().filter(|c| c.id == "speech" || !s.setup.left_out.iter().any(|x| x == c.id));
-    chosen.map(|c| s.setup.sizes.get(c.id).copied()).sum()
+    let chosen = COMPONENTS.iter().filter(|c| c.id == "speech" || selected(s, c.id));
+    let sum: Option<f32> = chosen.map(|c| s.setup.sizes.get(c.id).copied()).sum();
+    let twice = s.setup.shared.iter().map(|(gb, ids)| {
+        let times = ids.iter().filter(|id| selected(s, id)).count();
+        gb * times.saturating_sub(1) as f32
+    });
+    Some(sum? - twice.sum::<f32>())
 }
 
 pub(super) fn with_size(name: &str, size: Option<String>) -> String {
@@ -1262,13 +1292,13 @@ fn offered(s: &AppState, id: &str) -> bool {
     id != "speech" && (!super::receiver::on(s) || super::receiver::needs(id))
 }
 
-fn ticked(s: &AppState, id: &str) -> bool {
-    !s.setup.left_out.iter().any(|x| x == id)
+fn selected(s: &AppState, id: &str) -> bool {
+    !s.setup.left_out.iter().any(|x| x == id) && !voicemodels::cannot_install(s, id)
 }
 
-/// Every part is ticked, but for those that few computers can run.
+/// Every part is selected, but for those that few computers can run.
 fn everything(s: &AppState) -> bool {
-    COMPONENTS.iter().all(|c| !offered(s, c.id) || ticked(s, c.id) || SPECIAL_HARDWARE.contains(&c.id))
+    COMPONENTS.iter().all(|c| !offered(s, c.id) || selected(s, c.id) || SPECIAL_HARDWARE.contains(&c.id))
 }
 
 fn toggle_all(s: &mut AppState) {
@@ -1277,10 +1307,10 @@ fn toggle_all(s: &mut AppState) {
         toggle_no_model(s);
     }
     let special = |id: &str| SPECIAL_HARDWARE.contains(&id);
-    let keep = SPEECH_MODELS.iter().copied().find(|m| offered(s, m) && ticked(s, m) && !special(m));
+    let keep = SPEECH_MODELS.iter().copied().find(|m| offered(s, m) && selected(s, m) && !special(m));
     let keep = keep.unwrap_or(if super::receiver::on(s) { "zonos" } else { "omnivoice" });
     let kept = |id: &str| match offered(s, id) {
-        true if special(id) => !all && ticked(s, id),
+        true if special(id) => !all && selected(s, id),
         true => !all || id == keep,
         false => id == "speech",
     };
@@ -1294,7 +1324,7 @@ pub(super) fn leave_out(s: &mut AppState, parts: Vec<String>) {
 }
 
 fn has_model(s: &AppState) -> bool {
-    SPEECH_MODELS.iter().any(|id| offered(s, id) && ticked(s, id))
+    SPEECH_MODELS.iter().any(|id| offered(s, id) && selected(s, id))
 }
 
 /// Only where the cloud makes speech without one.
@@ -1302,12 +1332,12 @@ fn can_go_without(s: &AppState) -> bool {
     super::cloud::exists(s) && !super::receiver::on(s)
 }
 
-/// "No voice model now" is ticked.
+/// "No voice model now" is selected.
 fn no_model(s: &AppState) -> bool {
     can_go_without(s) && s.setup.with_model.is_some() && !has_model(s)
 }
 
-/// Why setup cannot start with what is ticked.
+/// Why setup cannot start with what is selected.
 pub(super) fn unchosen(s: &AppState) -> Option<String> {
     (!has_model(s) && !no_model(s)).then(|| match can_go_without(s) {
         true => tf("setup.choose_model", &[("name", &t("setup.no_model"))]),
@@ -1318,7 +1348,7 @@ pub(super) fn unchosen(s: &AppState) -> Option<String> {
 fn toggle_no_model(s: &mut AppState) {
     if no_model(s) {
         let was = s.setup.with_model.take().unwrap_or_default();
-        let left_out = was.into_iter().filter(|id| !ticked(s, id)).collect();
+        let left_out = was.into_iter().filter(|id| !selected(s, id)).collect();
         leave_out(s, left_out);
         if !has_model(s) {
             s.setup.left_out.retain(|id| id != "omnivoice");
@@ -1352,12 +1382,11 @@ fn no_model_row(s: &AppState, p: Palette) -> El {
 pub fn chooser(s: &AppState, p: Palette) -> El {
     use super::voices::kit;
     let ruled_out = no_model(s);
-    let left_out = |id: &str| s.setup.left_out.iter().any(|x| x == id);
-    let models_on = SPEECH_MODELS.iter().filter(|m| !left_out(m)).count();
+    let models_on = SPEECH_MODELS.iter().filter(|m| selected(s, m)).count();
     let row_for = |c: &'static Component| {
         let id = c.id;
         let required = id == "speech";
-        let on = required || !left_out(id);
+        let on = required || selected(s, id);
         let label = with_size(&c.label(), measured(s, id));
         let label = match id {
             "speech" => tf("setup.choose_item_required", &[("name", &label)]),
@@ -1380,12 +1409,15 @@ pub fn chooser(s: &AppState, p: Palette) -> El {
         if out {
             check = kit::checkbox_out(&p, &label, tf("setup.no_model_locks", &[("name", &t("setup.no_model"))]));
         }
+        let unfit = voicemodels::why_not_installed(s, id);
+        if let Some(why) = &unfit {
+            check = kit::checkbox_out(&p, &label, why.clone());
+        }
+        let out = out || unfit.is_some();
+        let unfit = unfit.map(|why| text(why).font(ty::CAPTION).color(p.text_dim).wrap().pl(32.0).a11y_hidden());
         let what = text(super::receiver::part_what(s, c)).font(ty::CAPTION).color(p.text_faint).wrap().pl(32.0);
-        col().key(format!("component-{id}")).w_full().gap(2.0).child(check).child(what.opacity(if out {
-            0.75
-        } else {
-            1.0
-        }))
+        let what = what.opacity(if out { 0.75 } else { 1.0 });
+        col().key(format!("component-{id}")).w_full().gap(2.0).child(check).child(what).children(unfit)
     };
     let mut list = col().key("setup-components").w_full().gap(10.0);
     let receiver = super::receiver::on(s);
@@ -1667,21 +1699,66 @@ pub fn missing_list(s: &AppState, p: Palette, except: &[&str]) -> Option<El> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn setup_runs_only_on_a_python_of_uvs_own() {
+        let res = FullPath::full(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let (uv, script) = (res.join("uv"), res.join("setup.py"));
+        let cmd = command_with(&uv, &res, &script, &["--sizes".into()]).unwrap();
+        let args: Vec<_> = cmd.get_args().collect();
+        let python = args.iter().position(|arg| *arg == "python").unwrap();
+        assert!(args[..python].contains(&"--managed-python".as_ref()), "{args:?}");
+        assert_eq!(args.last().unwrap(), &"--sizes");
+    }
+
     #[cfg(not(feature = "appstore"))]
     #[test]
     fn everything_leaves_out_what_most_computers_cannot_run() {
         let mut s = AppState::default();
-        assert!(!ticked(&s, "zonos_small"));
+        assert!(!selected(&s, "zonos_small"));
         toggle_all(&mut s);
         assert_eq!(s.setup.left_out, SPECIAL_HARDWARE);
         assert!(everything(&s));
         toggle_all(&mut s);
-        let left: Vec<_> = COMPONENTS.iter().map(|c| c.id).filter(|id| ticked(&s, id)).collect();
+        let left: Vec<_> = COMPONENTS.iter().map(|c| c.id).filter(|id| selected(&s, id)).collect();
         assert_eq!(left, ["speech", "omnivoice"]);
         s.setup.left_out.retain(|id| id != "zonos_small");
         toggle_all(&mut s);
-        assert!(s.setup.left_out.is_empty(), "one ticked by hand stays");
+        assert!(s.setup.left_out.is_empty(), "one selected by hand stays");
         assert_eq!(stopped_message(Some("hardware")), Said::key("setup.stopped_hardware"));
+    }
+
+    #[cfg(not(feature = "appstore"))]
+    #[test]
+    fn a_model_that_this_computer_cannot_run_cannot_be_selected_and_setup_is_not_asked_for_it() {
+        const WHY: &str = "Needs Linux and a very large graphics card.";
+        crate::i18n::set_for_thread(crate::i18n::Lang::En);
+        let small = |rt: &Shown| boxes(rt).into_iter().find(|b| b.name.starts_with("ZONOS3-Small")).unwrap();
+        let asks = |s: &AppState| chosen_args(s)[1].to_string_lossy().contains("zonos_small");
+        for has_cloud in [false, true] {
+            let mut s = AppState::default();
+            super::super::onboarding::base(&mut s);
+            if has_cloud {
+                demo_with_cloud(&mut s);
+            } else {
+                super::super::cloud::demo_closed(&mut s);
+            }
+            feed(&mut s, serde_json::json!({"event": "sizes", "gb": {}, "cannot_run": []}));
+            let mut rt = shown(s);
+            press(&mut rt, "zonos_small");
+            assert!(small(&rt).checked && asks(&rt.state), "a computer that can run it");
+
+            rt.update(|s, _| feed(s, serde_json::json!({"event": "sizes", "gb": {}, "cannot_run": ["zonos_small"]})));
+            rt.frame(0.1);
+            let why = if has_cloud { format!("{WHY} The cloud can run it.") } else { WHY.to_owned() };
+            assert_eq!((small(&rt).checked, small(&rt).help), (false, why));
+            assert!(!asks(&rt.state), "it was selected before setup said so");
+            press(&mut rt, "zonos_small");
+            assert!(!small(&rt).checked && !asks(&rt.state));
+
+            rt.update(|s, _| s.shell.components = Some(vec!["zonos_small".into()]));
+            rt.frame(0.1);
+            assert!(small(&rt).checked, "it is installed");
+        }
     }
 
     #[cfg(not(feature = "appstore"))]
@@ -1700,7 +1777,7 @@ mod tests {
         assert_eq!((no_model(&s), &s.setup.left_out), (false, &was), "a second press takes it back");
         toggle_no_model(&mut s);
         toggle_all(&mut s);
-        assert!(!no_model(&s) && everything(&s) && !ticked(&s, "zonos_small"));
+        assert!(!no_model(&s) && everything(&s) && !selected(&s, "zonos_small"));
 
         toggle_no_model(&mut s);
         super::super::cloud::demo_closed(&mut s);
@@ -1710,24 +1787,24 @@ mod tests {
 
     #[cfg(not(feature = "appstore"))]
     #[test]
-    fn the_models_ticked_before_come_back() {
+    fn the_models_selected_before_come_back() {
         let mut s = AppState::default();
         super::super::cloud::demo_open(&mut s);
         s.setup.left_out = ["omnivoice", "voxcpm", "zonos", "tracks"].map(str::to_owned).into();
-        let was: Vec<_> = COMPONENTS.iter().map(|c| c.id).filter(|id| ticked(&s, id)).collect();
+        let was: Vec<_> = COMPONENTS.iter().map(|c| c.id).filter(|id| selected(&s, id)).collect();
         toggle_no_model(&mut s);
         s.setup.left_out.retain(|id| id != "tracks");
         toggle_no_model(&mut s);
-        let back: Vec<_> = COMPONENTS.iter().map(|c| c.id).filter(|id| ticked(&s, id) && *id != "tracks").collect();
+        let back: Vec<_> = COMPONENTS.iter().map(|c| c.id).filter(|id| selected(&s, id) && *id != "tracks").collect();
         assert_eq!(back, was);
-        assert!(ticked(&s, "tracks"), "a part ticked in the meantime stays");
+        assert!(selected(&s, "tracks"), "a part selected in the meantime stays");
 
         s.setup.left_out = COMPONENTS.iter().map(|c| c.id.to_owned()).collect();
-        assert!(!no_model(&s) && unchosen(&s).is_some(), "without that tick setup waits for a choice");
+        assert!(!no_model(&s) && unchosen(&s).is_some(), "without that choice setup waits for a choice");
         toggle_no_model(&mut s);
         assert!(no_model(&s) && unchosen(&s).is_none());
         toggle_no_model(&mut s);
-        assert!(ticked(&s, "omnivoice"), "there was none before");
+        assert!(selected(&s, "omnivoice"), "there was none before");
     }
 
     #[test]
@@ -1738,10 +1815,12 @@ mod tests {
             super::super::onboarding::base(&mut s);
             if cloud {
                 demo_with_cloud(&mut s);
+            } else {
+                super::super::cloud::demo_closed(&mut s);
             }
             assert!(!no_model(&s) && unchosen(&s).is_none());
             let none = can_go_without(&s);
-            assert_eq!(none, cloud && !crate::flavour::APP_STORE);
+            assert_eq!(none, cloud && !crate::flavor::APP_STORE);
             let rows = boxes(&shown(s));
             let omnivoice = rows.iter().position(|b| b.name == "OmniVoice · non-commercial use only").unwrap();
             assert_eq!(
@@ -1749,11 +1828,11 @@ mod tests {
                 (true, !none),
                 "at least one without the cloud"
             );
-            let ticked: Vec<_> = rows.iter().filter(|b| b.checked).map(|b| b.name.as_str()).collect();
+            let selected: Vec<_> = rows.iter().filter(|b| b.checked).map(|b| b.name.as_str()).collect();
             let is_model =
                 |name: &str| SPEECH_MODELS.iter().any(|id| name.starts_with(&component(id).unwrap().label()));
-            assert_eq!(ticked.iter().filter(|name| is_model(name)).count(), 1, "{ticked:?}");
-            assert!(crate::flavour::APP_STORE || ticked.contains(&"Translation"), "{ticked:?}");
+            assert_eq!(selected.iter().filter(|name| is_model(name)).count(), 1, "{selected:?}");
+            assert!(crate::flavor::APP_STORE || selected.contains(&"Translation"), "{selected:?}");
             let only: Vec<_> = rows.iter().filter(|b| b.name.contains("non-commercial")).map(|b| &b.name).collect();
             assert_eq!(only, ["OmniVoice · non-commercial use only", "Ukrainian speech · non-commercial use only"]);
             let above = &rows[omnivoice - 1];
@@ -1764,7 +1843,7 @@ mod tests {
 
     #[cfg(not(feature = "appstore"))]
     #[test]
-    fn the_models_cannot_be_ticked_beside_no_model() {
+    fn the_models_cannot_be_selected_beside_no_model() {
         crate::i18n::set_for_thread(crate::i18n::Lang::En);
         let mut s = AppState::default();
         super::super::onboarding::base(&mut s);
@@ -1779,7 +1858,7 @@ mod tests {
         assert!(rest.iter().all(|b| b.disabled == b.name.contains("required")));
 
         press(&mut rt, "voxcpm");
-        assert!(no_model(&rt.state) && !ticked(&rt.state, "voxcpm"), "a press does nothing");
+        assert!(no_model(&rt.state) && !selected(&rt.state, "voxcpm"), "a press does nothing");
         for _ in 0..40 {
             rt.key(rune::KeyEvent { key: rune::Key::Tab, mods: Default::default() });
             rt.frame(0.02);
@@ -1790,9 +1869,9 @@ mod tests {
         assert!(rt.elements().iter().any(|e| e.focused && e.path.contains("component-voxcpm")), "Tab misses it");
 
         press(&mut rt, "none");
-        assert!(ticked(&rt.state, "omnivoice") && boxes(&rt).iter().all(|b| b.help != why));
+        assert!(selected(&rt.state, "omnivoice") && boxes(&rt).iter().all(|b| b.help != why));
         for id in SPEECH_MODELS {
-            if ticked(&rt.state, id) {
+            if selected(&rt.state, id) {
                 press(&mut rt, id);
             }
         }
@@ -1815,6 +1894,7 @@ mod tests {
     struct Node {
         role: String,
         name: String,
+        #[cfg(not(feature = "appstore"))]
         help: String,
         checked: bool,
         disabled: bool,
@@ -1826,7 +1906,14 @@ mod tests {
             let get = |key: &str| node[key].as_str().unwrap_or_default().to_owned();
             let is = |state: &str| node["states"].as_array().is_some_and(|all| all.iter().any(|s| s == state));
             let (checked, disabled) = (is("checked"), is("disabled"));
-            out.push(Node { role: get("role"), name: get("name"), help: get("description"), checked, disabled });
+            out.push(Node {
+                role: get("role"),
+                name: get("name"),
+                #[cfg(not(feature = "appstore"))]
+                help: get("description"),
+                checked,
+                disabled,
+            });
             node["children"].as_array().into_iter().flatten().for_each(|child| walk(child, out));
         }
         let mut out = Vec::new();
@@ -1838,6 +1925,7 @@ mod tests {
         nodes(rt).into_iter().filter(|n| n.role == "check-box").collect()
     }
 
+    #[cfg(not(feature = "appstore"))]
     fn press(rt: &mut Shown, id: &str) {
         let path = format!("component-{id}/checkbox");
         let [x, y, w, h] = rt.elements().into_iter().find(|e| e.path.ends_with(&path)).expect(id).rect;
@@ -1885,6 +1973,26 @@ mod tests {
         feed(&mut s, serde_json::json!({"event": "sizes", "gb": {"zonos": 2.5, "speech": 9.5}}));
         assert_eq!(chosen_gb(&s), Some(12.0));
         assert_eq!(with_size("ZONOS3-Mini", measured(&s, "zonos")), "ZONOS3-Mini · 2.5 GB");
+    }
+
+    #[test]
+    fn what_parts_share_counts_once_in_the_sum() {
+        let mut s = AppState::default();
+        let only = |s: &mut AppState, ids: &[&str]| {
+            s.setup.left_out = COMPONENTS.iter().map(|c| c.id.to_owned()).filter(|id| !ids.contains(&&**id)).collect();
+        };
+        let gb = serde_json::json!({"speech": 9.5, "translation": 1.5, "better_translation": 5.5, "cast": 7.5});
+        let shared = serde_json::json!([{"gb": 0.5, "components": ["translation", "better_translation", "cast"]}]);
+        feed(&mut s, serde_json::json!({"event": "sizes", "gb": gb, "shared": shared}));
+        for (ids, sum) in [
+            (&[][..], 9.5),
+            (&["cast"], 17.0),
+            (&["translation", "cast"], 18.0),
+            (&["translation", "better_translation", "cast"], 23.0),
+        ] {
+            only(&mut s, ids);
+            assert_eq!(chosen_gb(&s), Some(sum), "{ids:?}");
+        }
     }
 
     #[test]

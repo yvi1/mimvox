@@ -13,7 +13,7 @@ use super::cloud::chooser::Chooser;
 use super::components::Tone;
 use super::shell::{self, EngineStatus};
 use super::{
-    api, away, book, cloud, events, history, licence, modules, playbar, receiver, redub, setuprun, speak, train,
+    api, away, book, cloud, events, history, license, modules, parts, playbar, receiver, redub, setuprun, speak, train,
     voicemodels,
 };
 use crate::engine::EngineMsg;
@@ -44,7 +44,7 @@ pub enum Status {
 }
 
 impl Status {
-    fn finished(self) -> bool {
+    pub fn finished(self) -> bool {
         matches!(self, Status::Done | Status::Failed | Status::Stopped)
     }
 }
@@ -64,6 +64,8 @@ pub enum Kind {
     Cast,
     /// A new voice for a role of a book.
     Role,
+    /// New takes of parts of a result.
+    Takes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,13 +117,13 @@ pub struct Away {
     /// The results the job makes, each a sound with its sidecar.
     #[serde(default)]
     pub parts: u32,
-    /// The id of the licence that pays for the job.
-    #[serde(default)]
-    pub licence: Option<String>,
-    /// The job is to be cancelled, until the server has taken that.
-    #[serde(default)]
-    pub cancelling: bool,
-    /// Why the app itself gives the job up: the item fails with it once the job is cancelled.
+    /// The id of the license that pays for the job.
+    #[serde(rename = "licence", default)]
+    pub license: Option<String>,
+    /// The job is to be canceled, until the server has taken that.
+    #[serde(rename = "cancelling", default)]
+    pub canceling: bool,
+    /// Why the app itself gives the job up: the item fails with it once the job is canceled.
     #[serde(default)]
     pub fault: Option<String>,
     /// The item has ended and the server does not know yet that its files can go.
@@ -246,6 +248,9 @@ pub struct Item {
     pub duration_s: f32,
     #[serde(default)]
     pub elapsed_s: Option<f32>,
+    /// When it ended, in Unix seconds. `None` also for one that ended in a version without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<i64>,
     #[serde(default)]
     pub personal: bool,
     /// It was added in Commercial mode.
@@ -304,6 +309,8 @@ pub struct QueueState {
     dirty: bool,
     /// Items that left the list or the cloud, whose work folders are to go.
     dropped: Vec<(u64, (away::Why, bool))>,
+    /// How many saves were taken in this run of the app: the number of the newest one.
+    pub(super) saves_taken: u64,
     place: Option<store::Place>,
     /// Items from this id on were added after the file was read.
     first_new: u64,
@@ -374,6 +381,7 @@ impl Default for QueueState {
             loaded: false,
             dirty: false,
             dropped: Vec::new(),
+            saves_taken: 0,
             place: None,
             first_new: 0,
             left_result: None,
@@ -521,6 +529,7 @@ impl QueueState {
             play: None,
             duration_s: 0.0,
             elapsed_s: None,
+            ended: None,
             personal: false,
             commercial: self.commercial,
             made_by: None,
@@ -559,6 +568,29 @@ impl QueueState {
 
     pub fn away_open(&self) -> impl Iterator<Item = &Item> {
         self.items.iter().filter(|i| i.made_elsewhere())
+    }
+
+    /// The newest item of this kind that the cloud makes, else the last of the kind when the cloud could not make it.
+    fn sent(&self, kind: Kind) -> Option<&Item> {
+        let newest = |is: fn(&Item) -> bool| {
+            self.items.iter().filter(|item| item.kind == kind && is(item)).max_by_key(|item| item.id)
+        };
+        let is_lost = |item: &&Item| item.status == Status::Failed && (item.away.is_some() || item.unsent.is_some());
+        newest(Item::made_elsewhere).or_else(|| newest(|_| true).filter(is_lost))
+    }
+
+    /// The cloud makes the same already: a press on the send button makes and pays for it again.
+    pub fn is_on_its_way(&self, new: &New) -> bool {
+        // What Normox read of the text is not known again after a restart.
+        let asks = |params: &serde_json::Value| {
+            let all = params.as_object().cloned().unwrap_or_default();
+            all.into_iter().filter(|(name, _)| name != "spoken").collect::<BTreeMap<_, _>>()
+        };
+        let is_same = |item: &Item| {
+            (item.kind, &item.text, &item.voice_id) == (new.kind, &new.text, &new.voice_id)
+                && asks(&item.params) == asks(&new.params)
+        };
+        self.away_open().any(is_same)
     }
 
     pub fn away_mut(&mut self, id: u64, change: impl FnOnce(&mut Away)) {
@@ -638,7 +670,7 @@ impl QueueState {
         self.on_disk.remove(&store::Fact::Ended(away.reference.clone()));
         away.have.clear();
         (away.phase, away.unreported) = (Phase::Fetching, false);
-        item.status = Status::Running;
+        (item.status, item.ended) = (Status::Running, None);
         self.dirty = true;
     }
 
@@ -756,7 +788,7 @@ impl QueueState {
         self.wait_at_the_end(id, |i| i.away.is_none());
     }
 
-    /// A cloud item that failed or was cancelled becomes a waiting item made here.
+    /// A cloud item that failed or was canceled becomes a waiting item made here.
     pub fn make_here(&mut self, id: u64) {
         self.wait_at_the_end(id, Item::may_be_made_here);
     }
@@ -766,7 +798,7 @@ impl QueueState {
         let has_ended = |i: &Item| i.id == id && i.status.finished() && i.away.is_some();
         let Some(at) = self.items.iter().position(has_ended) else { return };
         let item = self.items.remove(at);
-        self.items.push(Item { status: Status::Running, error: None, away: Some(away), ..item });
+        self.items.push(Item { status: Status::Running, ended: None, error: None, away: Some(away), ..item });
         self.dirty = true;
     }
 
@@ -793,7 +825,7 @@ impl QueueState {
 
     /// Nothing was made of the row that was sent. It is what it was, or a new row of a text that was sent from Speak,
     /// but does not wait: only a press starts it here.
-    /// `unsent` says why the cloud did not take it; without one the user cancelled it.
+    /// `unsent` says why the cloud did not take it; without one the user canceled it.
     pub(super) fn comes_back(&mut self, id: u64, unsent: Option<String>) {
         let mut paused_here = false;
         self.change(id, |i| {
@@ -848,7 +880,8 @@ impl QueueState {
             item.away.as_ref().and_then(|away| away.was.as_deref()).filter(|was| was.kind != Kind::Speak).cloned();
         let item = was.map_or(item, |was| Item { id, ..was });
         let (status, added) = (Status::Waiting, history::now_unix());
-        self.items.push(Item { status, starts: 0, error: None, unsent: None, away: None, added, commercial, ..item });
+        let item = Item { ended: None, error: None, unsent: None, away: None, ..item };
+        self.items.push(Item { status, starts: 0, added, commercial, ..item });
         self.dirty = true;
     }
 
@@ -890,6 +923,7 @@ impl QueueState {
     pub fn file(&self) -> store::File {
         store::File {
             version: store::VERSION,
+            save: self.saves_taken,
             paused: self.paused,
             paused_why: self.paused_why.clone(),
             next_id: self.next_id,
@@ -915,6 +949,7 @@ impl QueueState {
             loaded: true,
             dirty: false,
             dropped: std::mem::take(&mut self.dropped),
+            saves_taken: self.saves_taken,
             place: self.place.take(),
             first_new: self.first_new,
             left_result: self.left_result.take(),
@@ -950,6 +985,16 @@ impl QueueState {
         true
     }
 
+    /// The data folder `from`, with the file of the queue in it, is `to` now.
+    pub fn moved(&mut self, from: &FullPath, to: &FullPath) {
+        let Some(place) = self.place.as_mut().filter(|place| place.path.parent().as_ref() == Some(from)) else {
+            return;
+        };
+        place.path = to.join("queue.json");
+        store::moved(&mut self.items, from, to);
+        self.dirty = true;
+    }
+
     /// What to write and where; a change made while the folder is away or another one stays to be saved.
     fn take_save(&mut self, path: impl FnOnce() -> Option<FullPath>) -> Option<(store::Place, store::File)> {
         if !self.dirty {
@@ -958,6 +1003,7 @@ impl QueueState {
         let path = path()?;
         let place = self.place.clone().filter(|place| place.path == path)?;
         self.dirty = false;
+        self.saves_taken += 1;
         Some((place, self.file()))
     }
 
@@ -988,6 +1034,10 @@ impl QueueState {
         self.look_for_left_result();
     }
 
+    pub fn save_again(&mut self) {
+        self.dirty = true;
+    }
+
     /// True when it is news that the disk is full.
     pub fn not_saved(&mut self, e: &io::Error) -> bool {
         self.dirty = true;
@@ -1011,6 +1061,11 @@ impl QueueState {
 
     pub(super) fn is_start_saved(&self, reference: &str) -> bool {
         self.on_disk.contains(&store::Fact::Starting(reference.to_owned()))
+    }
+
+    /// The item waits, and what is added now is made in its mode: Personal work would wait with it for a license.
+    pub fn takes_more(&self, item: &Item) -> bool {
+        item.status == Status::Waiting && item.commercial == self.commercial
     }
 
     /// Reads the queue of the data folder now in use.
@@ -1099,7 +1154,11 @@ impl QueueState {
 
     fn change(&mut self, id: u64, change: impl FnOnce(&mut Item)) {
         if let Some(item) = self.items.iter_mut().find(|i| i.id == id) {
+            let had_ended = item.status.finished();
             change(item);
+            if item.status.finished() != had_ended {
+                item.ended = (!had_ended).then(|| history::now_unix() as i64);
+            }
             self.dirty = true;
         }
     }
@@ -1179,11 +1238,11 @@ pub(super) fn say_added(s: &mut AppState) {
     shell::toast(s, Tone::Neutral, said);
 }
 
-/// What was added in Commercial mode is not made as personal because the licence is gone: it waits for the licence.
-pub(super) fn waits_for_licence(s: &AppState, item: &Item) -> bool {
+/// What was added in Commercial mode is not made as personal because the license is gone: it waits for the license.
+pub(super) fn waits_for_license(s: &AppState, item: &Item) -> bool {
     let its_own = |i: &Item| {
         let method = i.job.as_ref().map_or("tts.generate", |job| job.method);
-        i.commercial && (i.kind == Kind::Book || mimvox_api::needs_licence(method, &i.params))
+        i.commercial && (i.kind == Kind::Book || mimvox_api::needs_license(method, &i.params))
     };
     // A book is not read before its voices are made.
     let voices = || item.book.iter().filter(|b| !b.begun).flat_map(|b| b.awaits.values());
@@ -1193,7 +1252,7 @@ pub(super) fn waits_for_licence(s: &AppState, item: &Item) -> bool {
             .filter_map(|v| s.queue.get(v.item))
             .any(|i| !i.status.finished() && its_own(i))
     };
-    item.status == Status::Waiting && licence::is_lost(s) && (its_own(item) || voice_waits())
+    item.status == Status::Waiting && license::is_lost(s) && (its_own(item) || voice_waits())
 }
 
 /// Why this computer cannot make the item: its model is not installed.
@@ -1206,12 +1265,12 @@ pub(super) fn lacks_model(s: &AppState, item: &Item) -> Option<String> {
 
 /// The item waits for something that no turn brings, and holds nothing up.
 fn is_held(s: &AppState, item: &Item) -> bool {
-    item.status == Status::Waiting && (waits_for_licence(s, item) || lacks_model(s, item).is_some())
+    item.status == Status::Waiting && (waits_for_license(s, item) || lacks_model(s, item).is_some())
 }
 
-/// Whether anything in the queue, of the app or of the API, waits for the licence.
-pub(super) fn has_licence_waits(s: &AppState) -> bool {
-    s.queue.items.iter().any(|i| waits_for_licence(s, i)) || s.api.line.iter().any(|i| i.waits_for_licence)
+/// Whether anything in the queue, of the app or of the API, waits for the license.
+pub(super) fn has_license_waits(s: &AppState) -> bool {
+    s.queue.items.iter().any(|i| waits_for_license(s, i)) || s.api.line.iter().any(|i| i.waits_for_license)
 }
 
 /// The app's item that is made next.
@@ -1266,7 +1325,7 @@ pub(super) fn arrived(s: &mut AppState, id: u64, made: Made) {
 }
 
 pub fn retry(s: &mut AppState, id: u64) {
-    if !s.queue.get(id).is_some_and(|item| jobs::not_again(s, item).is_none()) {
+    if !s.queue.get(id).is_some_and(|item| jobs::can_try_again(s, item)) {
         return;
     }
     waits_again(s, id, |queue| queue.retry(id));
@@ -1281,7 +1340,7 @@ pub fn remove(s: &mut AppState, id: u64) {
 }
 
 pub fn make_here(s: &mut AppState, id: u64) {
-    if !s.queue.get(id).is_some_and(|item| jobs::not_again(s, item).is_none()) {
+    if !s.queue.get(id).is_some_and(|item| jobs::can_try_again(s, item)) {
         return;
     }
     waits_again(s, id, |queue| queue.make_here(id));
@@ -1342,7 +1401,7 @@ pub(super) fn open(s: &AppState) -> usize {
     s.queue.open() + line_running(s).count() + s.api.line.iter().filter(|i| i.state == LineState::Waiting).count()
 }
 
-/// As [`open`], without what the cloud makes and what waits for it, for the licence or for a model.
+/// As [`open`], without what the cloud makes and what waits for it, for the license or for a model.
 fn to_make(s: &AppState) -> usize {
     let own = s.queue.items.iter().filter(|i| is_held(s, i)).count();
     open(s) - s.queue.away_open().count() - own - s.api.line.iter().filter(|i| i.is_held()).count()
@@ -1399,7 +1458,7 @@ fn oldest(s: &AppState, of: impl Fn(&Item) -> bool) -> Option<f64> {
     s.queue.items.iter().filter(|i| of(i)).map(|i| i.added).reduce(f64::min)
 }
 
-/// The line asks the same question the other way round, so exactly one of the two has the turn: of two added at once,
+/// The line asks the same question the other way around, so exactly one of the two has the turn: of two added at once,
 /// the line's goes.
 fn line_goes_first(s: &AppState) -> bool {
     api::line_waits_since(s).is_some_and(|job| waits_since(s).is_some_and(|own| job <= own))
@@ -1408,7 +1467,7 @@ fn line_goes_first(s: &AppState) -> bool {
 /// The line starts nothing. It goes on by itself between two jobs, so what waits for a free engine would wait for all
 /// of them.
 pub(super) fn holds_line(s: &AppState) -> bool {
-    s.queue.paused || receiver::on(s) || licence::waits_for_the_engine(s) || setuprun::restart_waits(s)
+    s.queue.paused || receiver::on(s) || license::waits_for_the_engine(s) || setuprun::restart_waits(s)
 }
 
 pub fn pump(s: &mut AppState) -> bool {
@@ -1444,12 +1503,61 @@ pub fn pump(s: &mut AppState) -> bool {
     changed
 }
 
+/// What to write now, and where. What waits for the file fails while there is no place for one.
+pub(super) fn to_save(
+    s: &mut AppState,
+    path: impl FnOnce() -> Option<FullPath>,
+) -> Option<(store::Place, store::File)> {
+    let save = s.queue.take_save(path);
+    if save.is_none() && s.queue.dirty {
+        parts::turn::not_saved(s);
+        parts::save::queue_has_no_place(s);
+    }
+    save
+}
+
+/// What became of a save. True when it let a task start or fail. One into a folder that is not in use anymore says
+/// nothing of the queue here.
+pub(super) fn saved(s: &mut AppState, written: store::Written) -> bool {
+    if s.queue.place.as_ref().is_none_or(|place| place.path != written.path) {
+        return false;
+    }
+    let failed = written.saved.is_err();
+    match written.saved {
+        Ok(facts) => s.queue.saved(facts),
+        Err(e) => _ = s.queue.not_saved(&e),
+    }
+    // A task that changed since is in the next save.
+    let as_now = written.running.as_ref().is_some_and(|item| s.queue.get(item.id) == Some(item));
+    let waits = as_now && parts::turn::began_before(s, written.save);
+    let begins = waits && if failed { parts::turn::not_saved(s) } else { parts::turn::saved(s) };
+    parts::save::queue_saved(s, written.save, failed) || begins
+}
+
+/// Saves the queue there, as the app does after a change.
+#[cfg(test)]
+pub(super) fn save_to(s: &mut AppState, folder: &store::Folder) {
+    s.queue.place = Some(store::Place::new(folder.path(), false));
+    if let Some((place, file)) = to_save(s, || Some(folder.path())) {
+        let written = store::write(&place, file);
+        saved(s, written);
+    }
+}
+
 /// Written before it returns: the app is about to close.
 pub fn save_now(s: &mut AppState) {
+    parts::turn::closing(s);
     let own = s.queue.place.as_ref().map(|place| place.path.clone());
-    let path = || if s.shell.scripted() { own } else { store::path() };
-    if let Some((place, file)) = s.queue.take_save(path) {
-        store::save_last(place, file);
+    let scripted = s.shell.scripted();
+    // Once more after a write that failed, also one that was under way.
+    for _ in 0..2 {
+        if let Some((place, file)) = s.queue.take_save(|| if scripted { own.clone() } else { store::path() }) {
+            store::save_next(place, file);
+        }
+        if store::finish() {
+            break;
+        }
+        s.queue.save_again();
     }
 }
 
@@ -1479,7 +1587,7 @@ pub fn settle(s: &mut AppState) -> bool {
     }
     let mut read = !s.shell.scripted() && s.queue.follow(&s.shell.data_dir, store::path);
     read |= train::turn::listed(s);
-    s.queue.commercial = !licence::makes_personal(s);
+    s.queue.commercial = !license::makes_personal(s);
     if s.queue.ask_at.is_some_and(|at| at <= s.shell.now) {
         s.queue.refused = false;
     }
@@ -1487,7 +1595,7 @@ pub fn settle(s: &mut AppState) -> bool {
     let books = s.queue.away_books();
     api::tell_line(
         s,
-        api::Told { waits_since: takes_turn_since(s), held: holds_line(s), mode: licence::for_line(s), books },
+        api::Told { waits_since: takes_turn_since(s), held: holds_line(s), mode: license::for_line(s), books },
     );
     // After it: a paused queue holds what was saved too.
     read |= api::keep_line(s);
@@ -1506,19 +1614,19 @@ pub(super) fn save(s: &mut AppState) {
         return;
     }
     if !s.shell.scripted()
-        && let Some((place, file)) = s.queue.take_save(store::path)
+        && let Some((place, file)) = to_save(s, store::path)
     {
-        store::save_in_background(place, file, |saved| match saved {
-            Ok(facts) if facts.is_empty() => events::post_quietly(|s| {
-                s.queue.saved(facts);
-                false
-            }),
+        store::save_in_background(place, file, |written| {
+            let has_facts = written.saved.as_ref().is_ok_and(|facts| !facts.is_empty());
+            let tell = move |s: &mut AppState| {
+                let was_full = s.queue.is_disk_full;
+                if saved(s, written) {
+                    events::post(|_| ());
+                }
+                s.queue.is_disk_full != was_full
+            };
             // Not quietly: `settle` goes to the server next.
-            Ok(facts) => events::post_if(|s| {
-                s.queue.saved(facts);
-                false
-            }),
-            Err(e) => events::post_quietly(move |s| s.queue.not_saved(&e)),
+            if has_facts { events::post_if(tell) } else { events::post_quietly(tell) }
         });
     }
 }
@@ -1581,8 +1689,8 @@ pub(super) mod tests {
             model: "zonos".into(),
             rev: 1,
             parts: 1,
-            licence: None,
-            cancelling: false,
+            license: None,
+            canceling: false,
             fault: None,
             unreported: false,
             chapters: None,
@@ -1884,13 +1992,13 @@ pub(super) mod tests {
         let mut q = QueueState::default();
         let paid = q.add(self::away(Kind::Speak, "paid"), 0.0);
         q.failed(paid, "no".into());
-        let cancelled = q.add(self::away(Kind::Speak, "cancelled"), 0.0);
-        q.stopped(cancelled);
+        let canceled = q.add(self::away(Kind::Speak, "cancelled"), 0.0);
+        q.stopped(canceled);
         for n in 0..KEEP_FINISHED + 2 {
             let id = q.add(new("x"), n as f64);
             q.stopped(id);
         }
-        assert_eq!((q.items.len(), q.items[0].id, q.items[1].id), (KEEP_FINISHED, paid, cancelled));
+        assert_eq!((q.items.len(), q.items[0].id, q.items[1].id), (KEEP_FINISHED, paid, canceled));
     }
 
     #[test]
@@ -2153,6 +2261,30 @@ pub(super) mod tests {
         assert_eq!((texts(&q), q.dirty), (vec!["a"], true));
     }
 
+    /// An empty queue is in the file, which moves with the data folder before the first save with these jobs.
+    #[test]
+    fn a_job_that_the_file_does_not_have_yet_moves_with_the_data_folder() {
+        for (kind, method) in [(Kind::Takes, "parts.make"), (Kind::Dub, "redub.dub")] {
+            let (from, to) = (store::Folder::new("moves-from"), store::Folder::new("moves-to"));
+            let [old, new] = [&from, &to].map(|folder| folder.dir().plain().unwrap().join("outputs").join("a.wav"));
+            let empty = serde_json::to_string(&QueueState::default().file()).unwrap();
+            [&from, &to].iter().for_each(|folder| folder.write(&empty));
+            let mut q = QueueState::default();
+            q.follow(&from.dir(), || Some(from.path()));
+            let params = json!({ "path": old, "sha256": "a1" });
+            let id = q.add_job(
+                jobs::NewJob { kind, method, params, source: Some(old.clone()), ..jobs::tests::job("a") },
+                1.0,
+            );
+            q.moved(&from.dir(), &to.dir());
+            q.follow(&to.dir(), || Some(to.path()));
+            let item = q.get(id).unwrap();
+            assert_eq!((&item.params["path"], item.job.as_ref().unwrap().source.as_ref()), (&json!(new), Some(&new)));
+            let (place, file) = q.take_save(|| Some(to.path())).expect("the new folder has no file with it");
+            assert_eq!((place.path, file.items.len()), (to.path(), 1), "{method}");
+        }
+    }
+
     #[test]
     fn a_folder_without_a_readable_queue_takes_the_one_in_memory() {
         let (from, to, damaged) = (store::Folder::new("held"), store::Folder::new("none"), store::Folder::new("bad"));
@@ -2307,25 +2439,25 @@ mod run_tests {
         assert_eq!(s.queue.running(), Some(ids[0]));
     }
 
-    /// Items added in Commercial mode, whose licence was lost since.
+    /// Items added in Commercial mode, whose license was lost since.
     fn lost(own: &[f64], line: &[f64]) -> (AppState, Vec<u64>) {
         let (mut s, _) = with_line(&[], line);
-        licence::demo(&mut s, true, true);
+        license::demo(&mut s, true, true);
         s.queue.paused = true;
         settle(&mut s);
         let ids = own.iter().map(|added| s.queue.add(new("paid"), *added)).collect();
-        licence::demo_lost(&mut s);
+        license::demo_lost(&mut s);
         settle(&mut s);
         s.queue.paused = false;
         (s, ids)
     }
 
     #[test]
-    fn what_waits_for_the_licence_holds_nothing_up() {
+    fn what_waits_for_the_license_holds_nothing_up() {
         crate::i18n::set_for_thread(crate::i18n::Lang::En);
         let (mut s, ids) = lost(&[1.0, 2.0], &[]);
         assert!(!pump(&mut s) && asked(&s).is_empty());
-        assert_eq!((open(&s), waits_turn(&s), waits_since(&s), has_licence_waits(&s)), (2, false, None, true));
+        assert_eq!((open(&s), waits_turn(&s), waits_since(&s), has_license_waits(&s)), (2, false, None, true));
         let own = add(&mut s, new("own"));
         assert!(s.shell.toasts.is_empty(), "it does not wait");
         s.api.line = vec![job(1, 3.0)];
@@ -2334,7 +2466,7 @@ mod run_tests {
         assert!(pump(&mut s) && s.queue.running() == Some(own));
         assert_eq!(asked(&s), [("tts.generate".to_owned(), json!({ "text": "own" }))]);
 
-        let why = t("queue.waits_licence");
+        let why = t("queue.waits_license");
         assert_eq!(view::where_it_waits(&s, ids[0]), format!("{} · {why}", t("book.in_queue")));
         s.queue.done(
             own,
@@ -2350,16 +2482,16 @@ mod run_tests {
         jobs::stop_or_remove(&mut s, ids[0]);
         assert!(s.queue.get(ids[0]).is_none());
         s.speak = Default::default();
-        licence::demo(&mut s, true, true);
-        assert!(pump(&mut s) && s.queue.running() == Some(ids[1]), "the licence is back");
+        license::demo(&mut s, true, true);
+        assert!(pump(&mut s) && s.queue.running() == Some(ids[1]), "the license is back");
     }
 
     #[test]
-    fn a_job_of_the_line_that_waits_for_the_licence_does_not_hold_the_app() {
+    fn a_job_of_the_line_that_waits_for_the_license_does_not_hold_the_app() {
         let (mut s, ids) = with_line(&[2.0], &[1.0]);
         assert!(!pump(&mut s));
-        s.api.line[0].waits_for_licence = true;
-        assert_eq!((api::line_waits_since(&s), has_licence_waits(&s)), (None, true));
+        s.api.line[0].waits_for_license = true;
+        assert_eq!((api::line_waits_since(&s), has_license_waits(&s)), (None, true));
         assert!(pump(&mut s) && s.queue.running() == Some(ids[0]));
     }
 
@@ -2370,7 +2502,7 @@ mod run_tests {
         s.api.line[0].method = "book.resume".into();
         assert!(!pump(&mut s));
         s.api.line[0].waits_for_cloud = true;
-        assert_eq!((to_make(&s), has_licence_waits(&s)), (1, false));
+        assert_eq!((to_make(&s), has_license_waits(&s)), (1, false));
         let said = view::api_row_says(&s, &s.api.line[0]);
         assert!(said.ends_with(&t("cloud.book_reads")), "{said}");
         assert!(pump(&mut s) && s.queue.running() == Some(ids[0]));
@@ -2389,7 +2521,7 @@ mod run_tests {
         assert!(commercial(&s, ids[0]) && !commercial(&s, personal));
         assert_eq!(next(&s), Some(personal));
         s.queue.failed(personal, "no".into());
-        licence::demo(&mut s, true, true);
+        license::demo(&mut s, true, true);
         s.queue.paused = true;
         settle(&mut s);
         retry(&mut s, personal);
@@ -2409,12 +2541,12 @@ mod run_tests {
     }
 
     #[test]
-    fn a_cloud_item_that_is_made_here_again_waits_for_the_licence() {
+    fn a_cloud_item_that_is_made_here_again_waits_for_the_license() {
         let (mut s, _) = lost(&[], &[]);
         for (kind, commercial) in [(Kind::Speak, true), (Kind::Speak, false)] {
             s.queue.commercial = commercial;
             let id = s.queue.add(away(kind, "cloud"), 1.0);
-            assert!(!waits_for_licence(&s, s.queue.get(id).unwrap()), "the server is making it");
+            assert!(!waits_for_license(&s, s.queue.get(id).unwrap()), "the server is making it");
             s.queue.commercial = false;
             s.queue.failed(id, "no".into());
             make_here(&mut s, id);
@@ -2424,7 +2556,7 @@ mod run_tests {
     }
 
     #[test]
-    fn work_that_makes_no_speech_goes_on_without_the_licence() {
+    fn work_that_makes_no_speech_goes_on_without_the_license() {
         let (mut s, _) = lost(&[], &[]);
         s.queue.commercial = true;
         let job = |kind, method, params| jobs::NewJob {
@@ -2449,9 +2581,10 @@ mod run_tests {
             (Kind::Dub, "redub.dub", json!({}), true),
             (Kind::Design, "voices.design", json!({}), true),
             (Kind::Role, "voices.design", json!({}), true),
+            (Kind::Takes, "parts.make", json!({}), true),
         ] {
             let id = s.queue.add_job(job(kind, method, params), 1.0);
-            assert_eq!(waits_for_licence(&s, s.queue.get(id).unwrap()), waits, "{method}");
+            assert_eq!(waits_for_license(&s, s.queue.get(id).unwrap()), waits, "{method}");
         }
     }
 

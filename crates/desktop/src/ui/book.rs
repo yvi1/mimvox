@@ -13,7 +13,7 @@ use super::components::{
     Button, Tone, accent_glass, action_row, dropdown_chip, empty_state, glass_card, icon_button, icon_el, icons,
     popover, progress_bar, progress_pieces, section_panel, segmented, status_dot,
 };
-use super::licence::{self, Item, Pick};
+use super::license::{self, Item, Pick};
 use super::shell::{self, EngineStatus, VoiceInfo};
 use super::theme::{Palette, motion, radius, ty};
 use super::voices::kit;
@@ -215,6 +215,14 @@ impl Cast {
     }
 }
 
+/// A `book.play` request waiting for its answer.
+struct PlayReq {
+    id: u64,
+    index: u32,
+    /// The chapter before it ended. Otherwise the user pressed this one.
+    by_itself: bool,
+}
+
 pub struct BookState {
     pub shown: bool,
     /// Files with a draft kept (and their titles), for Your books.
@@ -242,10 +250,10 @@ pub struct BookState {
     text_req: Option<(u64, PathBuf, FromBook)>,
     get_req: Option<u64>,
     reread_req: Option<u64>,
-    /// Books being deleted, cancelled or given other settings.
+    /// Books being deleted, canceled or given other settings.
     changes: HashSet<u64>,
     list_req: Option<u64>,
-    play_req: Option<(u64, u32)>,
+    play_req: Option<PlayReq>,
     /// (book id, chapter index, file) last put in the player.
     played: Option<(String, u32, PathBuf)>,
     listed: bool,
@@ -671,8 +679,8 @@ enum FromBook {
 }
 
 fn start_blocker(s: &AppState) -> Option<String> {
-    let none_ticked = || s.book.draft.as_ref().is_some_and(|d| !d.chapters.iter().any(|c| c.include));
-    readers_blocker(s).or_else(|| none_ticked().then(|| t("book.tick_one"))).or_else(|| cast_blocker(s))
+    let none_selected = || s.book.draft.as_ref().is_some_and(|d| !d.chapters.iter().any(|c| c.include));
+    readers_blocker(s).or_else(|| none_selected().then(|| t("book.select_one"))).or_else(|| cast_blocker(s))
 }
 
 fn readers_blocker(s: &AppState) -> Option<String> {
@@ -684,8 +692,8 @@ fn readers_blocker(s: &AppState) -> Option<String> {
     if !role_filled(s, Role::Narrator) {
         return Some(t("book.need_narrator"));
     }
-    if used_roles(s).into_iter().any(|role| !samples::coming(s, role) && role_greyed(s, role).is_some()) {
-        return Some(t("licence.choose_voice"));
+    if used_roles(s).into_iter().any(|role| !samples::coming(s, role) && role_grayed(s, role).is_some()) {
+        return Some(t("license.choose_voice"));
     }
     None
 }
@@ -745,11 +753,11 @@ fn role_filled(s: &AppState, role: Role) -> bool {
     role_ready(s, role) || samples::coming(s, role)
 }
 
-fn role_greyed(s: &AppState, role: Role) -> Option<String> {
+fn role_grayed(s: &AppState, role: Role) -> Option<String> {
     let sample = sample(s, role).map(|t| t.get("not_commercial").and_then(Value::as_bool).unwrap_or(false));
     match (sample, role_voice(s, role)) {
-        (Some(not_commercial), _) => licence::personal_only(s, Item::Take { not_commercial }),
-        (None, Some(v)) => licence::personal_only(s, Item::Voice(v)),
+        (Some(not_commercial), _) => license::personal_only(s, Item::Take { not_commercial }),
+        (None, Some(v)) => license::personal_only(s, Item::Voice(v)),
         (None, None) => None,
     }
 }
@@ -760,7 +768,7 @@ fn asks_origin(s: &mut AppState) -> bool {
         .filter(|role| sample(s, *role).is_none() && !samples::coming(s, *role))
         .filter_map(|role| role_voice(s, role).map(|v| v.id.clone()))
         .collect();
-    voices.iter().any(|id| licence::asks_origin(s, id, Pick::Nothing))
+    voices.iter().any(|id| license::asks_origin(s, id, Pick::Nothing))
 }
 
 /// The roles this reading uses: the narrator and the character voices.
@@ -782,7 +790,7 @@ fn reuse_book_voices(s: &mut AppState) {
             .voices
             .iter()
             .rev()
-            .filter(|v| licence::personal_only(s, Item::Voice(v)).is_none())
+            .filter(|v| license::personal_only(s, Item::Voice(v)).is_none())
             .find(|v| v.book.as_deref() == Some(title.as_str()) && v.book_role.as_deref() == Some(role.id()))
             .map(|v| v.id.clone());
         if let (true, Some(id)) = (empty, found) {
@@ -1229,7 +1237,7 @@ fn resume(s: &mut AppState) {
     turn::add(s, Step::Resume, params, None, audio_s);
 }
 
-/// Seconds of speech in the ticked chapters that are not read yet, at the speed 1.
+/// Seconds of speech in the selected chapters that are not read yet, at the speed 1.
 fn unread_s(s: &AppState) -> f32 {
     unread(s).into_iter().map(|(_, c)| c.est_s).sum()
 }
@@ -1248,13 +1256,13 @@ fn reread(s: &mut AppState, chapters: Option<Vec<u32>>) {
     let (_, mut p) = protocol::book_reread(&id, chapters.as_deref());
     settings_now(s, &mut p);
     places_now(s, &mut p);
-    tick(s, chapters.as_deref());
+    select(s, chapters.as_deref());
     skip_now(s, &mut p);
     turn::add(s, Step::Reread, p, None, audio_s);
 }
 
-/// The chapters of the book are ticked in the draft, so that they are read.
-fn tick(s: &mut AppState, chapters: Option<&[u32]>) {
+/// The chapters of the book are selected in the draft, so that they are read.
+fn select(s: &mut AppState, chapters: Option<&[u32]>) {
     let keys = s.book.book_texts.iter().enumerate();
     let keys = keys.filter(|(at, _)| chapters.is_none_or(|only| only.contains(&(*at as u32))));
     let keys: Vec<u64> = keys.map(|(_, b)| b.key).collect();
@@ -1375,8 +1383,8 @@ fn book_row<'a>(s: &'a AppState, c: &DraftChapter) -> Option<(&'a BookSummary, &
 }
 
 fn other_mode(s: &AppState, b: &BookSummary) -> Option<String> {
-    let commercial = licence::made_commercially(s, b).then(|| t("licence.made_commercial"));
-    commercial.or_else(|| licence::personal_only(s, Item::Book(b)))
+    let commercial = license::made_commercially(s, b).then(|| t("license.made_commercial"));
+    commercial.or_else(|| license::personal_only(s, Item::Book(b)))
 }
 
 /// A book read from the draft's file before: the draft goes on with it rather than making another. Of several it is
@@ -1539,7 +1547,7 @@ fn read_cells(
             .hover(rune::Color::WHITE.alpha(0.1))
             .focusable(true)
             .motion(motion::UI)
-            .on_press(move |s: &mut AppState| play_chapter(s, idx))
+            .on_press(move |s: &mut AppState| play_chapter(s, idx, false))
             .child(icon_el(if playing { &icons::PAUSE } else { &icons::PLAY }, 12.0, p.on_accent));
         r.child(state).child(meta).child(accent_glass(p, btn))
     } else {
@@ -1630,7 +1638,7 @@ fn output_now(s: &AppState, params: &mut Value) {
     }
 }
 
-/// Hands the Output choices to the draft's book at once: one being read makes its M4B by the box ticked last.
+/// Hands the Output choices to the draft's book at once: one being read makes its M4B by the box checked last.
 fn send_settings(s: &mut AppState) {
     if turn::waits(s) {
         return;
@@ -1707,14 +1715,14 @@ fn ask_settings(s: &mut AppState) {
     s.book.settings_req = shell::request(s, m, p).map(|req| (req, id));
 }
 
-/// The ticked chapters that are not read, with their places in the draft.
+/// The selected chapters that are not read, with their places in the draft.
 fn unread(s: &AppState) -> Vec<(usize, &DraftChapter)> {
     let is_read = |c: &DraftChapter| book_row(s, c).is_some_and(|(_, row)| row.status == "done");
     let chapters = s.book.draft.iter().flat_map(|d| d.chapters.iter().enumerate());
     chapters.filter(|(_, c)| c.include && !is_read(c)).collect()
 }
 
-/// The ticked chapters the book does not have yet, with their place in the draft.
+/// The selected chapters the book does not have yet, with their place in the draft.
 fn new_chapters(s: &AppState) -> Vec<(usize, &DraftChapter)> {
     let Some(d) = s.book.draft.as_ref() else { return Vec::new() };
     let have: Vec<u64> =
@@ -1747,17 +1755,17 @@ fn kept_blocker(s: &AppState, b: &BookSummary) -> Option<String> {
         if shell::voices_listed(s) && !s.shell.voices.iter().any(|v| v.id == id) {
             return Some(tf("book.role_voice_gone", &said));
         }
-        voice_greyed(s, id).then(|| tf("book.m4b_personal_role", &said))
+        voice_grayed(s, id).then(|| tf("book.m4b_personal_role", &said))
     });
     of_voice.or_else(|| {
         let missing = lacks_model(s, b).map(|lack| lack.why);
-        missing.or_else(|| licence::personal_only(s, Item::Model(own_model(s, b)?)))
+        missing.or_else(|| license::personal_only(s, Item::Model(own_model(s, b)?)))
     })
 }
 
-fn voice_greyed(s: &AppState, id: &str) -> bool {
+fn voice_grayed(s: &AppState, id: &str) -> bool {
     let voice = s.shell.voices.iter().find(|v| v.id == id);
-    voice.is_some_and(|v| licence::personal_only(s, Item::Voice(v)).is_some())
+    voice.is_some_and(|v| license::personal_only(s, Item::Voice(v)).is_some())
 }
 
 fn read_blocker(s: &AppState) -> Option<String> {
@@ -1773,22 +1781,22 @@ fn read_blocker(s: &AppState) -> Option<String> {
     }
     let why = if lacks_only_m4b(s) {
         let why = queue::view::no_aac(s).filter(|_| s.book.m4b);
-        why.map(|why| format!("{why} {}", tf("book.m4b_untick", &[("box", &t("book.make_m4b"))])))
+        why.map(|why| format!("{why} {}", tf("book.m4b_deselect", &[("box", &t("book.make_m4b"))])))
     } else if new_chapters(s).is_empty() {
         unread(s).is_empty().then(|| nothing_to_read(s))
     } else {
         start_blocker(s)
     };
-    let greyed = |id: &str| voice_greyed(s, id);
+    let grayed = |id: &str| voice_grayed(s, id);
     why.or_else(|| {
         let after = readers(s, b).1;
-        after.ids().into_iter().flatten().any(greyed).then(|| {
+        after.ids().into_iter().flatten().any(grayed).then(|| {
             if !lacks_only_m4b(s) {
-                return t("licence.choose_voice");
+                return t("license.choose_voice");
             }
             let roles = [(Role::Men, "book.role_men"), (Role::Women, "book.role_women")].into_iter();
             // With one voice picked, ↻ leaves the men's and women's voices of the book as they are.
-            let left = roles.filter(|(role, _)| s.book.voices < 2 && book_role_voice(b, *role).is_some_and(greyed));
+            let left = roles.filter(|(role, _)| s.book.voices < 2 && book_role_voice(b, *role).is_some_and(grayed));
             match left.map(|(_, name)| t(name)).collect::<Vec<_>>().join(", ") {
                 role if role.is_empty() => t("book.m4b_personal_voice"),
                 role => tf("book.m4b_personal_role", &[("role", &role), ("three", &t("book.voices_three"))]),
@@ -1847,23 +1855,23 @@ fn places_now(s: &AppState, params: &mut Value) {
     }
 }
 
-/// The chapters of the draft's book that are neither read nor ticked, each with whether the draft has it; `None` when
+/// The chapters of the draft's book that are neither read nor selected, each with whether the draft has it; `None` when
 /// the draft does not tell.
-fn unticked(s: &AppState) -> Option<Vec<(u32, bool)>> {
+fn deselected(s: &AppState) -> Option<Vec<(u32, bool)>> {
     let b = linked(s).filter(|_| !s.book.book_texts.is_empty())?;
     let mut drafted: HashMap<u64, bool> = HashMap::new();
     for c in s.book.draft.iter().flat_map(|d| &d.chapters) {
         *drafted.entry(c.key()).or_default() |= c.include;
     }
     let left = |row: &BookChapterRow| {
-        let ticked = s.book.book_texts.get(row.index as usize).and_then(|b| drafted.get(&b.key));
-        (ticked != Some(&true)).then_some((row.index, ticked.is_some()))
+        let selected = s.book.book_texts.get(row.index as usize).and_then(|b| drafted.get(&b.key));
+        (selected != Some(&true)).then_some((row.index, selected.is_some()))
     };
     Some(b.chapter_list.iter().filter(|row| row.status != "done").filter_map(left).collect())
 }
 
 fn not_now(s: &AppState) -> Option<Vec<u32>> {
-    Some(unticked(s)?.into_iter().map(|(index, _)| index).collect())
+    Some(deselected(s)?.into_iter().map(|(index, _)| index).collect())
 }
 
 /// Tells the engine which chapters of `params`' book are not to be read now.
@@ -1999,18 +2007,18 @@ fn says(s: &AppState) -> Option<String> {
     (!said.is_empty()).then(|| said.join(" "))
 }
 
-/// How many chapters of the draft's book are neither read nor ticked, and how many of them the draft does not have.
+/// How many chapters of the draft's book are neither read nor selected, and how many of them the draft does not have.
 fn left_out(s: &AppState) -> (usize, usize) {
-    let left = unticked(s).unwrap_or_default();
+    let left = deselected(s).unwrap_or_default();
     (left.len(), left.iter().filter(|(_, drafted)| !drafted).count())
 }
 
-/// When the M4B of the draft's book is made, once the cloud has read what is ticked.
+/// When the M4B of the draft's book is made, once the cloud has read what is selected.
 fn m4b_line(s: &AppState) -> Option<String> {
     s.book.m4b.then(|| queue::view::m4b_line(s, 0))
 }
 
-/// The ticked chapters that the M4B of the draft's book waits for, and when it is made.
+/// The selected chapters that the M4B of the draft's book waits for, and when it is made.
 fn m4b_waits(s: &AppState) -> Option<String> {
     let numbers: Vec<u32> = unread(s).into_iter().map(|(at, _)| at as u32 + 1).collect();
     let is_here = s.book.chooser.place() == Where::Here;
@@ -2020,17 +2028,17 @@ fn m4b_waits(s: &AppState) -> Option<String> {
     Some(format!("{} {when}", tn("book.not_read", numbers.len() as u64, &[("list", &list)])))
 }
 
-/// Why nothing is left to read: the ticked chapters are read.
+/// Why nothing is left to read: the selected chapters are read.
 fn nothing_to_read(s: &AppState) -> String {
     let (n, gone) = left_out(s);
     if n == 0 {
-        return t("book.all_ticked_read");
+        return t("book.all_selected_read");
     }
-    let ticks = Some((n - gone) as u64).filter(|n| *n > 0);
-    let ticks = ticks.map(|n| tn("book.left_out", n, &[("n", &grouped(n))]));
+    let unread = Some((n - gone) as u64).filter(|n| *n > 0);
+    let unread = unread.map(|n| tn("book.left_out", n, &[("n", &grouped(n))]));
     let gone = Some(gone as u64).filter(|n| *n > 0);
     let gone = gone.map(|n| tn("book.left_out_gone", n, &[("n", &grouped(n))]));
-    ticks.into_iter().chain(gone).collect::<Vec<_>>().join(" ")
+    unread.into_iter().chain(gone).collect::<Vec<_>>().join(" ")
 }
 
 fn speeds_line(s: &AppState) -> Option<String> {
@@ -2058,7 +2066,7 @@ fn request(s: &AppState) -> Result<(Value, String), cloud::Lack> {
         return Err(not_opened(s).into());
     }
     if !d.chapters.iter().any(|c| c.include) {
-        return Err(t("book.tick_one").into());
+        return Err(t("book.select_one").into());
     }
     if unread(s).is_empty() {
         return Err(nothing_to_read(s).into());
@@ -2075,8 +2083,8 @@ fn request(s: &AppState) -> Result<(Value, String), cloud::Lack> {
         return Err(t("cloud.book_sample").into());
     }
     let voice = role_voice(s, Role::Narrator).ok_or_else(|| t("book.need_narrator"))?;
-    if roles.iter().any(|role| role_greyed(s, *role).is_some()) {
-        return Err(t("licence.choose_voice").into());
+    if roles.iter().any(|role| role_grayed(s, *role).is_some()) {
+        return Err(t("license.choose_voice").into());
     }
     cloud::check_origin(s, &voice.id)?;
     let own = settings(s);
@@ -2242,7 +2250,7 @@ fn keep_settings(s: &mut AppState, id: &str) {
     set_book(s, params);
 }
 
-/// Reads the ticked chapters: a new book the first time, then more chapters into the same one.
+/// Reads the selected chapters: a new book the first time, then more chapters into the same one.
 fn read_here(s: &mut AppState) {
     if linked(s).is_none() {
         start(s);
@@ -2300,7 +2308,7 @@ pub(super) fn stop_book(s: &mut AppState, id: &str, how: &'static str) {
             p.status = "cancelled".into();
             reset_partial(p, &left);
         }
-        turn::cancelled(s, id);
+        turn::canceled(s, id);
     }
 }
 
@@ -2373,8 +2381,8 @@ fn book_entries(s: &AppState) -> Vec<Entry> {
             pulse,
             detail,
             current,
-            personal: licence::personal_only(s, Item::Book(b)),
-            commercial: licence::made_commercially(s, b),
+            personal: license::personal_only(s, Item::Book(b)),
+            commercial: license::made_commercially(s, b),
         });
     }
     let mut drafts: Vec<(PathBuf, String)> = s.book.drafts.clone();
@@ -2749,7 +2757,7 @@ fn open_folder(s: &mut AppState) {
     }
 }
 
-fn play_chapter(s: &mut AppState, index: u32) {
+fn play_chapter(s: &mut AppState, index: u32, by_itself: bool) {
     let Some(p) = on_show(s) else { return };
     let Some(c) = p.chapter_list.iter().find(|c| c.index == index) else { return };
     if let Some(path) = c.path.as_ref().filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav"))) {
@@ -2764,15 +2772,24 @@ fn play_chapter(s: &mut AppState, index: u32) {
         toggle_play(s, &path, title, index);
         return;
     }
+    super::parts::drop_play(s);
+    if let Some(now) = s.playbar.now.as_mut() {
+        now.next_waits = false;
+    }
     let (m, params) = protocol::book_play(&id, index);
-    if let Some(r) = shell::request(s, m, params) {
-        s.book.play_req = Some((r, index));
+    if let Some(id) = shell::request(s, m, params) {
+        s.book.play_req = Some(PlayReq { id, index, by_itself });
     }
 }
 
 /// The engine's answer puts a chapter in the player.
 pub(super) fn fetching_chapter(s: &AppState) -> bool {
     s.book.play_req.is_some()
+}
+
+/// Another sound was pressed since. Whether a chapter was on its way that the user had not pressed.
+pub(super) fn forget_play(s: &mut AppState) -> bool {
+    s.book.play_req.take().is_some_and(|req| req.by_itself)
 }
 
 fn chapter_caption(index: u32) -> Said {
@@ -2794,8 +2811,9 @@ fn toggle_play(s: &mut AppState, path: &Path, title: impl Into<Said>, index: u32
 
 /// The player finished a track: a book chapter goes on to the next one when it is made.
 pub fn on_track_ended(s: &mut AppState) {
-    if let Some(next) = next_chapter_to_play(s) {
-        play_chapter(s, next);
+    let is_asked = |next: &u32| s.book.play_req.as_ref().is_some_and(|req| req.index == *next);
+    if let Some(next) = next_chapter_to_play(s).filter(|next| !is_asked(next)) {
+        play_chapter(s, next, true);
     }
 }
 
@@ -3003,8 +3021,7 @@ fn on_response(s: &mut AppState, id: u64, result: &Result<Value, protocol::Engin
                 ask_book(s, &id);
             }
         }
-    } else if let Some((_, index)) = b.play_req.filter(|(r, _)| *r == id) {
-        b.play_req = None;
+    } else if let Some(PlayReq { index, .. }) = b.play_req.take_if(|req| req.id == id) {
         match result {
             Ok(v) => {
                 let path = v.get("path_play").and_then(Value::as_str).map(PathBuf::from);
@@ -3170,9 +3187,9 @@ fn on_event(s: &mut AppState, name: &str, data: &Value) {
             request_list(s);
         }
         "book.error" => {
-            let cancelled = data.get("code").and_then(Value::as_str) == Some("cancelled");
+            let canceled = data.get("code").and_then(Value::as_str) == Some("cancelled");
             let why = super::errors::say_event(data, &t("book.stopped_error"));
-            turn::ended(s, id, if cancelled { End::Cancelled } else { End::Failed(why) });
+            turn::ended(s, id, if canceled { End::Canceled } else { End::Failed(why) });
             if shown {
                 let code = data.get("code").and_then(Value::as_str).unwrap_or("internal").to_owned();
                 let text = super::errors::say_event(data, &t("book.stopped_error"));
@@ -3527,7 +3544,7 @@ pub fn panel(s: &AppState, p: Palette) -> El {
         Some(d) => c.child(draft_view(s, p, d)),
         None => c.child(empty_view(s, p)),
     };
-    c
+    c.children(queue::view::sent_beside(s, p, queue::Kind::Book))
 }
 
 fn no_voice_model(s: &AppState, p: Palette) -> Option<El> {
@@ -3935,22 +3952,22 @@ fn paused_bar(s: &AppState, p: Palette, b: &BookSummary, (is_blocked, hint): (bo
 }
 
 fn other_mode_bar(s: &AppState, p: Palette) -> El {
-    let personal = linked(s).and_then(|b| licence::personal_only(s, Item::Book(b)));
+    let personal = linked(s).and_then(|b| license::personal_only(s, Item::Book(b)));
     let (title, why) = match &personal {
-        Some(why) => (t("licence.personal_only"), why.clone()),
-        None => (t("licence.made_commercial"), t("licence.commercial_book")),
+        Some(why) => (t("license.personal_only"), why.clone()),
+        None => (t("license.made_commercial"), t("license.commercial_book")),
     };
     let go = if personal.is_some() {
         Some(
-            Button::new(t("licence.copy_book"))
-                .help(t("licence.copy_book_help"))
+            Button::new(t("license.copy_book"))
+                .help(t("license.copy_book_help"))
                 .key("book-commercial-copy")
                 .disabled(s.book.text_req.is_some() || !matches!(s.shell.engine, EngineStatus::Ready { .. }))
                 .on_press(commercial_copy),
         )
     } else {
-        licence::available(s).then(|| {
-            Button::new(t("licence.turn_on")).key("book-turn-on-commercial").on_press(|s| licence::choose(s, true))
+        license::available(s).then(|| {
+            Button::new(t("license.turn_on")).key("book-turn-on-commercial").on_press(|s| license::choose(s, true))
         })
     };
     row()
@@ -4062,7 +4079,7 @@ fn cast_view(s: &AppState, p: Palette) -> El {
 fn roles_view(s: &AppState, p: Palette) -> El {
     let blocker = generate_blocker(s);
     let roles = std::iter::once(Role::Narrator).chain(character_roles(s.book.voices, s.book.second).iter().copied());
-    let has_voice = |role| sample(s, role).is_some() || role_voice(s, role).is_some() && role_greyed(s, role).is_none();
+    let has_voice = |role| sample(s, role).is_some() || role_voice(s, role).is_some() && role_grayed(s, role).is_none();
     let needs_voice = !roles.clone().all(has_voice);
     let mut c = col().key("book-roles").w_full().gap(6.0);
     for role in roles {
@@ -4090,7 +4107,7 @@ fn role_row(s: &AppState, p: Palette, role: Role, no_new: Option<&str>) -> El {
     } else {
         voice.map_or_else(|| t("book.pick_voice"), |v| v.name.clone())
     };
-    let greyed = role_greyed(s, role);
+    let grayed = role_grayed(s, role);
     let picker = dropdown_chip(
         p,
         &format!("book-role-{}", role.id()),
@@ -4115,7 +4132,7 @@ fn role_row(s: &AppState, p: Palette, role: Role, no_new: Option<&str>) -> El {
                 .gap(10.0)
                 .center_y()
                 .child(picker.shrink())
-                .children(greyed.map(|why| licence::personal_note(p, format!("book-role-personal-{}", role.id()), why)))
+                .children(grayed.map(|why| license::personal_note(p, format!("book-role-personal-{}", role.id()), why)))
                 .child(role_mismatch(s, p, role, voice)),
         );
     if let Some(path) = role_audio(s, role) {
@@ -4246,8 +4263,8 @@ fn voice_item(
     on: bool,
     pick: impl Fn(&mut AppState) + 'static,
 ) -> El {
-    let why = licence::personal_only(s, Item::Voice(v));
-    let dim = if why.is_some() { licence::GREYED } else { 1.0 };
+    let why = license::personal_only(s, Item::Voice(v));
+    let dim = if why.is_some() { license::GRAYED } else { 1.0 };
     let item = row()
         .key(key)
         .role("button")
@@ -4261,7 +4278,7 @@ fn voice_item(
         .fill(if on { p.accent.alpha(0.14) } else { rune::Color::TRANSPARENT })
         .focusable(true)
         .child(text(v.name.clone()).font(ty::LABEL).color(p.text).opacity(dim).grow(1.0).min_w(0.0).truncate())
-        .children(why.is_some().then(|| licence::personal_badge(p).a11y_hidden()))
+        .children(why.is_some().then(|| license::personal_badge(p).a11y_hidden()))
         .child(el().w(16.0).children(on.then(|| icon_el(&icons::CHECK, 14.0, p.accent))));
     match why {
         Some(why) => item.aria_disabled(true).help(why),
@@ -4280,7 +4297,7 @@ fn role_menu(s: &AppState, p: Palette, role: Role) -> El {
         let on = chosen == Some(v.id.as_str());
         let id = v.id.clone();
         let item = voice_item(s, p, format!("book-role-voice-{}", v.id), v, on, move |s: &mut AppState| {
-            if !licence::asks_origin(s, &id, Pick::Role(role)) {
+            if !license::asks_origin(s, &id, Pick::Role(role)) {
                 pick_role_voice(s, role, &id);
             }
             s.book.cast.genders.retain(|(r, _)| *r != role);
@@ -4387,7 +4404,7 @@ fn read_len(s: &AppState, c: &DraftChapter) -> Option<f32> {
     book_row(s, c).filter(|(_, row)| row.status == "done" && row.audio_s > 0.0).map(|(_, row)| row.audio_s)
 }
 
-/// The draft's book, when what it reads is what is ticked: its own figures are the ones to show.
+/// The draft's book, when what it reads is what is selected: its own figures are the ones to show.
 fn as_it_reads<'a>(s: &'a AppState, d: &Draft) -> Option<&'a BookSummary> {
     let b = linked(s)?;
     let left = not_now(s)?;
@@ -4397,8 +4414,8 @@ fn as_it_reads<'a>(s: &'a AppState, d: &Draft) -> Option<&'a BookSummary> {
         None => !c.include,
     };
     let unread = || b.chapter_list.iter().filter(|row| row.status != "done");
-    let as_ticked = || unread().all(|row| row.skipped == left.contains(&row.index)) && d.chapters.iter().all(same);
-    (b.status == "running" || as_ticked()).then_some(b)
+    let as_selected = || unread().all(|row| row.skipped == left.contains(&row.index)) && d.chapters.iter().all(same);
+    (b.status == "running" || as_selected()).then_some(b)
 }
 
 /// How many times longer than estimated the book comes out so far. The more is read, the more it counts.
@@ -4528,7 +4545,7 @@ fn status_word(b: &BookSummary) -> (String, Tone) {
         "paused" => (t("book.status_paused"), Tone::Warning),
         "done" => (t("book.status_finished"), Tone::Success),
         "error" => (t("book.status_error"), Tone::Danger),
-        "cancelled" => (t("book.status_cancelled"), Tone::Neutral),
+        "cancelled" => (t("book.status_canceled"), Tone::Neutral),
         _ => (t("book.status_not_started"), Tone::Neutral),
     }
 }
@@ -4642,7 +4659,7 @@ fn project_bar(s: &AppState, p: Palette, b: &BookSummary, chip: Option<El>) -> E
     } else {
         let title = match s.book.stopping {
             Some("pause") => t("book.pausing"),
-            Some(_) => t("book.cancelling"),
+            Some(_) => t("book.canceling"),
             None => t("book.reading"),
         };
         (title, t("book.reading_hint"))
@@ -4744,7 +4761,7 @@ pub fn side_panel(s: &AppState, p: Palette, own_scroll: bool) -> El {
                             .key("book-recent-name")
                             .font(ty::LABEL)
                             .color(p.text)
-                            .opacity(if e.personal.is_some() { licence::GREYED } else { 1.0 })
+                            .opacity(if e.personal.is_some() { license::GRAYED } else { 1.0 })
                             .truncate(),
                     )
                     .child(
@@ -4758,11 +4775,11 @@ pub fn side_panel(s: &AppState, p: Palette, own_scroll: bool) -> El {
                         ),
                     )
                     .children(e.personal.clone().map(|why| {
-                        row().pt(3.0).child(licence::personal_note(p, format!("book-personal-{}", e.key), why))
+                        row().pt(3.0).child(license::personal_note(p, format!("book-personal-{}", e.key), why))
                     }))
                     .children(
                         e.commercial
-                            .then(|| text(t("licence.made_commercial")).font(ty::CAPTION).color(p.text_dim).wrap()),
+                            .then(|| text(t("license.made_commercial")).font(ty::CAPTION).color(p.text_dim).wrap()),
                     ),
             );
         if !e.pulse && !e.waits {
@@ -4789,7 +4806,8 @@ pub fn side_panel(s: &AppState, p: Palette, own_scroll: bool) -> El {
             .child(text(t("book.recent")).font(ty::LABEL).color(p.text_dim))
             .child(list)
     };
-    let body = col().w_full().gap(16.0).child(opts).child(books);
+    let sent = queue::view::sent_card(s, p, queue::Kind::Book);
+    let body = col().w_full().gap(16.0).child(opts).children(sent).child(books);
     let body = if own_scroll {
         col()
             .key("book-side-scroll")
@@ -5003,6 +5021,16 @@ pub(super) fn scene_for_cloud(s: &mut AppState) {
     (s.speak.in_cloud, s.speak.cloud_model) = (true, "zonos".into());
 }
 
+/// The book was sent to the cloud while it had no free graphics card.
+pub(super) fn scene_sent(s: &mut AppState, phase: queue::Phase) {
+    scene_for_cloud(s);
+    s.book.chooser.choosing = false;
+    if let Ok((new, _)) = cloud_job(s) {
+        let id = queue::view::demo_in_cloud(s, new, phase, |_| ());
+        cloud::demo_no_card(s, id, None);
+    }
+}
+
 pub(super) fn scene_begun_for_cloud(s: &mut AppState) {
     scene_where_begun(s);
     (s.speak.in_cloud, s.speak.cloud_model) = (true, "zonos".into());
@@ -5031,7 +5059,7 @@ pub(super) fn scene_where_one_chapter(s: &mut AppState) {
 pub(super) fn scene_where_finished(s: &mut AppState) {
     scene_finished(s);
     cloud::demo(s);
-    licence::demo(s, true, false);
+    license::demo(s, true, false);
     s.book.chooser.choosing = true;
 }
 
@@ -5079,26 +5107,26 @@ pub(super) fn scene_cloud_reads_m4b(s: &mut AppState) {
 /// The menu while two chapters of a book with an M4B are left out.
 pub(super) fn scene_where_begun_left(s: &mut AppState) {
     scene_where_begun_m4b(s);
-    untick(s, 3..5);
+    deselect(s, 3..5);
 }
 
 pub(super) fn scene_cloud_reads_left(s: &mut AppState) {
     scene_cloud_reads_m4b(s);
-    untick(s, 7..9);
+    deselect(s, 7..9);
 }
 
-/// The ticked chapters are read, and two others are not.
+/// The selected chapters are read, and two others are not.
 pub(super) fn scene_begun_left(s: &mut AppState) {
     demo_begun(s, "paused", CHAPTERS.len() - 2, (0, 0));
     s.book.m4b = true;
-    untick(s, CHAPTERS.len() - 2..CHAPTERS.len());
+    deselect(s, CHAPTERS.len() - 2..CHAPTERS.len());
 }
 
-/// This computer is to read on, with two chapters unticked.
-pub(super) fn scene_begun_unticked(s: &mut AppState) {
+/// This computer is to read on, with two chapters deselected.
+pub(super) fn scene_begun_deselected(s: &mut AppState) {
     demo_begun(s, "paused", 3, (0, 0));
     s.book.m4b = true;
-    untick(s, 3..5);
+    deselect(s, 3..5);
 }
 
 pub(super) fn scene_m4b_missing(s: &mut AppState) {
@@ -5125,7 +5153,7 @@ fn demo_begun(s: &mut AppState, status: &str, done: usize, seg: (u32, u32)) {
     s.book.book_texts = chapters.iter().map(|c| BookText { key: c.key(), text: c.text.clone() }).collect();
     let voice = role_voice(s, Role::Narrator).map(|v| v.id.clone());
     let project = s.book.project.as_mut().expect("scene_project opens one");
-    project.licence = Some("MVX-0427193".into());
+    project.license = Some("MVX-0427193".into());
     let settings = json!({
         "voice_id": voice, "language": "en", "model": "zonos", "speed": 1.0, "output_format": "mp3", "m4b": false,
         "voices": { "men": null, "women": null }, "cast": null, "accent": "own", "quality": "best",
@@ -5316,15 +5344,15 @@ pub fn scene_linked(s: &mut AppState) {
     });
 }
 
-fn untick(s: &mut AppState, chapters: std::ops::Range<usize>) {
+fn deselect(s: &mut AppState, chapters: std::ops::Range<usize>) {
     let draft = s.book.draft.as_mut().expect("a book is open");
     draft.chapters[chapters].iter_mut().for_each(|c| c.include = false);
 }
 
-/// The ticked chapters are read, and two others are not.
+/// The selected chapters are read, and two others are not.
 fn scene_left_out(s: &mut AppState) {
     scene_project(s, "paused", CHAPTERS.len() - 2, (0, 0));
-    untick(s, CHAPTERS.len() - 2..CHAPTERS.len());
+    deselect(s, CHAPTERS.len() - 2..CHAPTERS.len());
 }
 
 /// Ten chapters, of which the first three are read now. They come out longer than estimated.
@@ -5350,10 +5378,10 @@ pub fn scene_three_of_ten(s: &mut AppState) {
     (b.totals.audio_s, b.totals.est_audio_s, b.totals.eta_s) = (audio, Some(est), Some((est - audio) / 3.4));
 }
 
-/// The third of ten chapters is read now, the two before it were read another time and are unticked.
+/// The third of ten chapters is read now, the two before it were read another time and are deselected.
 pub fn scene_next_of_ten(s: &mut AppState) {
     scene_three_of_ten(s);
-    untick(s, 0..2);
+    deselect(s, 0..2);
     let (Some(d), Some(b)) = (s.book.draft.as_ref(), s.book.project.as_mut()) else { return };
     let (audio, est) = (b.chapter_list[2].audio_s, d.chapters[2].est_s * 1.3);
     b.reading = Some(protocol::BookReading {
@@ -5374,18 +5402,18 @@ pub fn scene_next_of_ten(s: &mut AppState) {
 impl BookState {
     /// The book on show is one for sale; its audio so far and its speed.
     pub(super) fn licensed_demo(&mut self) -> (f32, f32) {
-        let label = Some(mimvox_licence::label(427193));
-        self.recent.iter_mut().for_each(|b| b.licence.clone_from(&label));
+        let label = Some(mimvox_license::label(427193));
+        self.recent.iter_mut().for_each(|b| b.license.clone_from(&label));
         let b = self.project.as_mut().expect("a book is open");
-        b.licence = label;
+        b.license = label;
         (b.now().totals.audio_s, b.totals.speed.unwrap_or_default())
     }
 }
 
-/// The book is read on with two chapters unticked.
-fn scene_unticked(s: &mut AppState) {
+/// The book is read on with two chapters deselected.
+fn scene_deselected(s: &mut AppState) {
     scene_project(s, "paused", 3, (0, 0));
-    untick(s, 3..5);
+    deselect(s, 3..5);
 }
 
 fn scene_m4b_left(s: &mut AppState) {
@@ -5395,9 +5423,9 @@ fn scene_m4b_left(s: &mut AppState) {
 /// A read Commercial book whose M4B its narrator, or its men's voice, may not make.
 pub fn scene_personal_voice(s: &mut AppState, is_role: bool) {
     scene_project(s, "paused", CHAPTERS.len(), (0, 0));
-    licence::demo(s, true, true);
+    license::demo(s, true, true);
     let b = s.book.project.as_mut().expect("a book is open");
-    b.licence = Some(mimvox_licence::label(427193));
+    b.license = Some(mimvox_license::label(427193));
     let own = Some(s.shell.voices[0].id.clone());
     s.shell.active_voice.clone_from(&own);
     let mut personal = s.shell.voices[0].clone();
@@ -5551,7 +5579,7 @@ pub fn scenes() -> &'static [super::Scene] {
         ("book_three_of_ten", scene_three_of_ten),
         ("book_next_of_ten", scene_next_of_ten),
         ("book_left_out", scene_left_out),
-        ("book_unticked", scene_unticked),
+        ("book_deselected", scene_deselected),
         ("book_m4b_left", scene_m4b_left),
         ("book_in_queue", |s| scene_queue(s, true)),
         ("book_add_to_queue", |s| scene_queue(s, false)),
@@ -5608,7 +5636,7 @@ pub(super) const ASKED: &[shell::Asked] = &[
         waits: Some("modules.busy_saving"),
     },
     shell::Asked {
-        what: "a paused book cancelled",
+        what: "a paused book canceled",
         ask: |s| {
             s.book.project = Some(BookSummary { id: "b".into(), status: "paused".into(), ..Default::default() });
             shell::recorded(s, |s| stop(s, "cancel"));
@@ -5666,7 +5694,7 @@ pub(super) const ASKED: &[shell::Asked] = &[
     },
     shell::Asked {
         what: "a chapter to play",
-        ask: |s| s.book.play_req = Some((7, 0)),
+        ask: |s| s.book.play_req = Some(PlayReq { id: 7, index: 0, by_itself: false }),
         asks: |s| s.book.play_req.is_some(),
         waits: None,
     },
@@ -5802,12 +5830,12 @@ mod draft_tests {
         let d = sample();
         let mut renamed = d.clone();
         renamed.chapters[0].title = "Пролог".into();
-        let mut unticked = d.clone();
-        unticked.chapters[1].include = false;
+        let mut deselected = d.clone();
+        deselected.chapters[1].include = false;
         let mut joined = d.clone();
         let second = joined.chapters.remove(1);
         joined.chapters[0].text += &second.text;
-        for other in [renamed, unticked, joined] {
+        for other in [renamed, deselected, joined] {
             assert_ne!(fingerprint(&other), fingerprint(&d));
         }
     }
@@ -5816,7 +5844,7 @@ mod draft_tests {
 #[cfg(test)]
 mod commercial_tests {
     use super::*;
-    use crate::ui::licence::scenes;
+    use crate::ui::license::scenes;
 
     fn scene(name: &str) -> AppState {
         let mut s = AppState::default();
@@ -5851,7 +5879,7 @@ mod commercial_tests {
 
     #[test]
     fn a_commercial_copy_keeps_the_text_and_drops_omnivoice() {
-        let mut s = scene("licence-greyed-books");
+        let mut s = scene("license-grayed-books");
         s.speak.model = "zonos".into();
         s.shell.voices[1].not_commercial = true;
         let (id, book) = (linked(&s).unwrap().id.clone(), personal_book(&s));
@@ -5865,16 +5893,16 @@ mod commercial_tests {
         assert_eq!(super::super::speak::model(&s), "auto");
         assert_eq!((s.speak.quality, s.speak.speed, s.speak.voice_match), (protocol::Quality::Fast, 1.2, 0.5));
         assert_eq!((s.book.m4b, s.book.read_titles, s.book.expressiveness, s.book.voices), (false, false, 0.3, 3));
-        assert_eq!(role_voice(&s, Role::Men).map(|v| v.id.as_str()), Some("pro"), "shown greyed, not swapped");
-        assert!(role_greyed(&s, Role::Men).is_some() && role_greyed(&s, Role::Women).is_none());
-        assert_eq!(start_blocker(&s), Some(t("licence.choose_voice")));
+        assert_eq!(role_voice(&s, Role::Men).map(|v| v.id.as_str()), Some("pro"), "shown grayed, not swapped");
+        assert!(role_grayed(&s, Role::Men).is_some() && role_grayed(&s, Role::Women).is_none());
+        assert_eq!(start_blocker(&s), Some(t("license.choose_voice")));
         assert!(s.book.recent.iter().any(|b| b.id == id), "the Personal book stays");
         assert!(same_file_book(&s).is_none(), "the copy is a book of its own");
     }
 
     /// The titles of a Commercial copy whose book has these chapters, each with its place; its M4B plays the last first.
     fn copied(chapters: &[(u32, Option<u32>)], list: &[u32]) -> String {
-        let mut s = scene("licence-greyed-books");
+        let mut s = scene("license-grayed-books");
         let text = |n: u32| format!("The words of {n}.");
         let d = s.book.draft.as_mut().unwrap();
         d.chapters = list
@@ -5906,7 +5934,7 @@ mod commercial_tests {
     #[test]
     fn a_commercial_copy_has_the_order_of_the_m4b() {
         for (plays, titles) in [([2, 3, 1], ["Three", "One", "Two"]), ([1, 2, 3], ["One", "Two", "Three"])] {
-            let mut s = scene("licence-greyed-books");
+            let mut s = scene("license-grayed-books");
             let mut book = personal_book(&s);
             let row =
                 |at: usize, title: &str| json!({ "index": at, "title": title, "text": title, "plays": plays[at] });
@@ -5921,7 +5949,7 @@ mod commercial_tests {
     #[test]
     fn a_commercial_copy_is_read_with_the_same_accent() {
         for (accent, native) in [("native-us", true), ("own", false)] {
-            let mut s = scene("licence-greyed-books");
+            let mut s = scene("license-grayed-books");
             let mut book = personal_book(&s);
             (book["language"], book["voices"]) = (json!("en"), Value::Null);
             book["voice_id"] = json!(s.shell.active_voice);
@@ -5946,7 +5974,7 @@ mod commercial_tests {
 
     #[test]
     fn a_ukrainian_copy_leaves_the_accent_of_english_alone() {
-        let mut s = scene("licence-greyed-books");
+        let mut s = scene("license-grayed-books");
         let mut book = personal_book(&s);
         (book["settings"]["language"], book["settings"]["accent"]) = (json!("uk"), json!("own"));
         s.speak.native_accent = true;
@@ -5957,7 +5985,7 @@ mod commercial_tests {
 
     #[test]
     fn the_copy_made_before_is_opened_again() {
-        let mut s = scene("licence-greyed-books");
+        let mut s = scene("license-grayed-books");
         let id = linked(&s).unwrap().id.clone();
         let source = copy_path(&s.book.draft.as_ref().unwrap().file.path, &id);
         assert_eq!(copied_from(&source).as_deref(), Some(Path::new("/home/me/Books/Moby-Dick.epub")));
@@ -5966,12 +5994,12 @@ mod commercial_tests {
             id: "copy".into(),
             title: "Moby-Dick".into(),
             source: source.to_str().map(str::to_owned),
-            licence: licence::label(&s),
+            license: license::label(&s),
             ..Default::default()
         });
         commercial_copy(&mut s);
         assert_eq!(asked(&s).last().unwrap().1["id"], "copy");
-        let book = json!({ "id": "copy", "title": "Moby-Dick", "licence": licence::label(&s), "chapter_list": [
+        let book = json!({ "id": "copy", "title": "Moby-Dick", "licence": license::label(&s), "chapter_list": [
             { "index": 0, "title": "One", "words": 1, "status": "done", "text": "One." },
         ]});
         answer(&mut s, book);
@@ -5980,7 +6008,7 @@ mod commercial_tests {
 
     #[test]
     fn a_read_book_with_a_personal_voice_is_read_again_with_the_picked_one() {
-        let mut s = scene("licence-greyed-books");
+        let mut s = scene("license-grayed-books");
         let mut book = personal_book(&s);
         (book["licence"], book["status"], book["voices"]) = (json!("MVX-0427193"), json!("paused"), Value::Null);
         book["voice_id"] = json!("pro");
@@ -6005,14 +6033,14 @@ mod commercial_tests {
 
     #[test]
     fn a_read_book_with_a_personal_role_voice_asks_for_that_voice_first() {
-        let mut s = scene("licence-read-personal-role");
+        let mut s = scene("license-read-personal-role");
         let role = |name| tf("book.m4b_personal_role", &[("role", &t(name)), ("three", &t("book.voices_three"))]);
         let sent = |s: &mut AppState| {
             reread(s, Some(vec![0]));
             s.queue.items.last().expect("to be read again").params.clone()
         };
-        assert_eq!(read_blocker(&scene("licence-read-personal-voice")), Some(t("book.m4b_personal_voice")));
-        for name in ["licence-read-personal-voice", "licence-read-personal-role"] {
+        assert_eq!(read_blocker(&scene("license-read-personal-voice")), Some(t("book.m4b_personal_voice")));
+        for name in ["license-read-personal-voice", "license-read-personal-role"] {
             let (s, hint) = (scene(name), read_blocker(&scene(name)));
             assert!(turn::tests::screen(s).0.iter().any(|e| e.text == hint), "{name}");
         }
@@ -6020,7 +6048,7 @@ mod commercial_tests {
         assert_eq!(read_blocker(&s), Some(role("book.role_men")));
         assert_eq!(sent(&mut s)["voices"], Value::Null, "the men's voice stays");
 
-        let mut s = scene("licence-read-personal-role");
+        let mut s = scene("license-read-personal-role");
         s.book.project.as_mut().unwrap().voices = Some([("women".to_owned(), Some("personal".to_owned()))].into());
         assert_eq!(read_blocker(&s), Some(role("book.role_women")));
         let own = s.shell.active_voice.clone().unwrap();
@@ -6038,8 +6066,8 @@ mod commercial_tests {
     #[test]
     fn a_book_of_the_other_mode_does_not_go_on() {
         for (name, shown, hidden) in [
-            ("licence-greyed-books", "book-commercial-copy", "book-turn-on-commercial"),
-            ("licence-commercial-book", "book-turn-on-commercial", "book-commercial-copy"),
+            ("license-grayed-books", "book-commercial-copy", "book-turn-on-commercial"),
+            ("license-commercial-book", "book-turn-on-commercial", "book-commercial-copy"),
         ] {
             let mut s = scene(name);
             assert!(read_blocker(&s).is_some(), "{name}");
@@ -6057,14 +6085,14 @@ mod commercial_tests {
             assert!(has(shown) && !has(hidden), "{name}");
             assert!(has("book-play0") && has("book-open-folder") && !has("book-redo0"), "{name}");
             assert!(all.iter().any(|e| e.key.as_deref().is_some_and(|key| key.starts_with("book-forget-"))), "{name}");
-            let badge = all.iter().any(|e| e.text.as_deref() == Some(&t("licence.made_commercial")));
-            assert_eq!(badge, name == "licence-commercial-book");
+            let badge = all.iter().any(|e| e.text.as_deref() == Some(&t("license.made_commercial")));
+            assert_eq!(badge, name == "license-commercial-book");
         }
     }
 
     #[test]
     fn a_role_asks_where_its_voice_comes_from() {
-        let mut s = scene("licence-greyed-books");
+        let mut s = scene("license-grayed-books");
         s.shell.voices[1].origin_unknown = true;
         set_role_voice(&mut s, Role::Narrator, "pro");
         assert!(asks_origin(&mut s));
@@ -6075,7 +6103,7 @@ mod commercial_tests {
 
     #[test]
     fn a_book_voice_is_designed_with_a_model_of_the_mode() {
-        let mut s = scene("licence-greyed-books");
+        let mut s = scene("license-grayed-books");
         assert_eq!(role_designer(&s, &book_language(&s)).as_deref(), Some("voxcpm"));
         s.shell.speech_models.retain(|m| !matches!(m.id.as_str(), "voxcpm" | "qwen"));
         assert_eq!(
@@ -6094,13 +6122,13 @@ mod commercial_tests {
             all.iter().any(|e| e.text.as_deref() == Some(&t("book.gen_no_designer")))
         };
         set_role_voice(&mut s, Role::Narrator, "pro");
-        assert!(role_voice(&s, Role::Narrator).is_some() && role_greyed(&s, Role::Narrator).is_none());
+        assert!(role_voice(&s, Role::Narrator).is_some() && role_grayed(&s, Role::Narrator).is_none());
         assert!(!says(s), "a voice is picked");
-        let mut s = scene("licence-greyed-books");
+        let mut s = scene("license-grayed-books");
         s.shell.speech_models.retain(|m| !matches!(m.id.as_str(), "voxcpm" | "qwen"));
         s.shell.voices.clear();
         assert!(says(s));
-        let s = scene("licence-commercial-book");
+        let s = scene("license-commercial-book");
         assert_eq!(role_designer(&s, &book_language(&s)).as_deref(), Some("omnivoice"), "Personal mode is as before");
     }
 }
@@ -6108,6 +6136,12 @@ mod commercial_tests {
 #[cfg(test)]
 mod play_next_tests {
     use super::*;
+    use crate::engine::protocol::EngineError;
+    use crate::ui::history::tests::Data;
+    use crate::ui::queue::Item;
+    use crate::ui::queue::Status::Done;
+    use crate::ui::queue::listen::tests::{Made, file, item as item_of};
+    use crate::ui::{parts, refclip};
 
     fn ended(index: u32) -> AppState {
         let mut s = AppState::default();
@@ -6145,6 +6179,182 @@ mod play_next_tests {
         let mut s = ended(0);
         s.book.played = Some(("other-book".into(), 0, PathBuf::from("/tmp/c.wav")));
         assert_eq!(next_chapter_to_play(&s), None);
+    }
+
+    /// The second chapter plays and `chapters` are made, as WAVs. The queue has a finished item that was not played.
+    fn beside_the_parts(name: &str, chapters: usize) -> (AppState, Made) {
+        let mut s = ended(1);
+        s.playbar.now.as_mut().unwrap().status = playbar::Status::Playing;
+        for (index, chapter) in s.book.project.as_mut().unwrap().chapter_list.iter_mut().enumerate() {
+            chapter.status = if index < chapters { "done" } else { "waiting" }.into();
+            chapter.path = Some(format!("/tmp/{index}.wav").into());
+        }
+        (s.shell.asked, s.playbar.opened) = (Some(Vec::new()), Some(Vec::new()));
+        let item = Made::new(&format!("{name}.wav"));
+        s.queue.load(file(vec![Item { path: Some(item.0.clone()), play: Some(item.0.clone()), ..item_of(1, Done) }]));
+        s.queue.cursor = None;
+        (s, item)
+    }
+
+    /// The sound of parts does not come.
+    fn refused(s: &mut AppState) {
+        let result = Err(EngineError::new("internal", "The disk is full."));
+        shell::engine_says(s, &EngineMsg::Response { id: 7, result });
+    }
+
+    fn opened(s: &AppState) -> Vec<PathBuf> {
+        s.playbar.opened.clone().unwrap()
+    }
+
+    #[test]
+    fn the_next_chapter_waits_for_the_sound_of_parts_and_plays_when_it_does_not_come() {
+        for taken_back in [false, true] {
+            let (mut s, _item) = beside_the_parts("beside-parts-1", 3);
+            parts::asks_to_play(&mut s);
+            if taken_back {
+                parts::drop_play(&mut s);
+            }
+            playbar::ends(&mut s);
+            assert_eq!(opened(&s), [] as [PathBuf; 0], "taken back: {taken_back}");
+            refused(&mut s);
+            assert_eq!(opened(&s), [PathBuf::from("/tmp/2.wav")], "taken back: {taken_back}");
+            assert!(chapter_playing(&s, 2));
+        }
+    }
+
+    #[test]
+    fn the_queue_goes_on_after_the_last_chapter_when_the_sound_of_parts_does_not_come() {
+        let (mut s, item) = beside_the_parts("beside-parts-2", 2);
+        parts::asks_to_play(&mut s);
+        playbar::ends(&mut s);
+        refused(&mut s);
+        assert_eq!(opened(&s), std::slice::from_ref(&item.0));
+    }
+
+    #[test]
+    fn the_next_chapter_that_made_way_for_the_sound_of_parts_plays_when_that_does_not_come() {
+        let (mut s, _item) = beside_the_parts("beside-parts-7", 3);
+        s.book.project.as_mut().unwrap().chapter_list[2].path = Some("/tmp/2.mp3".into());
+        playbar::ends(&mut s);
+        playbar::forget_pressed(&mut s);
+        assert!(!fetching_chapter(&s));
+        parts::asks_to_play(&mut s);
+        refused(&mut s);
+        assert!(fetching_chapter(&s));
+        assert_eq!(opened(&s), [] as [PathBuf; 0]);
+    }
+
+    #[test]
+    fn no_chapter_follows_one_that_ended_before_the_parts_were_pressed() {
+        let (mut s, _item) = beside_the_parts("beside-parts-3", 2);
+        s.settings.autoplay = false;
+        playbar::ends(&mut s);
+        s.book.project.as_mut().unwrap().chapter_list[2].status = "done".into();
+        parts::asks_to_play(&mut s);
+        refused(&mut s);
+        assert_eq!(opened(&s), [] as [PathBuf; 0]);
+    }
+
+    #[test]
+    fn a_chapter_that_plays_again_meanwhile_is_not_left() {
+        let (mut s, _item) = beside_the_parts("beside-parts-4", 3);
+        parts::asks_to_play(&mut s);
+        playbar::ends(&mut s);
+        playbar::toggle_pause(&mut s);
+        refused(&mut s);
+        assert_eq!((opened(&s), chapter_playing(&s, 1)), (vec![], true));
+    }
+
+    #[test]
+    fn the_next_chapter_waits_for_a_recording_that_took_the_place_of_the_parts() {
+        let (mut s, _item) = beside_the_parts("beside-parts-5", 3);
+        let data = Data::new("chapter-after-a-recording");
+        s.shell.data_dir = data.0.clone();
+        parts::asks_to_play(&mut s);
+        playbar::ends(&mut s);
+        s.voices.refclip.adding = Some(Default::default());
+        refclip::toggle_capture(&mut s);
+        refused(&mut s);
+        assert_eq!(opened(&s), [] as [PathBuf; 0], "while it is recorded");
+        refclip::toggle_capture(&mut s);
+        assert_eq!(opened(&s), [PathBuf::from("/tmp/2.wav")]);
+    }
+
+    /// All chapters are compressed by now, so the engine makes their sound.
+    fn compressed(s: &mut AppState) {
+        for chapter in &mut s.book.project.as_mut().unwrap().chapter_list {
+            (chapter.status, chapter.path) = ("done".into(), Some(format!("/tmp/{}.mp3", chapter.index).into()));
+        }
+    }
+
+    /// The user presses a part of a result, whose sound does not come.
+    fn parts_in_vain(s: &mut AppState) {
+        playbar::forget_pressed(s);
+        parts::asks_to_play(s);
+        refused(s);
+    }
+
+    #[test]
+    fn a_chapter_that_was_pressed_before_the_parts_does_not_come_back() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        for pressed in [0, 2] {
+            let (mut s, _item) = beside_the_parts("beside-parts-8", 2);
+            s.settings.autoplay = false;
+            playbar::ends(&mut s);
+            compressed(&mut s);
+            s.book.shown = true;
+            let text =
+                rune::text::TextSystem::new(&[crate::NOTO_REGULAR, crate::NOTO_BOLD], ("Noto Sans", "Noto Sans"));
+            let env = rune::runtime::Env::new(true, 1.0);
+            let mut rt = rune::runtime::Runtime::with_text(s, crate::ui::view, (1320.0, 2000.0), env, text);
+            rt.frame(0.0);
+            rt.click(&format!("book-play{pressed}"));
+            assert!(fetching_chapter(&rt.state));
+            parts_in_vain(&mut rt.state);
+            assert!(!fetching_chapter(&rt.state), "chapter {pressed}");
+        }
+    }
+
+    #[test]
+    fn a_pressed_chapter_takes_the_place_of_the_next_one_that_waited_for_the_parts() {
+        for pressed in [0, 2] {
+            for ends_first in [false, true] {
+                let (mut s, _item) = beside_the_parts("beside-parts-9", 3);
+                s.settings.autoplay = false;
+                compressed(&mut s);
+                parts::asks_to_play(&mut s);
+                if ends_first {
+                    playbar::ends(&mut s);
+                }
+                play_chapter(&mut s, pressed, false);
+                if !ends_first {
+                    playbar::ends(&mut s);
+                }
+                parts_in_vain(&mut s);
+                assert!(!fetching_chapter(&s), "chapter {pressed}, the one before ended first: {ends_first}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_chapter_that_was_pressed_before_it_came_by_itself_does_not_come_back() {
+        let (mut s, _item) = beside_the_parts("beside-parts-10", 3);
+        s.settings.autoplay = false;
+        compressed(&mut s);
+        play_chapter(&mut s, 2, false);
+        playbar::ends(&mut s);
+        parts_in_vain(&mut s);
+        assert!(!fetching_chapter(&s));
+    }
+
+    #[test]
+    fn a_press_on_a_chapter_takes_the_sound_of_parts_back() {
+        let (mut s, _item) = beside_the_parts("beside-parts-6", 3);
+        s.book.project.as_mut().unwrap().chapter_list[0].path = Some("/tmp/0.mp3".into());
+        parts::asks_to_play(&mut s);
+        play_chapter(&mut s, 0, false);
+        assert_eq!(s.shell.asked.as_ref().unwrap().last().unwrap().0, "book.play");
+        assert!(!parts::is_to_play(&s));
     }
 }
 
@@ -6343,7 +6553,7 @@ mod cast_tests {
         let mut s = AppState::default();
         scene_linked(&mut s);
         let fresh: Vec<usize> = new_chapters(&s).iter().map(|(i, _)| *i).collect();
-        assert_eq!(fresh, vec![4, 5, 6, 7, 8], "ticked chapters the book lacks, by their place");
+        assert_eq!(fresh, vec![4, 5, 6, 7, 8], "selected chapters the book lacks, by their place");
         let d = s.book.draft.as_ref().unwrap();
         assert_eq!(book_row(&s, &d.chapters[1]).map(|(_, r)| r.status.as_str()), Some("done"));
         assert!(book_row(&s, &d.chapters[4]).is_none());
@@ -6353,7 +6563,7 @@ mod cast_tests {
             c.include = c.text == "Chapter 1.";
         }
         let left = read_blocker(&s).unwrap();
-        assert!(left.starts_with("2 chapters of this book are not read yet. Tick them to read them."), "{left}");
+        assert!(left.starts_with("2 chapters of this book are not read yet. Select them to read them."), "{left}");
     }
 
     #[test]
@@ -6654,7 +6864,7 @@ mod m4b_tests {
         (s.book.m4b, s.book.settings) = (m4b, Some(("moby".into(), json!({ "m4b": m4b }))));
     }
 
-    /// The draft is a paused book of three chapters: the first is not ticked, the second one is read, and a fourth
+    /// The draft is a paused book of three chapters: the first is not selected, the second one is read, and a fourth
     /// one is not in the book yet.
     fn begun() -> AppState {
         set_for_thread(Lang::En);
@@ -6725,7 +6935,7 @@ mod m4b_tests {
         assert_eq!(read_blocker(&s), None);
         s.formats.export.retain(|format| format != "m4a");
         let why = "The M4B needs ffmpeg with AAC. This computer does not have it. \
-                   To finish the book without it, untick “Also make an M4B audiobook”.";
+                   To finish the book without it, deselect “Also make an M4B audiobook”.";
         assert_eq!(read_blocker(&s).as_deref(), Some(why));
         let bar = bar(s);
         assert!(bar.contains(why), "{bar}");
@@ -6733,14 +6943,14 @@ mod m4b_tests {
 
     #[test]
     fn a_book_that_wants_its_m4b_names_the_chapters_it_lacks() {
-        let wants = |ticked: bool| {
+        let wants = |selected: bool| {
             let mut s = begun();
             holds(&mut s, &["done", "done", "done"]);
             asked_for(&mut s, true);
-            chapters(&mut s)[3].include = ticked;
+            chapters(&mut s)[3].include = selected;
             bar(s)
         };
-        let lacks = "Chapter 4 is not read yet. The M4B is made when the ticked chapters are read.";
+        let lacks = "Chapter 4 is not read yet. The M4B is made when the selected chapters are read.";
         assert!(wants(true).contains(lacks), "{}", wants(true));
         assert!(
             wants(false).contains("Only the M4B is missing. Press “Read the book” to make it."),
@@ -6756,7 +6966,7 @@ mod m4b_tests {
         holds(&mut s, &["done", "done", "done"]);
         s.book.project.as_mut().unwrap().status = "error".into();
         let bar = bar(s);
-        let said = "The ticked chapters are read. Press “Read the book” to finish the book without an M4B.";
+        let said = "The selected chapters are read. Press “Read the book” to finish the book without an M4B.";
         assert!(bar.contains(said) && !bar.contains(&t("book.hint_linked")), "{bar}");
     }
 
@@ -6769,7 +6979,7 @@ mod m4b_tests {
         assert_eq!((read_blocker(&s), unread(&s).len()), (None, 0));
         asked_for(&mut s, false);
         s.book.project.as_mut().unwrap().status = "done".into();
-        let missing = "1 chapter of this book is not read yet. Tick it to read it.";
+        let missing = "1 chapter of this book is not read yet. Select it to read it.";
         assert_eq!(read_blocker(&s).as_deref(), Some(missing));
         chapters(&mut s)[0].include = true;
         assert_eq!((read_blocker(&s), unread(&s).len()), (None, 1));
@@ -6799,16 +7009,16 @@ mod m4b_tests {
     }
 
     #[test]
-    fn unread_chapters_that_have_no_row_are_not_to_be_ticked() {
+    fn unread_chapters_that_have_no_row_are_not_to_be_selected() {
         let mut s = begun();
         holds(&mut s, &["waiting", "done", "waiting"]);
         s.book.project.as_mut().unwrap().status = "done".into();
         chapters(&mut s).truncate(2);
-        let gone = "1 chapter of this book is not read and not in this list any more.";
-        let ticks = "1 chapter of this book is not read yet. Tick it to read it.";
-        assert_eq!(read_blocker(&s), Some(format!("{ticks} {gone}")));
+        let gone = "1 chapter of this book is not read and not in this list anymore.";
+        let unread = "1 chapter of this book is not read yet. Select it to read it.";
+        assert_eq!(read_blocker(&s), Some(format!("{unread} {gone}")));
         chapters(&mut s).remove(0);
-        let both = "2 chapters of this book are not read and not in this list any more.";
+        let both = "2 chapters of this book are not read and not in this list anymore.";
         assert_eq!(read_blocker(&s).as_deref(), Some(both));
     }
 
@@ -6834,7 +7044,7 @@ mod m4b_tests {
         chapters(&mut s).truncate(3);
         settle(&mut s);
         settle(&mut s);
-        assert_eq!((asked(&s), read_blocker(&s)), (1, Some(t("book.all_ticked_read"))));
+        assert_eq!((asked(&s), read_blocker(&s)), (1, Some(t("book.all_selected_read"))));
         let (req, _) = s.book.settings_req.clone().unwrap();
         on_response(&mut s, req, &Ok(json!({ "id": "moby", "settings": { "m4b": true } })));
         assert_eq!(read_blocker(&s), None);
@@ -6852,9 +7062,9 @@ mod m4b_tests {
         on_event(&mut s, "book.done", &done(None, true));
         assert_eq!((linked(&s).unwrap().status.as_str(), read_blocker(&s)), ("done", None));
         on_event(&mut s, "book.done", &done(Some("/books/a.m4b"), true));
-        assert_eq!(read_blocker(&s), Some(t("book.all_ticked_read")));
+        assert_eq!(read_blocker(&s), Some(t("book.all_selected_read")));
         on_event(&mut s, "book.done", &done(None, false));
-        assert_eq!(read_blocker(&s), Some(t("book.all_ticked_read")), "nobody asked for it");
+        assert_eq!(read_blocker(&s), Some(t("book.all_selected_read")), "nobody asked for it");
     }
 
     #[test]
@@ -6881,7 +7091,7 @@ mod away_tests {
     use crate::i18n::{Lang, set_for_thread};
     use crate::ui::cloud::chooser::tests::{ORDER_CHANGED, asks_in_the_menu, says_why};
     use crate::ui::{away::pack, queue};
-    use mimvox_licence::cloud::Supply;
+    use mimvox_license::cloud::Supply;
     use rune::Tx;
     use rune::runtime::{Env, Runtime};
 
@@ -6892,7 +7102,7 @@ mod away_tests {
         "The cloud cannot find who speaks in a book yet, so a book with character voices is made on this computer.";
     const ONE_MACHINE: &str = "One M4B file and character voices are made by one machine, so there is one speed.";
 
-    /// Three ticked chapters of these characters with their titles, and one that is not ticked.
+    /// Three selected chapters of these characters with their titles, and one that is not selected.
     fn opened(sizes: [usize; 3]) -> AppState {
         set_for_thread(Lang::En);
         let mut s = AppState::default();
@@ -7017,9 +7227,15 @@ mod away_tests {
         cloud::demo_closed(&mut s);
         voicemodels::demo_missing(&mut s);
         s.speak.model = "zonos_small".into();
+        let starts = |s: &AppState| {
+            let asked = s.shell.asked.as_ref().unwrap();
+            asked.iter().find(|(method, _)| method == "book.start").map(|(_, params)| params.clone())
+        };
         read_here(&mut s);
-        let asked = s.shell.asked.as_ref().unwrap();
-        let (_, params) = asked.iter().find(|(method, _)| method == "book.start").expect("Auto reads it");
+        assert!(starts(&s).is_none(), "this computer cannot run it");
+        s.shell.speech_models_missing[0].fits = true;
+        read_here(&mut s);
+        let params = starts(&s).expect("Auto reads it");
         assert_eq!((&params["model"], made(&s).0), (&json!("auto"), 0));
     }
 
@@ -7070,7 +7286,7 @@ mod away_tests {
         };
         let before = all(opened(SIZES));
         assert!(before.len() > 30);
-        let closed: [fn(&mut AppState); 2] = [cloud::demo_closed, licence::demo_none];
+        let closed: [fn(&mut AppState); 2] = [cloud::demo_closed, license::demo_none];
         for close in closed {
             let mut s = ready(SIZES);
             close(&mut s);
@@ -7155,7 +7371,7 @@ mod away_tests {
                     begin(s);
                     draft(s).chapters.iter_mut().zip(0..).for_each(|(c, at)| c.include = at == 1);
                 },
-                "2 chapters of this book are not read yet. Tick them to read them.",
+                "2 chapters of this book are not read yet. Select them to read them.",
                 |s| draft(s).chapters[2].include = true,
             ),
             (
@@ -7168,10 +7384,10 @@ mod away_tests {
             ),
             (
                 |s| draft(s).chapters.iter_mut().for_each(|c| c.include = false),
-                "Tick at least one chapter.",
+                "Select at least one chapter.",
                 |s| draft(s).chapters.iter_mut().for_each(|c| c.include = true),
             ),
-            (|s| resize(s, 600), "The cloud takes 2,000 characters or more. Tick more chapters.", |s| resize(s, 700)),
+            (|s| resize(s, 600), "The cloud takes 2,000 characters or more. Select more chapters.", |s| resize(s, 700)),
             (|s| samples::add(s, Role::Narrator), "Wait for the voice being made.", |s| s.queue.items.clear()),
             (
                 |s| s.book.cast.imports.push((9, Role::Narrator)),
@@ -7238,14 +7454,14 @@ mod away_tests {
         s.speak.in_cloud = false;
         reads_here(&mut s, true);
         let book = s.book.project.as_mut().unwrap();
-        (book.status, book.licence) = ("paused".into(), Some("MVX-0427193".into()));
+        (book.status, book.license) = ("paused".into(), Some("MVX-0427193".into()));
         let mut rt = window(s);
         click(&mut rt, "book-resume");
         let asked: Vec<_> = rt.state.shell.asked.iter().flatten().map(|(method, _)| method.as_str()).collect();
         assert!(asked.contains(&"book.add") && made(&rt.state) == (0, false), "{asked:?}");
     }
 
-    const LICENCE: &str = "MVX-0427193";
+    const LICENSE: &str = "MVX-0427193";
 
     fn row(index: u32, status: &str) -> BookChapterRow {
         BookChapterRow { index, title: "Part".into(), status: status.into(), ..Default::default() }
@@ -7267,7 +7483,7 @@ mod away_tests {
         s.book.project = Some(BookSummary {
             id: "moby".into(),
             status: "paused".into(),
-            licence: Some(LICENCE.into()),
+            license: Some(LICENSE.into()),
             chapters: 3,
             chapters_done: 1,
             chapter_list: vec![row(0, "waiting"), row(1, "done"), row(2, "partial")],
@@ -7323,7 +7539,7 @@ mod away_tests {
     }
 
     #[test]
-    fn a_begun_book_is_priced_for_its_ticked_chapters_that_are_not_read() {
+    fn a_begun_book_is_priced_for_its_selected_chapters_that_are_not_read() {
         let mut s = begun_book();
         assert_eq!(order(&s).unwrap().parts(), [20_000, 26_000]);
         s.book.draft.as_mut().unwrap().chapters[3].include = false;
@@ -7380,7 +7596,7 @@ mod away_tests {
         (chapters[1].est_s, chapters[3].est_s) = (90_000.0, 40_000.0);
         assert_eq!(refuses(&s, &order(&s).unwrap()), None, "the book's own format is MP3, and the first one is read");
         s.book.settings.as_mut().unwrap().1["output_format"] = json!("wav");
-        let why = "The chapter \"Part\" is too long for the cloud. Untick it, or read it here.";
+        let why = "The chapter \"Part\" is too long for the cloud. Deselect it, or read it here.";
         assert_eq!(refuses(&s, &order(&s).unwrap()).as_deref(), Some(why));
     }
 
@@ -7388,7 +7604,7 @@ mod away_tests {
     fn a_book_of_personal_mode_has_no_place_to_choose() {
         let _heavy = heavy();
         let mut s = begun_book();
-        s.book.project.as_mut().unwrap().licence = None;
+        s.book.project.as_mut().unwrap().license = None;
         assert!(order(&s).is_none() && lacks(&s).is_none());
         let rt = window(s);
         assert!(!has(&rt, "where") && !has(&rt, "book-start"));
@@ -7550,7 +7766,7 @@ mod away_tests {
         choose_here(&mut s);
         let mut rt = window(s);
         let bar = |rt: &Runtime<AppState>| said(rt, "book-bar").join(" ");
-        let lacks = "Chapter 4 is not read yet. The M4B is made when the ticked chapters are read.";
+        let lacks = "Chapter 4 is not read yet. The M4B is made when the selected chapters are read.";
         assert!(bar(&rt).contains(lacks), "{}", bar(&rt));
         rt.update(|s, _| choose(s, 0));
         draw(&mut rt);
@@ -7584,7 +7800,7 @@ mod away_tests {
         let is_done = states.iter().all(|state| *state == "done");
         let rows: Vec<Value> = (0..).zip(states).map(|(index, state)| json!(row(index, state))).collect();
         json!({
-            "id": "moby", "title": "Moby-Dick", "status": if is_done { "done" } else { "paused" }, "licence": LICENCE,
+            "id": "moby", "title": "Moby-Dick", "status": if is_done { "done" } else { "paused" }, "licence": LICENSE,
             "chapters": rows.len(), "chapters_done": states.iter().filter(|state| **state == "done").count(),
             "chapter_list": rows,
         })
@@ -7598,7 +7814,7 @@ mod away_tests {
         let texts = s.book.draft.as_ref().unwrap().chapters[..3].iter();
         s.book.draft.as_mut().unwrap().chapters = texts.cloned().collect();
         assert_eq!(draft_status(&s).0, t("book.status_finished"));
-        assert_eq!(read_blocker(&s), Some(t("book.all_ticked_read")));
+        assert_eq!(read_blocker(&s), Some(t("book.all_selected_read")));
     }
 
     #[test]
@@ -8017,7 +8233,7 @@ mod away_tests {
         let _heavy = heavy();
         type Change = fn(&mut AppState);
         let changes: [(&str, Change); 6] = [
-            ("ticks", |s| {
+            ("selection", |s| {
                 let chapters = &mut s.book.draft.as_mut().unwrap().chapters;
                 (chapters[0].title, chapters[0].text) = (chapters[1].title.clone(), "b".repeat(9_996));
                 (chapters[0].include, chapters[1].include) = (true, false);
@@ -8142,8 +8358,8 @@ mod away_tests {
     }
 
     fn reads_here(s: &mut AppState, on: bool) {
-        let licence = Some(LICENCE.into());
-        let book = BookSummary { id: "moby".into(), status: "running".into(), licence, ..Default::default() };
+        let license = Some(LICENSE.into());
+        let book = BookSummary { id: "moby".into(), status: "running".into(), license, ..Default::default() };
         s.book.draft.as_mut().unwrap().book_id = on.then(|| "moby".into());
         s.book.project = on.then_some(book);
         s.book.recent.clear();
@@ -8196,6 +8412,16 @@ mod away_tests {
             draw(&mut rt);
             assert!(!rt.state.book.chooser.choosing && said(&rt, "book-bar").contains(&why), "{is_begun}");
         }
+    }
+
+    #[test]
+    fn a_sent_book_says_where_it_is() {
+        let _heavy = heavy();
+        let mut s = ready(SIZES);
+        scene_sent(&mut s, queue::Phase::Starting);
+        let rt = window(s);
+        let waits = "Waiting for a free graphics card · 1,240 credits are held until it starts";
+        assert_eq!(said(&rt, "sent-state"), [waits]);
     }
 
     #[test]

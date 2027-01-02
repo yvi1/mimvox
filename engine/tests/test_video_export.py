@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 from factories import h264_encoder
+from mimvox_engine import audio_util as au
 from mimvox_engine import media, videoexport
 from mimvox_engine.redub import subtitles
 from mimvox_engine.registry import EngineError
@@ -358,7 +359,7 @@ class Ctx:
         self.runtime = {}
         self.events = []
         self.jobs = {}
-        self.cancelled = []
+        self.canceled = []
 
     def emit(self, event, data, job=None):
         self.events.append((event, data))
@@ -369,7 +370,7 @@ class Ctx:
         return job
 
     def cancel(self, job):
-        self.cancelled.append(job)
+        self.canceled.append(job)
 
 
 @pytest.mark.parametrize(
@@ -396,7 +397,7 @@ def test_cancel_without_a_job_running(tmp_path):
     ctx = Ctx(tmp_path)
     assert asyncio.run(videoexport.video_cancel(ctx, {})) == {"cancelled": False}
     assert asyncio.run(videoexport.video_cancel(ctx, {"job": "job-9"})) == {"cancelled": False}
-    assert ctx.cancelled == []
+    assert ctx.canceled == []
 
 
 def ffmpeg_can(*encoders):
@@ -563,11 +564,12 @@ def redub_video(tmp_path):
         "-c:a",
         "aac",
         "-shortest",
+        *media.ai_tag_args(True),
         path,
     )
-    (tmp_path / "redub.result.json").write_text(
-        json.dumps({"kind": "redub", "segments": [{"start": 0.1, "end": 0.9, "text": "Placed line."}]})
-    )
+    lines = [{"start": 0.1, "end": 0.9, "text": "Placed line."}]
+    side = {"kind": "redub", "ai_generated": True, "segments": lines}
+    (tmp_path / "redub.result.json").write_text(json.dumps(side))
     return path
 
 
@@ -578,6 +580,17 @@ def test_video_in_the_same_container_is_copied(tmp_path, redub_video):
     assert event == "video.done", data
     assert data["copied"] is True
     assert dest.read_bytes() == redub_video.read_bytes()
+
+
+@needs_x264
+def test_a_dub_from_before_tags_gets_one_in_its_copy(tmp_path, redub_video):
+    old, dest = tmp_path / "old.mp4", tmp_path / "copy.mp4"
+    ff("-i", redub_video, "-c", "copy", "-map_metadata", "-1", old)
+    (tmp_path / "old.result.json").write_text(json.dumps({"kind": "redub", "mode": "dub"}))
+    assert media.own_tag(old) is None
+    event, data = export(Ctx(tmp_path), path=str(old), dest=str(dest), format="mp4", subtitles=None)
+    assert event == "video.done", data
+    assert (data["copied"], media.own_tag(dest)) == (False, au.AI_TAG)
 
 
 @needs_x264
@@ -618,7 +631,7 @@ def test_one_export_at_a_time(tmp_path, clip):
         assert (err.value.code, err.value.reason) == ("busy", "video")
         ctx = Ctx(tmp_path)
         assert asyncio.run(videoexport.video_cancel(ctx, {})) == {"cancelled": True}
-        assert ctx.cancelled == ["job-0"]
+        assert ctx.canceled == ["job-0"]
     finally:
         videoexport._running.discard("job-0")
 

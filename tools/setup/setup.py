@@ -410,9 +410,10 @@ CLONE_MODELS = {
         "label": "ZONOS3-Small",
         "python": "3.12",
         "torch": ("torch==2.11.0",),
-        # Zyphra's engine (Apache-2.0) at one commit; it asks for NVIDIA's CuTe, whose licence its users accept.
+        # Zyphra's engine (Apache-2.0) at one commit; it asks for NVIDIA's CuTe, whose license its users accept.
         "packages": (
             "zonos3[server] @ https://github.com/Zyphra/ZONOS3-Small/archive/afdf4d000d1423b11fca777fa0a9ed2958ef740c.zip",
+            "numpy==2.5.5",
             "huggingface-hub==0.36.2",
             "num2words==0.5.14",
         ),
@@ -423,7 +424,7 @@ CLONE_MODELS = {
         "required": ZONOS_SMALL_FILES,
         # Zyphra's figures: 73 GiB of the card with the 8-bit experts, 40 with the 4-bit ones. Its GPU code is built
         # for compute capability 9.0 alone (H100, H200).
-        "needs": {"card_gb": 40, "capability": "9", "disk_gb": 69, "large_card_gb": 73},
+        "needs": {"card_gb": 40, "capability": "9", "disk_gb": 72, "large_card_gb": 73},
     },
 }
 # For computers few people have: never installed unless it is asked for by name, and in no build that carries the
@@ -1179,7 +1180,7 @@ def host_arch() -> str:
 
 
 def platform_data_dir(plat: str) -> Path:
-    """On Windows the *local* app data: the runtime is up to 52 GB and the roaming profile can be synced."""
+    """On Windows the *local* app data: the runtime is tens of GB and the roaming profile can be synced."""
     home = Path.home()
     if plat == "windows":
         return Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
@@ -1787,7 +1788,7 @@ class Setup:
         is not known."""
         installed = previous_components(self.data_dir) or set()
         useless = {c for c in SPECIAL_HARDWARE if c not in installed and self.cannot_run(c)}
-        missing = self.missing_gb(c for c in COMPONENTS if c not in installed and c not in useless)
+        missing = self.sizes = self.missing_gb(c for c in COMPONENTS if c not in installed and c not in useless)
         out: dict[str, float] = {}
         for component in COMPONENTS:
             if component in useless:  # its packages do not resolve on other systems
@@ -1799,6 +1800,16 @@ class Setup:
             elif component != "speech":
                 out[component] = sum(map(freed_bytes, self.component_paths(component))) / 1e9
         return {component: round(gb, 3) for component, gb in out.items()}
+
+    def shared_gb(self) -> list[dict[str, Any]]:
+        """What :meth:`component_gb` counts in each of several missing components, but setup downloads once."""
+        installed = previous_components(self.data_dir) or set()
+        shared = (("llama", LLAMA_COMPONENTS), ("zero_shot_vc", ("native_accent", "chatterbox")))
+        return [
+            {"gb": round(gb, 3), "components": [c for c in owners if c not in installed]}
+            for step, owners in shared
+            if (gb := self.sizes.get(step))
+        ]
 
     def step_present(self, step: str) -> bool:
         """What a step would find in place, checked before the run so the app's progress leaves it out."""
@@ -2248,7 +2259,7 @@ class Setup:
                 try:
                     answer = input("[setup] Continue? [Y/n, or type another folder] ")
                 except EOFError:
-                    raise SystemExit("[setup] Cancelled.") from None
+                    raise SystemExit("[setup] Canceled.") from None
                 if answer.strip().lower() in ("", "y", "yes"):
                     return
             if answer.strip().lower() in ("n", "no"):
@@ -2257,7 +2268,7 @@ class Setup:
                 except EOFError:
                     answer = ""
                 if not answer.strip():
-                    raise SystemExit("[setup] Cancelled.")
+                    raise SystemExit("[setup] Canceled.")
             try:
                 self.data_dir = usable_data_dir(real(typed_folder(answer)))
             except SetupError as error:
@@ -2778,7 +2789,7 @@ class Setup:
             if match and match.group(1) not in keep:
                 found.setdefault(match.group(1), []).append(entry)
         for version, entries in sorted(found.items()):
-            say(f"Removing Python {version} from {self.python_dir}: no environment uses it any more.")
+            say(f"Removing Python {version} from {self.python_dir}: no environment uses it anymore.")
             try:
                 for entry in sorted(entries, key=lambda p: not (p.is_symlink() or _is_junction(p))):
                     if entry.is_symlink() or _is_junction(entry):
@@ -2789,7 +2800,7 @@ class Setup:
                 warn(f"Python {version} could not be removed ({error}); it only takes some disk space.")
 
     def prune_package_cache(self) -> None:
-        """Deletes what no uv of this version can use any more: packages an earlier uv keeps in its own folders."""
+        """Deletes what no uv of this version can use anymore: packages an earlier uv keeps in its own folders."""
         cache = self.package_cache
         if not cache.is_dir() or not _pathcheck().same(Path(self.env()["UV_CACHE_DIR"]), cache):
             return
@@ -3990,7 +4001,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--no-voice-model",
         action="store_true",
         help="let --components and --remove leave no voice-cloning model: this computer then makes no speech until "
-        "--add installs one; only the Mimvox cloud does, which needs a commercial licence",
+        "--add installs one; only the Mimvox cloud does, which needs a commercial license",
     )
     parser.add_argument(
         "--repair",
@@ -4510,7 +4521,8 @@ def run_setup(args: argparse.Namespace) -> int:
         return stopped(error)
 
     if args.sizes:
-        event(event="sizes", gb=setup.component_gb())
+        cannot_run = [c for c in SPECIAL_HARDWARE if setup.cannot_run(c)]
+        event(event="sizes", gb=setup.component_gb(), shared=setup.shared_gb(), cannot_run=cannot_run)
         return 0
 
     if args.quick_check:

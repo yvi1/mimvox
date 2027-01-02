@@ -94,7 +94,7 @@ GPU meanwhile (`not_ready` with the `reason` `paused`; the preload is not done a
   `load_model`.
 - `words` are Whisper's words with their times; `redub.render` mode `subtitles` takes them back in its `segments` and
   times each subtitle by its words, also after the text was edited
-  (the words kept are matched to Whisper's; others take the time of their neighbours).
+  (the words kept are matched to Whisper's; others take the time of their neighbors).
 
 ## `redub.dub` (the whole pipeline in one job)
 - Decode -> transcribe in the source language -> translate every segment to `target_language` -> **speak** in that
@@ -143,7 +143,7 @@ GPU meanwhile (`not_ready` with the `reason` `paused`; the preload is not done a
   has exactly the source's length, so the original timing is kept. Silent stretches are copied. For a voice
   that is not trained, without the zero-shot converter the answer is `bad_request` with the `reason` `not_trained`.
   `expressiveness` and `segments` are ignored.
-- `respeak`: `text` is whitespace-normalised, an emptied segment
+- `respeak`: `text` is whitespace-normalized, an emptied segment
   stays silent, unsorted input is sorted by `start`. Each segment is spoken with the normal speech
   pipeline (OmniVoice, then RVC when the voice is trained and `voice_match > 0`; an untrained voice answers zero-shot
   output) and placed on a silent track of the source duration (it grows when the speech runs past the end). How the
@@ -160,15 +160,23 @@ GPU meanwhile (`not_ready` with the `reason` `paused`; the preload is not done a
      a factor of 0.85** (`render.FIT_FLOOR`; below about 0.8 OmniVoice drops short words and the ends of phrases, see
      docs/performance.md, "Redub pace"). When the user's own pace is already faster than that (`speed` above 1.18),
      fitting adds nothing: the factor stays at `1 / speed`. The combined factor stays within 0.65-1.4;
-  2. if the clip is still longer than the room, it is time-stretched with ffmpeg (pitch kept; the `rubberband` filter
+  2. a clip that still ends more than 0.5 s before its segment does gets longer pauses between its sentences
+     (`redub/pauses.py`): each sentence starts when the same sentence starts in the segment's `words`, or, when the
+     number of sentences differs or there are no `words`, all pauses grow alike. A pause grows to at most 1.2 s, or to
+     the original's own if that is longer, with its own background hiss. A breath does not end a pause. When
+     the pauses are not found for sure, they stay. A clip that still ends more than 1 s early is then slowed toward the
+     end of its segment, by at most 1.15x and, with the factor of step 1, 1.4x. A line with a style or speed mark, or with words missing (`unsaid`), is left alone;
+  3. if the clip is still longer than the room, it is time-stretched with ffmpeg (pitch kept; the `rubberband` filter
      when the ffmpeg build has it, else `atempo`) by at most 1.15x. Without either filter there is no stretch;
-  3. if it is still longer, it overruns. Two clips never overlap: a clip that would start before the previous one ended
+  4. if it is still longer, it overruns. Two clips never overlap: a clip that would start before the previous one ended
      is pushed later (`pushed`), and the next room shrinks accordingly. The output is longer than the source only when
      the last clip overruns the end.
   **`timing: "natural"`** speaks every clip at the user's pace (`1 / speed`, no slot fitting, no stretch) and places it
   at its segment's `start`, or, when the previous clip is still speaking then, right after it with the original pause
   between the two segments (at most 0.5 s): the original gaps are kept where the speech fits, nothing is cut or
   squeezed, and the result can be longer than the source (`drift_s`).
+  In both, the lines get the one loudness that Speak gives, after the conversion and before the watermark; a line with a
+  style or speed mark keeps its own.
   Leading/trailing silence of each clip is trimmed, so speech starts at the segment's `start` (or where it was pushed).
   This is also how translated text fits (English is often shorter or longer than the original); speech is never cut and
   clips never overlap.
@@ -199,7 +207,7 @@ GPU meanwhile (`not_ready` with the `reason` `paused`; the preload is not done a
      edits the translation -> `redub.render` (`mode:"respeak"`, `translated:true`, `target_language`);
   3. same-language re-speak: `redub.transcribe` -> edit -> `redub.render` (`mode:"respeak"`, `language` from the transcript;
      any language the speech model speaks);
-  4. `redub.render` with `mode: "convert"` straight away;
+  4. `redub.render` with `mode: "convert"` right away;
   5. video with subtitles: `redub.transcribe` -> edit -> `redub.render` (`mode:"subtitles"`, `language` from the
      transcript; the app's "Pictures: Black / Photos" choice as `images` (over a video too, in place of its picture)
      and "Fade in and between photos" as `transitions` (for a video "Video / Black / Photos", Black sent as `picture:"black"`); the file, the edited transcript and the photos are kept in
@@ -208,11 +216,11 @@ GPU meanwhile (`not_ready` with the `reason` `paused`; the preload is not done a
   the engine's `languages`; Re-speak has "Spoken language" and "Translate the transcript" with "To". With both
   translators installed (`hello` `translators`) Translate & dub also offers "Translation quality: Better (7B) /
   Faster (1.8B)", sent as `translator` with `redub.dub` and with a translating `redub.transcribe` (without the choice the
-  app sends `null`). Both Translate & dub and Re-speak have "Keep original timing" (sent as `timing`: `keep` when ticked,
+  app sends `null`). Both Translate & dub and Re-speak have "Keep original timing" (sent as `timing`: `keep` when selected,
   `natural` when not), with the hint "Fits each phrase into the original timing; may speed up speech." or "Natural
   pace; the result can be longer." (for a video it adds that the result is audio only and stays in sync, or drifts
-  out of sync). It is ticked by default for a video (`redub.probe` `has_video`; by the file extension until the probe
-  answers; with no file yet) and unticked for an audio file; once the user changes it, the choice is remembered per
+  out of sync). It is selected by default for a video (`redub.probe` `has_video`; by the file extension until the probe
+  answers; with no file yet) and deselected for an audio file; once the user changes it, the choice is remembered per
   kind of file in `settings.json` (`redub_timing`: `{"audio":"keep|natural","video":"keep|natural"}`, only the kinds
   the user set). The choices are remembered in `settings.json` (`redub_language`, `redub_target`, `redub_translator`). Badges read "Ukrainian · from English"; a render of a
   translated text sends `translated:true` and `target_language`, a same-language one `language`.
@@ -221,9 +229,9 @@ GPU meanwhile (`not_ready` with the `reason` `paused`; the preload is not done a
   `redub_keep_background`), sent as `output` and `keep_background` with `redub.dub` / `redub.render` (an audio source
   sends `output:"audio"`, `keep_background:false`); `redub.prepare` gets `separate:true` when the job will need the
   stems. With the video output Translate & dub and Re-speak also show **"Subtitles in <language>"** (default off;
-  `redub_subtitles`) with **Bottom / Top** beside it once ticked (`redub_subtitle_position: "bottom"|"top"`), sent as
+  `redub_subtitles`) with **Bottom / Top** beside it once selected (`redub_subtitle_position: "bottom"|"top"`), sent as
   `subtitles` and `subtitle_position`; a `subtitle_note` is shown as a warning toast. With the video output "Keep
-  original timing" is shown ticked and locked ("A video result always keeps the
+  original timing" is shown selected and locked ("A video result always keeps the
   original timing ..."). The Done card and the history rows play the audio result (`path_play`) with the player,
   the player bar shows `video_path`'s picture in step with the audio, "Show in folder" selects the video (the audio sits next to it
   under the same name), "Export as..." converts the audio; a history row of a video result has a "Video" badge. A
@@ -269,7 +277,7 @@ changes.
   The next one replaces it; the same edit is not mixed twice.
 - `redub.tracks_export {"project", "tracks", "output"?: "audio"|"video", "output_format"?}` -> `{"job"}`: saves the mix as
   a result (`mode: "tracks"`), with the original picture for `"output":"video"` (see Video output). It carries the AI tag
-  and licence of the files that are heard in it. Stages: `mix` 40, `save` 30, `mux` 30.
+  and license of the files that are heard in it. Stages: `mix` 40, `save` 30, `mux` 30.
 
 A clip past the end makes the mix of a recording longer; the mix of a video is as long as the video. An edit with
 nothing to hear answers `bad_request`, a project that was removed `not_found` with `reason: "tracks_gone"`.

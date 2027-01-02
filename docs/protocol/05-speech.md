@@ -11,7 +11,7 @@
   [Speech model and languages](#speech-model-and-languages-omnivoice)); it is ignored when the voice has no RVC model
   (zero-shot output is returned as is). Out-of-range numbers are clamped, non-numbers are `bad_request`.
 - `speed` is OmniVoice's `speed` control (the
-  model sizes the speech to `1 / speed` of its natural length; pitch unchanged, RVC afterwards as usual). Every segment
+  model sizes the speech to `1 / speed` of its natural length; pitch unchanged, RVC afterward as usual). Every segment
   uses the same value. The tempo copied from `reference.wav` is the baseline, so `speed` is relative to that clip (see
   `voices.reference_candidates`).
 - `quality`: `fast` is about twice as fast per segment and slightly less clean. With the zero-shot converter of the
@@ -22,6 +22,15 @@
   the default is the active voice's `language`, a different choice is remembered per voice in `settings.json`
   (`speak_languages: {voice_id: code}`); a language the voice was not recorded in shows a hint and "Record a
   <language> reference".
+- `spoken` (optional) is what to say in place of `text`, which stays the result's text: Speak sends it for places that
+  [Normox](04-recording.md#textnormox) highlights. `spoken_pieces` (optional) gives both piece by piece, as
+  `text.normox` answers `pieces`: `[{"text": "До реки "}, {"text": "пять километров", "was": "5 км"}]`. Every `text`
+  joined must be `spoken`, and every `was` (or `text`, in a piece without one) joined must be `text`, character for
+  character, else `bad_request`; other fields of a piece are ignored. With it the result's record keeps what was written
+  beside what is said (see [Saved results](06-results.md#saved-results-output_format)). A program that sends `spoken`
+  without it gets `spoken`, as sent, as the text of the parts. When `normox` is `true` as well, Normox reads `spoken`, and
+  the record also keeps the places that Normox says differently: beside what `text` has there with `spoken_pieces` (one
+  place where the two overlap), beside what `spoken` has there without.
 - The text is cut into `segments` pieces: paragraphs are never merged, the first segment is the first sentence only
   (so audio starts fast), later ones are packed up to about 2.5 times the previous size (at most 70 tokens), and a
   paragraph never ends in a tiny segment. A style or speed mark starts a segment of its own (see
@@ -50,12 +59,14 @@
   - The request carries no mode: the engine's mode when the item runs decides. A change of mode that waits restarts the
     engine before the next item is sent.
   - The item notes that it was added in Commercial mode (`commercial`). When that mode ended without the user switching it
-    off, an item with the note whose result would need the licence is not sent until the mode is back; the items after it
+    off, an item with the note whose result would need the license is not sent until the mode is back; the items after it
     are.
 
 ## One loudness
 Speak and books bring every segment to one loudness (`backends/even.py`), whichever model and computer made it: after the
-voice conversion and before the mark is put in, so the mark is not touched.
+voice conversion and before the mark is put in, so the mark is not touched. The new takes of
+[`parts.make`](06-results.md#partsmake-parts-of-a-saved-speak-result-made-again) get it too, so they fit the parts
+beside them; `parts.save` joins the takes as they are.
 - **Measured** on the steps of 10 ms that have a pitch, so pauses, breath and noise do not count: -20 dBFS (RMS). A step
   more than 20 dB below the speech around it is no speech.
 - **The gain** is worked out for each phrase (speech between pauses of 0.25 s) and follows the voice over about 2 s within
@@ -63,7 +74,7 @@ voice conversion and before the mark is put in, so the mark is not touched.
   it goes back to 0 dB within 0.1 s. A sound without a pitch is lifted with the voice only within 0.3 s of
   it and less than 20 dB below it: most consonants are, a breath is mostly quieter.
 - **ZONOS3-Mini** is brought to one brightness first (`backends/timbre.py`): its voiced sounds from 2 to 12 kHz, by 4 dB at
-  most, towards the median of what its worker made before with the same clip and language. Not with a style mark.
+  most, toward the median of what its worker made before with the same clip and language. Not with a style mark.
 - **Exceptions**: a sentence with an exclamation mark is 2 dB louder, `[shout]` 3 dB louder and `[whisper]` 6 dB quieter.
 - **Peaks**, also those between the samples, stay under -3 dBFS.
 - **Not applied** to redub's lines, which are mixed at the loudness of the original, to takes of `voices.design`, which
@@ -143,13 +154,18 @@ beside OmniVoice, which is optional as well. Each runs in a worker process with 
   dots.tts speak a text of one or
   two words three times and keep one take: the middle one in length for ZONOS3-Mini, each cut at the first pause after
   the words, and the shortest for dots.tts.
-- **Words left out.** A model sometimes stops long before the end of its text. A piece of 20 letters or more is too short
-  below 60 % of the time a letter usually takes this voice: the middle of its last pieces or, before there are three, 0.075 s
+- **Words left out.** A model sometimes stops before the end of its text. A piece of 20 letters or more is made once more
+  below 75 % of the time a letter usually takes this voice: the middle of its last pieces or, before there are three, 0.075 s
   or the pace of its clip if that is faster (`backends/whole.py`; a Chinese sign or a Korean syllable counts as two
-  letters). It is made once more, then sentence by sentence, and the longest take is kept. A worker makes at most 4 such
-  takes and one more for every 10 pieces. What is still too short is named in `unsaid` of `tts.done`, `redub.done` and the
-  result's sidecar: the list of these texts. A book makes such a piece again
-  too, but does not name it. ZONOS3-Small is not checked.
+  letters). When it stays below 68 %, it is read sentence by sentence. The longest take is kept. A worker makes at most 4 such
+  takes and one more for every 10 pieces. What is still below 68 % is named in `unsaid` of `tts.done`, `redub.done` and the
+  result's sidecar: the list of these texts. A segment of a Speak result and a new take of a part say it of themselves
+  ([`parts.open`](06-results.md#partsopen-a-saved-speak-result-as-parts)). A book makes such a piece again
+  too, but does not name it. OmniVoice and HolosTTS set the length of a piece before they speak, so they are not checked.
+- **dots.tts ends at 20 s in some languages**, counted from the start of the clip, whatever is left of the text: in
+  Ukrainian and Finnish, with a clip in the same language. So its worker cuts a piece after a sentence, or else after a
+  clause, when clip and speech would take more than 19 s together. It does so in every language not yet measured; 19 are
+  known to go on (`LONGER` in `dots_worker.py`).
 - **Measured** (RTX 4070, the same 9.8 s English clip; ECAPA speaker similarity to held-out audio of the speaker,
   Whisper WER): OmniVoice 0.72-0.76 in English, RTF 0.09, 4.8 GB; VoxCPM2 0.73-0.75, de/pl 0.65-0.69, RTF 0.66,
   5.7 GB; Chatterbox 0.74-0.80 in English, 0.72 de, 0.46 pl, RTF 0.25, 3.0 GB. WER was 0 for nearly every sentence.
@@ -167,7 +183,7 @@ beside OmniVoice, which is optional as well. Each runs in a worker process with 
   in `cache/kernels` of the model's folder (`QUACK_CACHE_DIR`), other files in `cache` (`XDG_CACHE_HOME`): with a
   read-only model folder set both. While it waits, the worker asks the server's `/health` every 10 s and ends both after
   two bad answers; the engine then starts them again for the same pieces. Speech that ran to its longest length is made
-  once more. Brackets of other kinds in the text go as round ones, because the server takes them for
+  once more, and speech that is too short as above, beside the other pieces. Brackets of other kinds in the text go as round ones, because the server takes them for
   directions. `auto` never picks this model: where only it speaks the language, the error says to name it. All of it follows Zyphra's figures and code; Mimvox has run the model only on rented NVIDIA H100 machines.
 - **Chatterbox's decoding loop.** On the `cuda` device (NVIDIA, and AMD's ROCm build) its language model runs in fp16 (the same speech tokens as fp32 on every
   test sentence) through `backends/chatterbox_fast.py`: a static KV cache, SDPA attention and one CUDA-graph replay per
@@ -270,14 +286,14 @@ result the user's timbre (`accent.py`): the voice's RVC model when it is trained
   has them): `en-us-male.wav` (CMU ARCTIC `bdl`) and `en-us-female.wav` (`slt`), US English, about 11.5 s, mono 24 kHz;
   `en-us-<gender>.txt` is the transcript (sent to the worker as `ref_text`, so no Whisper pass and no
   `.omnivoice.json` sidecar: the folder may be read-only); `voices.json` lists them with their median F0 (116.6 and
-  182.9 Hz); the licence is `CMU_ARCTIC_COPYING.txt` next to them. Rebuilt by `tools/release/make_native_refs.py`.
+  182.9 Hz); the license is `CMU_ARCTIC_COPYING.txt` next to them. Rebuilt by `tools/release/make_native_refs.py`.
 - **Speaker**: `auto` picks the native speaker whose median F0 is closest on a log scale to the median F0 of the voice's
   `reference.wav` (pYIN 60-500 Hz over at most 30 s, measured once per clip state per engine run, a few seconds of CPU;
   unknown pitch: male). `male` / `female` force one.
 - **RVC** (trained voice): `pitch = round(12 * log2(voice F0 / native F0))` semitones (within +-12; 0 when the voice's
   pitch is unknown), so the timbre model gets a pitch in the user's own range; index rate `min(voice_match, 0.2)`
   (`MIMVOX_RVC_NATIVE_INDEX` overrides 0.2): the retrieval index holds the user's own phoneme features, and a high rate
-  pulls the native vowels back towards the user's accent; the timbre comes mostly from the model itself. RVC worker
+  pulls the native vowels back toward the user's accent; the timbre comes mostly from the model itself. RVC worker
   `convert` takes `"pitch"` (int semitones, default 0).
 - **Zero-shot converter** (untrained voice): the voice converter of Chatterbox (S3Gen: S3 speech tokens of the recording,
   a flow-matching decoder and a 24 kHz vocoder) with the voice's `reference.wav` as the target (its first 10 s).
@@ -338,7 +354,7 @@ decides the accent of its speech in every other language. The engine reads it fr
   two hits and a single winner, else unknown).
 - **Unknown** (`null`) while no current sidecar exists. Whisper never runs in the engine process: the sidecar is built
   by the worker on the next `voices.warm` or generation from that clip. `voices.warm` also asks the worker to
-  `inspect` the clip when the language is still unknown afterwards (worker op `inspect {"ref","detect"?:true}` ->
+  `inspect` the clip when the language is still unknown afterward (worker op `inspect {"ref","detect"?:true}` ->
   `{"language","text","elapsed_s"}`: builds the sidecar with Whisper only, without loading the TTS model, and adds
   Whisper's language detection to an older sidecar without `language`).
 - Where it is reported: `voices.list` (`reference_language`, `reference_languages`), the `voice.warm` event,

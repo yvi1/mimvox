@@ -12,7 +12,7 @@ use super::components::{
 use super::editor::{self, Editor};
 use super::formats;
 use super::lang;
-use super::licence::{self, Item};
+use super::license::{self, Item};
 use super::photos::{self, Photos};
 use super::playbar;
 use super::queue;
@@ -29,7 +29,7 @@ use crate::engine::protocol::{
 };
 use crate::i18n::{Said, t, tf, tn};
 use crate::state::{AppState, Screen};
-use mimvox_licence::cloud::{MAX_FILE, wav_ms};
+use mimvox_license::cloud::{MAX_FILE, wav_ms};
 use rune::{Cx, El, ScrollSpec, TextEdit, col, edit_access, el, row, text, text_input};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -1184,15 +1184,30 @@ pub(super) fn convert_lacks(s: &AppState, voice: Option<&VoiceInfo>) -> Option<S
     })
 }
 
-fn engine_blocker(s: &AppState) -> Option<String> {
+/// The cloud makes this dub: it writes down, translates and speaks without any part of this computer.
+fn dubs_in_cloud(s: &AppState) -> bool {
+    may_go(s) && voicemodels::in_cloud(s, &s.redub.to).is_some()
+}
+
+fn lacks_translation(s: &AppState) -> bool {
+    s.redub.mode == RedubMode::Dub && !super::setuprun::has(s, "translation") && !dubs_in_cloud(s)
+}
+
+fn engine_away(s: &AppState) -> Option<String> {
     match &s.shell.engine {
-        EngineStatus::Idle | EngineStatus::Starting { .. } => return Some(t("redub.wait_engine")),
+        EngineStatus::Idle | EngineStatus::Starting { .. } => Some(t("redub.wait_engine")),
         EngineStatus::Stopped { .. } | EngineStatus::Unavailable { .. } => {
-            return Some(shell::engine_down(s, t("redub.engine_down")));
+            Some(shell::engine_down(s, t("redub.engine_down")))
         }
-        EngineStatus::Ready { .. } => {}
+        EngineStatus::Ready { .. } => None,
     }
-    if s.redub.mode == RedubMode::Dub && !super::setuprun::has(s, "translation") {
+}
+
+fn engine_blocker(s: &AppState) -> Option<String> {
+    if let Some(why) = engine_away(s) {
+        return Some(why);
+    }
+    if lacks_translation(s) {
         return Some(t("redub.dub_needs_translation"));
     }
     if s.redub.mode == RedubMode::Convert {
@@ -1201,7 +1216,7 @@ fn engine_blocker(s: &AppState) -> Option<String> {
     None
 }
 
-/// The bool: whether it deserves the warning colour.
+/// The bool: whether it deserves the warning color.
 fn transcribe_blocker(s: &AppState) -> Option<(String, bool)> {
     engine_blocker(s).map(|why| (why, true)).or_else(|| source_blocker(s))
 }
@@ -1247,13 +1262,13 @@ pub(super) fn splitting(s: &AppState) -> bool {
     s.redub.mode == RedubMode::Tracks
 }
 
-/// The bool: whether it deserves the warning colour.
+/// The bool: whether it deserves the warning color.
 pub(super) fn render_blocker(s: &AppState) -> Option<(String, bool)> {
     transcribe_blocker(s).or_else(|| job_blocker(s))
 }
 
 fn job_blocker(s: &AppState) -> Option<(String, bool)> {
-    if let Some(why) = licence::personal_only(s, Item::Result { personal: source_is_personal(s) }) {
+    if let Some(why) = license::personal_only(s, Item::Result { personal: source_is_personal(s) }) {
         return Some((why, true));
     }
     if s.redub.mode == RedubMode::Subtitles {
@@ -1265,8 +1280,8 @@ fn job_blocker(s: &AppState) -> Option<(String, bool)> {
     if shell::active_voice(s).is_none() {
         return Some((t("redub.add_voice_first"), true));
     }
-    if speak::active_is_greyed(s) {
-        return Some((t("licence.choose_voice"), true));
+    if speak::active_is_grayed(s) {
+        return Some((t("license.choose_voice"), true));
     }
     let here = speech_language(s).filter(|lang| voicemodels::in_cloud(s, lang).is_none());
     let model = here.map(|lang| speak::reads(s, &lang));
@@ -1558,7 +1573,7 @@ fn priced(s: &AppState) -> Result<Order, cloud::Lack> {
         cloud::check_origin(s, &voice.id)?;
     }
     voicemodels::cloud_pick(s, &r.to).ok_or_else(|| t("cloud.no_model"))?;
-    if let Some(why) = engine_blocker(s) {
+    if let Some(why) = engine_away(s) {
         return Err(why.into());
     }
     let (params, path, model) = request(s).ok_or_else(|| t("cloud.no_offer"))?;
@@ -1642,13 +1657,17 @@ fn cloud_job(s: &AppState) -> Option<(queue::New, pack::Draft)> {
     Some((new, draft))
 }
 
+fn is_on_its_way(s: &AppState) -> bool {
+    s.queue.away_open().next().is_some() && cloud_job(s).is_some_and(|(new, _)| s.queue.is_on_its_way(&new))
+}
+
 fn start_dub(s: &mut AppState) {
     let Some(pressed) = chooser::pressed(s, chooser, false) else { return };
     if let Some((why, _)) = render_blocker(s) {
         shell::toast(s, Tone::Warning, why);
         return;
     }
-    if licence::asks_origin_of_active(s) {
+    if license::asks_origin_of_active(s) {
         return;
     }
     let order = order(s);
@@ -1676,7 +1695,7 @@ fn start_render(s: &mut AppState) {
         shell::toast(s, Tone::Warning, why);
         return;
     }
-    if licence::asks_origin_of_active(s) {
+    if license::asks_origin_of_active(s) {
         return;
     }
     let (Some(src), Some(voice)) = (s.redub.file.clone(), shell::active_voice(s).cloned()) else { return };
@@ -2120,6 +2139,7 @@ fn bottom(s: &AppState, p: Palette) -> El {
         .gap(12.0)
         .children(result.filter(|_| s.redub.run_here().is_none()).map(|r| result_card(s, p, r)))
         .children(run_bar(s, p))
+        .children(queue::view::sent_beside(s, p, queue::Kind::Dub).filter(|_| s.redub.mode == RedubMode::Dub))
         .child(action_bar(s, p))
 }
 
@@ -2309,7 +2329,7 @@ fn mode_card(p: Palette, key: &str, title: &str, sub: &str, on: bool, mode: Redu
 
 fn missing_module(s: &AppState, p: Palette) -> Option<El> {
     let missing = match s.redub.mode {
-        RedubMode::Dub if !super::setuprun::has(s, "translation") => Some(("translation", "")),
+        RedubMode::Dub if lacks_translation(s) => Some(("translation", "")),
         RedubMode::Convert if convert_lacks(s, shell::active_voice(s)).is_some() => {
             Some((convert_module(shell::active_voice(s)), ""))
         }
@@ -2474,7 +2494,8 @@ fn dub_block(s: &AppState, p: Palette) -> El {
         .gap(12.0)
         .opacity(if locked { 0.6 } else { 1.0 })
         .child(pair);
-    if let Some(offer) = omniasr_offer(s, p) {
+    let is_here = !dubs_in_cloud(s);
+    if let Some(offer) = omniasr_offer(s, p).filter(|_| is_here) {
         options = options.child(offer);
     }
     if let Some(note) = foreign_note(s, &r.to) {
@@ -2485,7 +2506,7 @@ fn dub_block(s: &AppState, p: Palette) -> El {
     }
     if translator_choice(s) {
         options = options.child(translation_quality(r, p));
-    } else if super::setuprun::has(s, "translation") && !super::setuprun::has(s, "better_translation") {
+    } else if is_here && super::setuprun::has(s, "translation") && !super::setuprun::has(s, "better_translation") {
         options = options.child(super::setuprun::install_line(
             s,
             p,
@@ -2986,7 +3007,7 @@ fn mode_past_first(mode: Option<RedubMode>, to: Option<&str>) -> String {
 }
 
 fn result_card(s: &AppState, p: Palette, r: &Redub) -> El {
-    let why = licence::personal_only(s, Item::Result { personal: r.personal });
+    let why = license::personal_only(s, Item::Result { personal: r.personal });
     let (reveal, open) = open_reveal(p, r.id, "main", r);
     let mut meta = vec![fmt_time(r.duration_s)];
     meta.extend(r.elapsed_s.map(|e| tf("redub.made_in", &[("secs", &format!("{e:.1}"))])));
@@ -3003,7 +3024,7 @@ fn result_card(s: &AppState, p: Palette, r: &Redub) -> El {
             .child(text(meta).font(ty::CAPTION).color(p.text_faint).wrap())
             .children(
                 why.clone()
-                    .map(|why| row().pt(3.0).child(licence::personal_note(p, format!("result-personal{}", r.id), why))),
+                    .map(|why| row().pt(3.0).child(license::personal_note(p, format!("result-personal{}", r.id), why))),
             ),
     );
     let close = icon_button(p, "result-close", &icons::CLOSE, &t("redub.close_result"), |s| {
@@ -3137,7 +3158,8 @@ fn action_bar(s: &AppState, p: Palette) -> El {
     let elsewhere = s.redub.chooser.why_not_here(s, order).map(|why| (why, true));
     let order = order(s);
     let chooser::Bar { chip, send } = s.redub.chooser.bar(s, p, order.as_ref(), false);
-    let send = send.map(chooser::Label::text);
+    let is_again = is_on_its_way(s);
+    let send = send.map(|label| label.again(is_again).text());
     let glyph = if send.is_some() { &icons::COIN } else { &icons::SPARKLE };
     let block = render_blocker(s);
     let caption =
@@ -3206,6 +3228,7 @@ fn action_bar(s: &AppState, p: Palette) -> El {
         (RedubMode::Subtitles, _) => t("redub.go_video"),
         _ => t("redub.go_render"),
     };
+    let has_price = send.is_some();
     let go = Button::new(send.unwrap_or(label))
         .primary()
         .large()
@@ -3214,9 +3237,11 @@ fn action_bar(s: &AppState, p: Palette) -> El {
         .disabled(block.is_some())
         .on_press(start_primary)
         .build(p);
-    let no_card = s.redub.chooser.no_card(s).filter(|_| block.is_none());
+    let no_card = s.redub.chooser.no_card(s).filter(|_| block.is_none() && !is_again);
     let no_card = no_card.map(|said| text(said).key("redub-no-card").font(ty::CAPTION).color(p.warn).wrap());
-    let said = col().w_full().gap(2.0).child(voice_line).children(no_card).children(queue_paused(s, p));
+    let again = (is_again && has_price).then(|| t("cloud.on_its_way"));
+    let again = again.map(|said| text(said).key("redub-again").font(ty::CAPTION).color(p.warn).wrap());
+    let said = col().w_full().gap(2.0).child(voice_line).children(again).children(no_card).children(queue_paused(s, p));
     action_row(said, chip.into_iter().chain([go])).key("bar-idle")
 }
 
@@ -3249,7 +3274,8 @@ fn results_panel(s: &AppState, p: Palette, own_scroll: bool) -> El {
     let h = shown_results(s);
     let more = super::history::has_older(s, trash::Kind::Redub);
     let head = speak::results_head(s, p, trash::Kind::Redub, h.len(), more, "redub-outfmt");
-    let body = if h.is_empty() {
+    let sent = (s.redub.mode == RedubMode::Dub).then(|| queue::view::sent_card(s, p, queue::Kind::Dub)).flatten();
+    let body = if h.is_empty() && sent.is_none() {
         let title = match s.redub.mode {
             RedubMode::Dub => t("redub.empty_dub"),
             RedubMode::Convert => t("redub.empty_convert"),
@@ -3267,6 +3293,7 @@ fn results_panel(s: &AppState, p: Palette, own_scroll: bool) -> El {
         let list = col()
             .w_full()
             .gap(8.0)
+            .children(sent)
             .children(h.into_iter().map(|r| history_row(s, p, r)))
             .children(more.then(|| super::history::older_button(s, p, trash::Kind::Redub)));
         if own_scroll {
@@ -3293,7 +3320,7 @@ fn results_panel(s: &AppState, p: Palette, own_scroll: bool) -> El {
 }
 
 fn history_row(s: &AppState, p: Palette, r: &Redub) -> El {
-    let why = licence::personal_only(s, Item::Result { personal: r.personal });
+    let why = license::personal_only(s, Item::Result { personal: r.personal });
     let (reveal, open) = open_reveal(p, r.id, "h", r);
     let title = r
         .video
@@ -3328,7 +3355,7 @@ fn history_row(s: &AppState, p: Palette, r: &Redub) -> El {
                                 .key("redub-name")
                                 .font(ty::LABEL)
                                 .color(p.text)
-                                .opacity(if why.is_some() { licence::GREYED } else { 1.0 })
+                                .opacity(if why.is_some() { license::GRAYED } else { 1.0 })
                                 .truncate()
                                 .grow(1.0)
                                 .min_w(0.0),
@@ -3338,7 +3365,7 @@ fn history_row(s: &AppState, p: Palette, r: &Redub) -> El {
                 .child(text(meta).font(ty::CAPTION).color(p.text_faint).wrap())
                 .children(
                     why.clone().map(|why| {
-                        row().pt(3.0).child(licence::personal_note(p, format!("redub-personal{}", r.id), why))
+                        row().pt(3.0).child(license::personal_note(p, format!("redub-personal{}", r.id), why))
                     }),
                 ),
         )
@@ -4174,6 +4201,17 @@ pub(super) fn scene_to_cloud(s: &mut AppState) {
     chooser::pick(s, chooser, order.as_ref(), Where::Cloud { tier: 0 });
 }
 
+/// The dub was sent to the cloud while it had no free graphics card.
+pub(super) fn scene_sent(s: &mut AppState, phase: queue::Phase) {
+    scene_to_cloud(s);
+    cloud::demo_supply(s, Some(mimvox_license::cloud::Supply { workers: 0, usual_s: None }));
+    if let Some((new, _)) = cloud_job(s) {
+        let id =
+            queue::view::demo_in_cloud(s, new, phase, |away| (away.credits, away.about_s) = (1_176, Some(1_500.0)));
+        cloud::demo_no_card(s, id, None);
+    }
+}
+
 /// This computer dubs while the cloud is chosen for the next dub.
 fn scene_where_busy(s: &mut AppState) {
     demo_cloud_dub(s);
@@ -4599,6 +4637,7 @@ mod away_tests {
 
     /// As in the cloud: 49 minutes at 400,000 credits for 1,000,000 seconds.
     const SEND: &str = "Send to the cloud · 1,176 credits";
+    const AGAIN: &str = "Send again · 1,176 credits";
 
     fn ready() -> AppState {
         set_for_thread(Lang::En);
@@ -4659,6 +4698,25 @@ mod away_tests {
         rt.elements().into_iter().filter(|e| inside(&e.path)).filter_map(|e| e.text).collect()
     }
 
+    #[test]
+    fn a_sent_dub_says_where_it_is_and_that_a_second_press_pays_again() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        set_for_thread(Lang::En);
+        let mut s = AppState::default();
+        scene_sent(&mut s, queue::Phase::Starting);
+        let mut rt = window(s);
+        let waits = "Waiting for a free graphics card · 1,176 credits are held until it starts";
+        assert_eq!(said(&rt, "sent-state"), [waits]);
+        assert_eq!(said(&rt, "render"), [AGAIN]);
+        assert_eq!(said(&rt, "redub-again"), [t("cloud.on_its_way")]);
+        rt.update(|s, _| s.speak.speed = 1.2);
+        draw(&mut rt);
+        assert_eq!((said(&rt, "render"), has(&rt, "redub-again")), (vec![SEND.to_owned()], false));
+        rt.update(|s, _| s.redub.mode = RedubMode::Convert);
+        draw(&mut rt);
+        assert!(!has(&rt, "sent"));
+    }
+
     fn asked(s: &AppState) -> Vec<&str> {
         s.shell.asked.iter().flatten().map(|(method, _)| method.as_str()).collect()
     }
@@ -4701,7 +4759,7 @@ mod away_tests {
     ];
 
     #[test]
-    fn a_dub_with_a_model_that_only_reads_text_in_the_cloud_is_read_by_auto() {
+    fn a_dub_with_a_model_that_this_computer_cannot_run_asks_for_another_one() {
         set_for_thread(Lang::En);
         let mut s = AppState::default();
         demo_cloud_dub(&mut s);
@@ -4709,6 +4767,10 @@ mod away_tests {
         s.redub.to = "de".into();
         assert_eq!(job_blocker(&s), None);
         s.speak.model = "zonos_small".into();
+        let why = "ZONOS3-Small cannot run on this computer: it needs Linux and an NVIDIA H100-class graphics card. \
+                   Choose another model.";
+        assert_eq!(job_blocker(&s), Some((why.to_owned(), true)));
+        s.shell.speech_models_missing[0].fits = true;
         assert_eq!((speak::model_for(&s, "de").as_str(), job_blocker(&s)), ("auto", None));
     }
 
@@ -4722,7 +4784,7 @@ mod away_tests {
     #[test]
     fn a_dub_has_the_clouds_models_and_auto_picks_among_them() {
         let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
-        for (to, auto, deaf) in [("en", "voxcpm", None), ("de", "voxcpm", None), ("uk", "zonos", Some("voxcpm"))] {
+        for (to, auto, deaf) in [("en", "voxcpm", None), ("de", "voxcpm", None), ("uk", "dots", Some("voxcpm"))] {
             let mut s = no_model_here();
             s.redub.to = to.into();
             let name = speak::model_label(&s, auto);
@@ -4746,31 +4808,190 @@ mod away_tests {
             assert_eq!(cloud_job(&rt.state).unwrap().1.recipe.params["model"], auto, "{to}");
             click(&mut rt, "render");
             click(&mut rt, "speak-model-chip");
-            click(&mut rt, "speak-model-dots");
-            assert_eq!(cloud_job(&rt.state).unwrap().1.recipe.params["model"], "dots");
+            click(&mut rt, "speak-model-zonos");
+            assert_eq!(cloud_job(&rt.state).unwrap().1.recipe.params["model"], "zonos");
             click(&mut rt, "render");
             let sent: Vec<_> =
                 rt.state.queue.items.iter().map(|item| item.away.as_ref().unwrap().model.as_str()).collect();
-            assert_eq!(sent, [auto, "dots"], "{to}");
+            assert_eq!(sent, [auto, "zonos"], "{to}");
+        }
+    }
+
+    /// The dub's row of prices for each model, dots.tts at twice the price of the others.
+    fn dub_prices(s: &mut AppState, models: &[&str]) {
+        let rows = &mut s.cloud.prices.as_mut().unwrap().rows;
+        let at = rows.iter().position(|row| row.kind == cloud::Kind::Dub).unwrap();
+        let any = rows.remove(at);
+        rows.extend(models.iter().map(|model| {
+            let mut row = any.clone();
+            row.model = (*model).into();
+            if *model == "dots" {
+                row.per_million.iter_mut().for_each(|price| *price *= 2);
+            }
+            row
+        }));
+    }
+
+    #[test]
+    fn auto_in_the_cloud_dubs_into_ukrainian_with_dots_at_its_price() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        let mut s = no_model_here();
+        dub_prices(&mut s, &["zonos", "dots"]);
+        let auto = |s: &AppState, kind, code| voicemodels::cloud_auto_for(s, kind, code).unwrap().to_owned();
+        assert_eq!(
+            (auto(&s, cloud::Kind::Dub, "uk"), auto(&s, cloud::Kind::Dub, "de")),
+            ("dots".into(), "zonos".into())
+        );
+        s.redub.to = "uk".into();
+        let mut rt = window(s);
+        click(&mut rt, "speak-model-chip");
+        for (row, price) in [("auto", "2,352 credits"), ("dots", "2,352 credits"), ("zonos", "1,176 credits")] {
+            let said = said(&rt, &format!("speak-model-{row}"));
+            assert!(said.contains(&price.to_owned()), "{row}: {said:?}");
+        }
+        click(&mut rt, "speak-model-auto");
+        click(&mut rt, "render");
+        let sent = rt.state.queue.items.last().unwrap().away.as_ref().unwrap();
+        assert_eq!((sent.model.as_str(), sent.credits), ("dots", 2_352));
+
+        let mut unsold = no_model_here();
+        dub_prices(&mut unsold, &["zonos"]);
+        assert_eq!(auto(&unsold, cloud::Kind::Dub, "uk"), "zonos");
+    }
+
+    #[test]
+    fn auto_in_the_cloud_still_reads_ukrainian_with_the_cheapest_of_the_clearest() {
+        let mut s = no_model_here();
+        let rows = &mut s.cloud.prices.as_mut().unwrap().rows;
+        for kind in [cloud::Kind::Speak, cloud::Kind::Book] {
+            let mut dots = rows.iter().find(|row| row.kind == kind && row.model == "zonos").unwrap().clone();
+            dots.model = "dots".into();
+            dots.per_million.iter_mut().for_each(|price| *price *= 2);
+            rows.push(dots);
+        }
+        for kind in [cloud::Kind::Speak, cloud::Kind::Book] {
+            assert!(cloud::may_sell(&s, kind, "dots"));
+            assert_eq!(voicemodels::cloud_auto_for(&s, kind, "uk"), Some("zonos"), "{kind:?}");
         }
     }
 
     #[test]
-    fn a_waiting_row_with_auto_takes_the_clouds_model_where_this_computer_has_none() {
+    fn a_waiting_row_with_auto_takes_the_clouds_model_where_this_computer_has_none_and_for_ukrainian() {
         let folder = Folder::new("redub-row-auto");
         let film = folder.dir().join("game-tour.mp4");
         film.write("a film").unwrap();
-        let mut s = no_model_here();
+        for (has_models, to, reads) in
+            [(false, "de", "voxcpm"), (false, "uk", "dots"), (true, "de", "zonos"), (true, "uk", "dots")]
+        {
+            let mut s = if has_models { ready() } else { no_model_here() };
+            s.speak.model = "auto".into();
+            for model in &mut s.shell.speech_models {
+                model.auto = if model.id == "zonos" { vec!["de".into(), "uk".into()] } else { Vec::new() };
+            }
+            s.cloud.keeps_music = true;
+            (s.redub.file.as_mut().unwrap().path, s.redub.to) = (film.to_path_buf(), to.into());
+            s.queue.set_paused(true);
+            start_dub_here(&mut s);
+            s.screen = Screen::Queue;
+            let row = s.queue.items.last().unwrap().clone();
+            assert_eq!(row.params.get("model"), None);
+            queue::measure::demo(&mut s, &row, to_cloud::demo_found(&row, 2_940.0));
+            let model = queue::to_cloud::model(&s, &row).unwrap();
+            let sent = queue::to_cloud::draft(&s, &row, &model).unwrap();
+            assert_eq!(sent.recipe.params["model"], reads, "{has_models} {to}");
+        }
+    }
+
+    const NO_TRANSLATION: &str = "Translate & dub needs the translation model: install it under Mode.";
+
+    fn without_translation(mut s: AppState) -> AppState {
+        s.shell.components = Some(["speech", "zonos"].map(str::to_owned).into());
+        s
+    }
+
+    /// As setup leaves it with "No voice model now".
+    fn with_nothing_here() -> AppState {
+        let mut s = without_translation(no_model_here());
+        s.shell.components = Some(vec!["speech".into()]);
+        s.redub.to = "de".into();
+        s
+    }
+
+    #[test]
+    fn a_dub_in_the_cloud_needs_no_translation_on_this_computer() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        let mut rt = window(with_nothing_here());
+        assert!(!has(&rt, "install-translation"));
+        assert_eq!((render_blocker(&rt.state), said(&rt, "render")), (None, vec![SEND.to_owned()]));
+        click(&mut rt, "render");
+        let made: Vec<_> = rt.state.queue.items.iter().map(|item| item.away.is_some()).collect();
+        assert_eq!(made, [true]);
+    }
+
+    #[test]
+    fn this_computer_needs_translation_also_once_it_is_chosen_again() {
+        let _heavy = crate::ui::CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        let needs = |s: &AppState| render_blocker(s).is_some_and(|(why, _)| why == NO_TRANSLATION);
+        let mut s = without_translation(ready());
+        assert!(needs(&s) && order(&s).is_some(), "the cloud can be chosen all the same");
+        let cloud = order(&s);
+        chooser::pick(&mut s, chooser, cloud.as_ref(), Where::Cloud { tier: 0 });
+        assert_eq!(render_blocker(&s), None);
+        chooser::pick(&mut s, chooser, None, Where::Here);
+        assert!(needs(&s));
+        start_dub(&mut s);
+        assert!(s.queue.items.is_empty() && has(&window(s), "install-translation"));
+    }
+
+    #[test]
+    fn a_dub_that_the_cloud_does_not_make_needs_translation_here() {
+        type Change = fn(&mut AppState);
+        let changes: [Change; 3] =
+            [|s| s.redub.review_first = true, |s| cloud::demo_closed(s), license::demo_lost_here];
+        for (n, change) in changes.into_iter().enumerate() {
+            for mut s in [without_translation(chosen()), with_nothing_here()] {
+                assert_eq!(render_blocker(&s), None, "{n}");
+                change(&mut s);
+                assert_eq!(render_blocker(&s).unwrap().0, NO_TRANSLATION, "{n}");
+            }
+        }
+        let mut short = with_nothing_here();
+        let source = short.redub.file.as_mut().unwrap();
+        source.size = Ok(Size { bytes: 1 << 20, modified: 0, seconds: Some(20.0) });
+        let Probe::Ready(probe) = &mut source.probe else { panic!("the file is read") };
+        probe.duration_s = 20.0;
+        start_dub(&mut short);
+        assert!(short.queue.items.iter().all(|item| item.away.is_some()), "nothing is made here");
+    }
+
+    #[test]
+    fn a_dub_that_comes_back_from_the_cloud_names_what_this_computer_lacks() {
+        let folder = Folder::new("redub-row-lacks");
+        let film = folder.dir().join("game-tour.mp4");
+        film.write("a film").unwrap();
+        let mut s = ready();
         s.cloud.keeps_music = true;
-        (s.redub.file.as_mut().unwrap().path, s.redub.to) = (film.to_path_buf(), "uk".into());
+        s.redub.file.as_mut().unwrap().path = film.to_path_buf();
         s.queue.set_paused(true);
         start_dub_here(&mut s);
-        s.screen = Screen::Queue;
-        let row = s.queue.items.last().unwrap().clone();
-        assert_eq!(row.params.get("model"), None);
+        let mut s = without_translation(s);
+        let row = s.queue.items[0].clone();
         queue::measure::demo(&mut s, &row, to_cloud::demo_found(&row, 2_940.0));
-        let model = queue::to_cloud::model(&s, &row).unwrap();
-        assert_eq!(queue::to_cloud::draft(&s, &row, &model).unwrap().recipe.params["model"], "zonos");
+        assert!(queue::to_cloud::model(&s, &row).is_ok(), "it can go to the cloud");
+
+        s.queue.demo_goes_to_cloud(row.id);
+        s.queue.failed(row.id, "no".into());
+        let lacks = |s: &AppState| queue::jobs::not_again(s, s.queue.get(row.id).unwrap());
+        assert_eq!(lacks(&s).as_deref(), Some(NO_TRANSLATION));
+        queue::make_here(&mut s, row.id);
+        assert_eq!(s.queue.items[0].status, queue::Status::Failed);
+
+        s.shell.components = Some(["speech", "translation"].map(str::to_owned).into());
+        assert_eq!(lacks(&s), Some(t("speak.none_here")));
+        s.shell.components = Some(["speech", "translation", "zonos"].map(str::to_owned).into());
+        assert_eq!(lacks(&s), None);
+        queue::make_here(&mut s, row.id);
+        assert_eq!(s.queue.items[0].status, queue::Status::Waiting);
     }
 
     const NO_MUSIC: &str = "The cloud cannot keep the music yet. Make the dub on this computer to keep it.";
@@ -4951,17 +5172,18 @@ mod away_tests {
         fn plain(s: &mut AppState) {
             demo_cloud_dub(s);
             s.cloud = Default::default();
+            cloud::demo_closed(s);
         }
         for mode in
-            [(|_| ()) as fn(&mut AppState), |s| licence::demo(s, false, false), |s| licence::demo(s, true, false)]
+            [(|_| ()) as fn(&mut AppState), |s| license::demo(s, false, false), |s| license::demo(s, true, false)]
         {
             let shown = all(mode, plain);
             assert!(shown.iter().any(|(path, ..)| path.contains("/bar-idle")));
             assert!(shown.iter().any(|(_, text, _)| text.as_deref() == Some("Translate & dub")));
         }
         assert_eq!(all(before, demo_cloud_dub), all(|_| (), plain));
-        let none: fn(&mut AppState) = licence::demo_none;
-        assert_eq!(all(none, demo_cloud_dub), all(none, plain), "the cloud is open, and there is no licence");
+        let none: fn(&mut AppState) = license::demo_none;
+        assert_eq!(all(none, demo_cloud_dub), all(none, plain), "the cloud is open, and there is no license");
     }
 
     #[test]
@@ -4979,11 +5201,11 @@ mod away_tests {
             (result.path, result.personal) = (path, personal);
         }
         type Change = fn(&mut AppState);
-        let cases: [(Change, &str, Change); 17] = [
+        let cases: [(Change, &str, Change); 16] = [
             (
-                |s| licence::demo(s, true, false),
+                |s| license::demo(s, true, false),
                 "The cloud works in Commercial mode only.",
-                |s| licence::demo(s, true, true),
+                |s| license::demo(s, true, true),
             ),
             (
                 |s| s.redub.mode = RedubMode::Convert,
@@ -5021,7 +5243,7 @@ mod away_tests {
                 "This file is too short for the cloud. It takes a minute or more.",
                 |s| lasts(s, 60.0),
             ),
-            (|s| personal(s, true), "Made in Personal mode, so the licence does not cover it.", |s| personal(s, false)),
+            (|s| personal(s, true), "Made in Personal mode, so the license does not cover it.", |s| personal(s, false)),
             (
                 |s| s.shell.active_voice = None,
                 "Add a voice first (from files or by reading aloud), or pick one at the top right.",
@@ -5041,11 +5263,6 @@ mod away_tests {
                 |s| s.redub.to = "fr".into(),
                 "No voice model that the cloud may use reads this language here. Choose another model or language.",
                 |s| s.redub.to = "de".into(),
-            ),
-            (
-                |s| s.shell.components = Some(vec![]),
-                "Translate & dub needs the translation model: install it under Mode.",
-                |s| s.shell.components = Some(vec!["translation".into()]),
             ),
             (
                 |s| s.shell.set_engine(EngineStatus::Starting { since: 0.0 }),
@@ -5250,7 +5467,7 @@ mod away_tests {
         let away = item.away.as_ref().unwrap();
         assert_eq!((away.credits, away.model.as_str(), away.parts), (1_176, "zonos", 1));
         assert!(!rt.state.redub.busy() && !asked(&rt.state).contains(&"redub.dub"));
-        assert_eq!(said(&rt, "render"), [SEND]);
+        assert_eq!(said(&rt, "render"), [AGAIN]);
         click(&mut rt, "where");
         click(&mut rt, "redub-where-here");
         assert_eq!(said(&rt, "render"), ["Translate & dub"]);
@@ -5303,7 +5520,7 @@ mod away_tests {
         let away: Vec<bool> = rt.state.queue.items.iter().map(|item| item.away.is_some()).collect();
         assert_eq!(away, [false, true]);
         assert!(rt.state.redub.busy() && has(&rt, "cancel-render"));
-        assert_eq!(said(&rt, "render"), [SEND]);
+        assert_eq!(said(&rt, "render"), [AGAIN]);
         click(&mut rt, "where");
         click(&mut rt, "redub-where-here");
         assert_eq!(said(&rt, "render"), ["Add to queue"]);

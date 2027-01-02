@@ -54,7 +54,7 @@ def test_the_dot_of_an_abbreviation_is_not_the_full_stop():
     ]
 
 
-def test_an_insertion_takes_its_neighbour_along():
+def test_an_insertion_takes_its_neighbor_along():
     assert changes("a b", "a x b") == [("a", "a x")]
     assert changes("b", "x b") == [("b", "x b")]
     assert changes("a x b", "a b") == [("a x", "a")]
@@ -161,7 +161,7 @@ def test_the_changes_give_what_normox_says(models):
 
 
 def test_it_reads_before_the_text_is_cut():
-    """segment_text ends a segment at the full stop of "ca.", and the words after it are what Normox needs."""
+    """segment_text ends a segment at the period of "ca.", and the words after it are what Normox needs."""
     seen = []
 
     def read(text, within=None):

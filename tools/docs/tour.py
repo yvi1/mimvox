@@ -52,10 +52,12 @@ BAR = [
     "Edit",
     "Design",
     "Queue",
-    "licence-switch",
+    "license-switch",
+    "credits-tag",
     "engine-pill",
     "voice-pill",
     "pb-.*",
+    "win-(min|max|close)",
 ]
 AREAS = [
     "First start",
@@ -72,7 +74,7 @@ AREAS = [
     "Queue",
     "Settings",
     "Helpers",
-    "Licence",
+    "License",
     "Paid work",
 ]
 FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"

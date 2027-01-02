@@ -1,25 +1,27 @@
 use super::books::{NewBook, Step};
-use super::jobs::Question;
+use super::jobs::{Again, Question};
 use super::{Ask, Away, Chapters, Item, Kind, Made, New, Phase, Status, Turn, jobs, listen, measure, models, rest};
 use crate::engine::path::FullPath;
 #[cfg(test)]
 use crate::i18n::Lang;
-use crate::i18n::{Said, grouped, t, tf, tn};
+use crate::i18n::{self, Said, grouped, t, tf, tn};
 use crate::state::{AppState, Screen};
 use crate::ui::away::{TRAINED, pack};
 use crate::ui::components::{
     Button, Tone, badge, empty_state, glass_card, glass_panel, icon_button, icon_el, icons, play_button, progress_bar,
-    with_coin,
+    status_dot, with_coin,
 };
 use crate::ui::onboarding::DeviceInfo;
 use crate::ui::shell::{self, EngineStatus};
 use crate::ui::speak::{self, fmt_time, one_line};
 use crate::ui::theme::{self, Palette, ty};
-use crate::ui::{api, book, cloud, design, formats, lang, licence, modules, playbar, receivers, redub, train};
+use crate::ui::{api, book, cloud, design, formats, lang, license, modules, playbar, receivers, redub, train};
+use chrono::{DateTime, Datelike, Local, NaiveDate};
 use mimvox_api::{LineItem, LineState};
 use rune::{Cx, El, GrowthSpec, ScrollSpec, col, el, row, text};
 use serde_json::json;
 use std::borrow::Cow;
+use std::cmp::Reverse;
 
 pub static ICON: rune::Icon = rune::Icon {
     name: "queue",
@@ -48,13 +50,15 @@ const PROGRESS_W: f32 = 160.0;
 const BOOK_BAR_W: f32 = 120.0;
 const ROW_H: f32 = 64.0;
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 enum Line {
     Now,
     Cloud,
     Paused,
     Waiting(usize),
     Finished,
+    /// What ended on this day, or at a time that is not known.
+    Day(Option<NaiveDate>),
     Item(u64),
     /// A job of the API's line.
     Api(String),
@@ -71,7 +75,7 @@ fn lines(s: &AppState) -> Vec<Line> {
         Turn::Line(job) => api(job),
     };
     let waiting: Vec<Line> = super::waiting(s).into_iter().map(turn).collect();
-    let finished: Vec<Line> = ids(|i| i.status.finished()).rev().collect();
+    let finished = by_day(&s.queue.items);
     let paused: Vec<Line> = ids(|i| i.status == Status::Paused).collect();
     let waits = Line::Waiting(waiting.len());
     [(Line::Now, now), (Line::Cloud, cloud), (Line::Paused, paused), (waits, waiting), (Line::Finished, finished)]
@@ -79,6 +83,40 @@ fn lines(s: &AppState) -> Vec<Line> {
         .filter(|(_, items)| !items.is_empty())
         .flat_map(|(head, items)| std::iter::once(head).chain(items))
         .collect()
+}
+
+/// What has ended, the newest first, each day under its own heading.
+fn by_day(items: &[Item]) -> Vec<Line> {
+    let mut ended: Vec<&Item> = items.iter().rev().filter(|i| i.status.finished()).collect();
+    ended.sort_by_key(|item| Reverse(item.ended));
+    let day = |item: &Item| Some(DateTime::from_timestamp(item.ended?, 0)?.with_timezone(&Local).date_naive());
+    let mut lines = Vec::new();
+    let mut last = None;
+    for item in ended {
+        let day = day(item);
+        if last.replace(day) != Some(day) {
+            lines.push(Line::Day(day));
+        }
+        lines.push(Line::Item(item.id));
+    }
+    lines
+}
+
+fn day_name(day: Option<NaiveDate>, today: NaiveDate) -> String {
+    let Some(day) = day else { return t("queue.earlier") };
+    match today.signed_duration_since(day).num_days() {
+        0 => return t("common.today"),
+        1 => return t("common.yesterday"),
+        _ => {}
+    }
+    let months = t("common.months");
+    let month = months.split('|').nth(day.month0() as usize).unwrap_or_default();
+    let first = day.day() == 1 && i18n::lang() == i18n::Lang::Fr;
+    let number = if first { "1er".to_owned() } else { day.day().to_string() };
+    if day.year() == today.year() {
+        return tf("common.date", &[("day", &number), ("month", &month)]);
+    }
+    tf("common.date_year", &[("day", &number), ("month", &month), ("year", &day.year())])
 }
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
@@ -153,9 +191,9 @@ pub(in crate::ui) fn where_it_waits(s: &AppState, id: u64) -> String {
     std::iter::once(place).chain(why_it_waits(s)).collect::<Vec<_>>().join(" · ")
 }
 
-/// Why an item that needs the licence or another model is not made, and what to do.
+/// Why an item that needs the license or another model is not made, and what to do.
 fn why_held(s: &AppState, item: &Item) -> Option<String> {
-    let waits = super::waits_for_licence(s, item).then(|| t("queue.waits_licence"));
+    let waits = super::waits_for_license(s, item).then(|| t("queue.waits_license"));
     waits.or_else(|| super::lacks_model(s, item).filter(|_| item.status == Status::Waiting))
 }
 
@@ -196,7 +234,7 @@ fn header(s: &AppState, p: Palette, clearable: bool) -> El {
         .on_press(|s| s.queue.set_paused(!s.queue.paused));
     let pause = if paused { pause } else { pause.help(t("queue.pause_help")) };
     let is_failed = |i: &Item| i.status == Status::Failed && i.away.is_none() && !i.is_refused();
-    let may_again = |i: &Item| is_failed(i) && jobs::not_again(s, i).is_none();
+    let may_again = |i: &Item| is_failed(i) && jobs::can_try_again(s, i);
     let failed = s.queue.items.iter().any(may_again);
     let again = Button::new(t("queue.retry_failed")).small().key("queue-try-failed").on_press(|s| {
         s.queue.asks = None;
@@ -323,6 +361,8 @@ fn list(s: &AppState, p: Palette) -> El {
             Line::Paused => Cow::Borrowed("queue-paused-items"),
             Line::Waiting(_) => Cow::Borrowed("queue-waiting"),
             Line::Finished => Cow::Borrowed("queue-finished"),
+            Line::Day(Some(day)) => Cow::Owned(format!("queue-day-{day}")),
+            Line::Day(None) => Cow::Borrowed("queue-day-unknown"),
             Line::Item(id) => Cow::Owned(format!("queue-item-{id}")),
             Line::Api(id) => Cow::Owned(format!("queue-api-{id}")),
         },
@@ -332,6 +372,7 @@ fn list(s: &AppState, p: Palette) -> El {
             Line::Paused => heading(p, t("book.status_paused")),
             Line::Waiting(n) => heading(p, tf("queue.waiting", &[("n", &n)])),
             Line::Finished => heading(p, t("queue.finished")),
+            Line::Day(day) => heading(p, day_name(*day, Local::now().date_naive())),
             Line::Api(id) => s.api.line.iter().find(|job| job.id == *id).map_or_else(el, |job| api_row(s, p, job)),
             Line::Item(id) => s.queue.get(*id).map_or_else(el, |item| match item.kind {
                 _ if item.away.is_some() => item_row(s, p, item),
@@ -352,7 +393,7 @@ fn list(s: &AppState, p: Palette) -> El {
 }
 
 fn heading(p: Palette, said: String) -> El {
-    row().w_full().pt(4.0).child(text(said).font(ty::LABEL).color(p.text_dim))
+    row().w_full().pt(4.0).child(text(said).role("heading").font(ty::LABEL).color(p.text_dim))
 }
 
 /// "made in 6 s", for a time that is known and does not round to 0 s.
@@ -381,17 +422,6 @@ pub(in crate::ui) fn meta(s: &AppState, item: &Item) -> String {
         let n = begun.sent.len() as u64;
         parts.push(tn("cloud.chapters", n, &[("n", &grouped(n))]));
     }
-    let waits = || cloud::rest_waits(s, item).then(|| t("cloud.rest_waits"));
-    let ended = || {
-        item.error
-            .clone()
-            .into_iter()
-            .chain(item.came())
-            .chain(waits())
-            .chain(item.why_unsent())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
     match item.status {
         Status::Waiting => {
             parts.extend((item.kind != Kind::Dub).then(|| lang::name(&item.lang)));
@@ -412,8 +442,8 @@ pub(in crate::ui) fn meta(s: &AppState, item: &Item) -> String {
             parts.extend(item.holds_a_voice().then(|| t("cloud.voice_waits")));
             parts.extend(item.error.clone());
         }
-        Status::Failed => parts.push(ended()),
-        Status::Stopped => parts.extend([t("queue.stopped"), ended()]),
+        Status::Failed => parts.push(ended(s, item)),
+        Status::Stopped => parts.extend([t("queue.stopped"), ended(s, item)]),
         Status::Paused => {}
     }
     if item.status.finished() {
@@ -424,6 +454,13 @@ pub(in crate::ui) fn meta(s: &AppState, item: &Item) -> String {
     }
     parts.retain(|part| !part.is_empty());
     parts.join(" · ")
+}
+
+/// Why the item ended without its result, and what of it came.
+fn ended(s: &AppState, item: &Item) -> String {
+    let waits = cloud::rest_waits(s, item).then(|| t("cloud.rest_waits"));
+    let said = item.error.clone().into_iter().chain(item.came()).chain(waits).chain(item.why_unsent());
+    said.collect::<Vec<_>>().join(" ")
 }
 
 fn came_back(away: &Away) -> Option<String> {
@@ -491,14 +528,63 @@ fn phase_name(s: &AppState, item: &Item, phase: Phase) -> String {
 fn cloud_state(s: &AppState, item: &Item, away: &Away) -> Vec<String> {
     let state = match (&away.fault, &away.held) {
         (Some(why), _) => Some(why.clone()),
-        _ if away.cancelling => Some(t("cloud.cancelling")),
+        _ if away.canceling => Some(t("cloud.canceling")),
         (None, Some(_)) => None,
         (None, None) => Some(phase_name(s, item, away.phase)),
     };
-    let is_known = !away.cancelling && away.held.is_none() && away.phase != Phase::Starting;
+    let is_known = !away.canceling && away.held.is_none() && away.phase != Phase::Starting;
     let left = away.about_s.filter(|_| is_known);
     let left = left.map(|about_s| tf("cloud.left", &[("time", &book::fmt_len(about_s))]));
     state.into_iter().chain(away.held.clone()).chain(left).collect()
+}
+
+/// What became of the newest job that this screen sent to the cloud, until its result is there.
+pub(in crate::ui) fn sent_card(s: &AppState, p: Palette, kind: Kind) -> Option<El> {
+    let item = s.queue.sent(kind)?;
+    let away = item.away.as_ref().filter(|_| item.made_elsewhere());
+    let (state, ink, tone) = match away {
+        Some(away) if away.held.is_some() || away.fault.is_some() => {
+            (cloud_state(s, item, away), p.warn, Tone::Warning)
+        }
+        Some(away) => (cloud_state(s, item, away), p.text_dim, Tone::Accent),
+        None => {
+            let back = item.away.as_ref().and_then(came_back);
+            (std::iter::once(ended(s, item)).chain(back).collect(), p.bad, Tone::Danger)
+        }
+    };
+    let (name, state) = (one_line(&title(item)), state.join(" · "));
+    let open = |s: &mut AppState| {
+        s.queue.open_row = None;
+        shell::set_screen(s, Screen::Queue);
+    };
+    let card = glass_card(p)
+        .key("sent")
+        .role("button")
+        .label(format!("{name} · {state}"))
+        .help(t("train.open_queue"))
+        .w_full()
+        .padding(10.0)
+        .gap(6.0)
+        .hover(p.glass_hover)
+        .focusable(true)
+        .on_press(open)
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(status_dot(p, tone, away.is_some()))
+                .child(text(name).key("sent-name").font(ty::LABEL).color(p.text).grow(1.0).min_w(0.0).truncate())
+                .child(icon_el(&ICON, 14.0, p.text_faint).a11y_hidden()),
+        )
+        .child(text(state).key("sent-state").font(ty::CAPTION).color(ink).wrap())
+        .children(away.filter(|away| moves(away)).map(|away| progress_bar(p, Some(away.pct))));
+    Some(card)
+}
+
+/// [`sent_card`] for the main panel, while the side panel that has it is hidden.
+pub(in crate::ui) fn sent_beside(s: &AppState, p: Palette, kind: Kind) -> Option<El> {
+    (!s.settings.side).then(|| sent_card(s, p, kind))?
 }
 
 /// Whether what is made is one file that can be heard.
@@ -523,7 +609,7 @@ fn item_row(s: &AppState, p: Palette, item: &Item) -> El {
         Status::Failed => mark(&icons::ALERT, p.bad),
         Status::Stopped => mark(&icons::STOP, p.text_faint),
     };
-    let why = licence::personal_only(s, licence::Item::Result { personal: item.personal });
+    let why = license::personal_only(s, license::Item::Result { personal: item.personal });
     let open = s.queue.open_row == Some(id);
     let ink = match item.status {
         Status::Failed => p.bad,
@@ -539,7 +625,7 @@ fn item_row(s: &AppState, p: Palette, item: &Item) -> El {
         .grow(1.0)
         .min_w(0.0)
         .gap(1.0)
-        .child(said_text(p, item, open).opacity(if why.is_some() { licence::GREYED } else { 1.0 }))
+        .child(said_text(p, item, open).opacity(if why.is_some() { license::GRAYED } else { 1.0 }))
         .child(
             row()
                 .w_full()
@@ -550,11 +636,11 @@ fn item_row(s: &AppState, p: Palette, item: &Item) -> El {
                     from_cloud
                         .then(|| badge(p, &t("cloud.badge"), Tone::Neutral).key(format!("queue-cloud-badge-{id}"))),
                 )
-                .children(why.clone().map(|why| licence::personal_note(p, format!("queue-personal{id}"), why))),
+                .children(why.clone().map(|why| license::personal_note(p, format!("queue-personal{id}"), why))),
         );
     let ended_badly = matches!(item.status, Status::Failed | Status::Stopped);
     let last = match in_cloud {
-        Some(away) if !away.cancelling && cloud::cancellable(s, id) => Some(cancel_button(p, id)),
+        Some(away) if !away.canceling && cloud::cancellable(s, id) => Some(cancel_button(p, id)),
         Some(_) => cloud::can_discard(s, id).then(|| remove_button(s, p, item)),
         None if item.status == Status::Running => Some(stop_button(p, id, speak::cancel)),
         None => Some(remove_button(s, p, item)),
@@ -641,10 +727,9 @@ fn book_row(s: &AppState, p: Palette, item: &Item) -> El {
         _ if blocked || item.unsent.is_some() || book::turn::notice(s, item).is_some() => p.warn,
         _ => p.text_faint,
     };
-    let title =
-        row().w_full().gap(8.0).center_y().child(badge(p, &t("book.mode_book"), Tone::Neutral)).child(
-            text(item.text.clone()).key("queue-name").font(ty::LABEL).color(p.text).truncate().shrink().min_w(0.0),
-        );
+    let title = row().w_full().gap(8.0).center_y().child(badge(p, &t("book.mode_book"), Tone::Neutral)).child(
+        text(one_line(&item.text)).key("queue-name").font(ty::LABEL).color(p.text).truncate().shrink().min_w(0.0),
+    );
     let said = col()
         .grow(1.0)
         .min_w(0.0)
@@ -656,7 +741,7 @@ fn book_row(s: &AppState, p: Palette, item: &Item) -> El {
         p,
         &format!("queue-book-open-{id}"),
         &icons::OPEN,
-        &tf("book.open_entry", &[("title", &item.text)]),
+        &tf("book.open_entry", &[("title", &one_line(&item.text))]),
         move |s| {
             s.queue.asks = None;
             if let Some(item) = s.queue.get(id).cloned() {
@@ -703,7 +788,8 @@ fn job_row(s: &AppState, p: Palette, item: &Item, maker: &jobs::Maker) -> El {
         Status::Paused => mark(&icons::PAUSE, p.warn),
         Status::Waiting | Status::Running => el().size(SLOT, SLOT),
     });
-    let name = text(item.text.clone()).key("queue-name").font(ty::LABEL).color(p.text).truncate().shrink().min_w(0.0);
+    let name =
+        text(one_line(&item.text)).key("queue-name").font(ty::LABEL).color(p.text).truncate().shrink().min_w(0.0);
     let ink = match item.status {
         Status::Failed => p.bad,
         _ if waits.is_some() || item.unsent.is_some() => p.warn,
@@ -711,7 +797,7 @@ fn job_row(s: &AppState, p: Palette, item: &Item, maker: &jobs::Maker) -> El {
     };
     let said = std::iter::once(said).chain(waits).chain(item.why_unsent()).filter(|part| !part.is_empty());
     let said = said.collect::<Vec<_>>().join(" · ");
-    let why = licence::personal_only(s, licence::Item::Result { personal: item.personal });
+    let why = license::personal_only(s, license::Item::Result { personal: item.personal });
     let said = col()
         .grow(1.0)
         .min_w(0.0)
@@ -723,9 +809,14 @@ fn job_row(s: &AppState, p: Palette, item: &Item, maker: &jobs::Maker) -> El {
                 .gap(8.0)
                 .center_y()
                 .child(text(said).key(format!("queue-job-{id}")).font(ty::CAPTION).color(ink).wrap().shrink())
-                .children(why.map(|why| licence::personal_note(p, format!("queue-personal{id}"), why))),
+                .children(why.map(|why| license::personal_note(p, format!("queue-personal{id}"), why))),
         );
-    let again = matches!(item.status, Status::Failed | Status::Stopped) || item.is_interrupted();
+    let ended = matches!(item.status, Status::Failed | Status::Stopped) || item.is_interrupted();
+    let again = match ended.then(|| jobs::again(s, item)) {
+        None | Some(Again::NotShown) => None,
+        Some(Again::Offered) => Some(retry_button(p, id, None)),
+        Some(Again::Refused(why)) => Some(retry_button(p, id, Some(why))),
+    };
     let end = match item.status {
         Status::Running => stop_button(p, id, move |s| ask_or_end(s, id)),
         _ => remove_button(s, p, item),
@@ -746,7 +837,7 @@ fn job_row(s: &AppState, p: Palette, item: &Item, maker: &jobs::Maker) -> El {
                 .children(part.map(|part| el().w(BOOK_BAR_W).child(progress_bar(p, Some(part)))))
                 .children(can_be_next(s, item).then(|| next_button(p, id)))
                 .children(buttons)
-                .children(again.then(|| retry_button(p, id, (maker.not_again)(s, item))))
+                .children(again)
                 .children(maker.pauses.as_ref().and_then(|pauses| pause_or_resume(s, p, item, pauses)))
                 .children(rest::button(s, p, item))
                 .child(end),
@@ -780,7 +871,7 @@ pub(super) fn api_row_says(s: &AppState, job: &LineItem) -> String {
     let what = api_work(&job.method).1;
     let voice =
         job.voice_id.as_ref().and_then(|id| s.shell.voices.iter().find(|v| v.id == *id)).map(|v| v.name.clone());
-    let waits = job.waits_for_licence.then(|| t("queue.waits_licence"));
+    let waits = job.waits_for_license.then(|| t("queue.waits_license"));
     let waits = waits.or_else(|| job.waits_for_cloud.then(|| t("cloud.book_reads")));
     what.into_iter().chain(voice).chain([t("queue.from_api")]).chain(waits).collect::<Vec<_>>().join(" · ")
 }
@@ -1025,12 +1116,15 @@ fn part(p: Palette, (k, total, fraction): (usize, usize, Option<f32>)) -> El {
         .child(progress_bar(p, fraction))
 }
 
+fn moves(away: &Away) -> bool {
+    !away.canceling && matches!(away.phase, Phase::Sending | Phase::Making | Phase::Fetching)
+}
+
 fn cloud_progress(p: Palette, id: u64, away: &Away) -> Vec<El> {
-    let moves = !away.cancelling && matches!(away.phase, Phase::Sending | Phase::Making | Phase::Fetching);
     let bar = || el().key(format!("queue-cloud-bar-{id}")).w(PROGRESS_W).child(progress_bar(p, Some(away.pct)));
     let held = tn("cloud.credits", away.credits.into(), &[("n", &grouped(away.credits.into()))]);
     let credits = with_coin(text(held).font(ty::CAPTION), 12.0, p.text_dim).key(format!("queue-cloud-credits-{id}"));
-    moves.then(bar).into_iter().chain([credits]).collect()
+    moves(away).then(bar).into_iter().chain([credits]).collect()
 }
 
 fn cancel_button(p: Palette, id: u64) -> El {
@@ -1141,6 +1235,17 @@ fn demo_new(said: &str, voice: &str, lang: &str, model: &str) -> New {
 }
 
 fn demo_cloud(s: &mut AppState, kind: Kind, phase: Phase, change: impl FnOnce(&mut Away)) -> u64 {
+    let said = match kind {
+        Kind::Speak => "A long text that is made in the cloud.",
+        Kind::Book => "The Long Winter",
+        Kind::Train => "Sage",
+        _ => "game-tour.mp4",
+    };
+    demo_in_cloud(s, New { kind, ..demo_new(said, "Sage", "en", "auto") }, phase, change)
+}
+
+/// `new` as the cloud has it.
+pub(in crate::ui) fn demo_in_cloud(s: &mut AppState, new: New, phase: Phase, change: impl FnOnce(&mut Away)) -> u64 {
     let mut away = Away {
         reference: "demo".into(),
         job: Some("job".into()),
@@ -1158,8 +1263,8 @@ fn demo_cloud(s: &mut AppState, kind: Kind, phase: Phase, change: impl FnOnce(&m
         model: "zonos".into(),
         rev: 1,
         parts: 1,
-        licence: Some("demo".into()),
-        cancelling: false,
+        license: Some("demo".into()),
+        canceling: false,
         fault: None,
         unreported: false,
         chapters: None,
@@ -1169,13 +1274,7 @@ fn demo_cloud(s: &mut AppState, kind: Kind, phase: Phase, change: impl FnOnce(&m
         normox: None,
     };
     change(&mut away);
-    let said = match kind {
-        Kind::Speak => "A long text that is made in the cloud.",
-        Kind::Book => "The Long Winter",
-        Kind::Train => "Sage",
-        _ => "game-tour.mp4",
-    };
-    s.queue.add(New { kind, away: Some(away), ..demo_new(said, "Sage", "en", "auto") }, 0.0)
+    s.queue.add(New { away: Some(away), ..new }, 0.0)
 }
 
 pub(in crate::ui) fn demo_waiting(s: &mut AppState) {
@@ -1186,7 +1285,7 @@ pub(in crate::ui) fn demo_waiting(s: &mut AppState) {
         "en",
         "zonos",
     );
-    demo(s, "Привіт! За хвилину цей абзац прозвучить моїм власним голосом.", "Taras", "uk", "auto");
+    demo(s, "Привіт! За хвилину цей абзац прозвучить моїм власним голосом.", "Anna", "uk", "auto");
 }
 
 /// A job of the API runs, and another one waits between the items of the app.
@@ -1199,7 +1298,7 @@ fn scene_api(s: &mut AppState) {
     let said = "A letter that a script reads aloud every morning, with the news of the day and the weather, and then \
                 the list of what is planned until the evening.";
     s.api.line = vec![
-        demo_job("queue-1", "redub.transcribe", "Interview with the harbour master.mp3", 0.0, LineState::Running),
+        demo_job("queue-1", "redub.transcribe", "Interview with the harbor master.mp3", 0.0, LineState::Running),
         LineItem {
             voice_id: s.shell.active_voice.clone(),
             ..demo_job("queue-2", "tts.generate", said, 3.5, LineState::Waiting)
@@ -1207,8 +1306,8 @@ fn scene_api(s: &mut AppState) {
     ];
 }
 
-/// The licence was lost: what was added in Commercial mode waits, one of each look, and a text of Personal mode is made.
-fn scene_licence(s: &mut AppState) {
+/// The license was lost: what was added in Commercial mode waits, one of each look, and a text of Personal mode is made.
+fn scene_license(s: &mut AppState) {
     scene_side_jobs(s);
     s.queue.items.retain(|i| i.status == Status::Waiting);
     s.queue.items.iter_mut().for_each(|i| i.commercial = true);
@@ -1216,8 +1315,8 @@ fn scene_licence(s: &mut AppState) {
     s.queue.started(own);
     speak::demo_part(s, own, 3, 9);
     let waits = demo_job("queue-1", "tts.generate", "The news of the day.", 9.0, LineState::Waiting);
-    s.api.line = vec![LineItem { waits_for_licence: true, ..waits }];
-    licence::demo_lost(s);
+    s.api.line = vec![LineItem { waits_for_license: true, ..waits }];
+    license::demo_lost(s);
 }
 
 pub(in crate::ui) fn demo_job(id: &str, method: &str, title: &str, added: f64, state: LineState) -> LineItem {
@@ -1229,9 +1328,52 @@ pub(in crate::ui) fn demo_job(id: &str, method: &str, title: &str, added: f64, s
         added,
         state,
         was: None,
-        waits_for_licence: false,
+        waits_for_license: false,
         waits_for_cloud: false,
     }
+}
+
+/// A text of six paragraphs in the cloud, next in line, made, failed and stopped.
+fn scene_long_text(s: &mut AppState) {
+    scene_commercial(s);
+    let said =
+        ["The old lighthouse stood at the very edge of the cape, where the land ended and the open sea began."; 6];
+    let said = said.join("\n\n");
+    for phase in [Phase::Starting, Phase::Making] {
+        let id = demo_cloud(s, Kind::Speak, phase, |_| ());
+        s.queue.change(id, |item| item.text.clone_from(&said));
+    }
+    for status in [Status::Waiting, Status::Done, Status::Failed, Status::Stopped] {
+        let id = demo(s, &said, "Sage", "en", "auto");
+        s.queue.change(id, |item| item.status = status);
+    }
+}
+
+/// Ended today, yesterday, some days ago, last year, and in a version that did not keep when.
+fn scene_days(s: &mut AppState) {
+    scene_empty(s);
+    demo_waiting(s);
+    let days = [None, Some(400), Some(9), Some(1), Some(1), Some(0), Some(0)];
+    let said = [
+        "A text from long ago.",
+        "The first chapter of the winter book.",
+        "A greeting for the answering machine.",
+        "The news of the week, read in two minutes.",
+        YESTERDAY,
+        "A text that could not be made.",
+        "The old lighthouse stood at the very edge of the cape.",
+    ];
+    for (days, said) in days.into_iter().zip(said) {
+        let id = demo(s, said, "Sage", "en", "auto");
+        let failed = said.contains("not be made");
+        s.queue.change(id, |item| item.status = if failed { Status::Failed } else { Status::Done });
+        s.queue.change(id, |item| item.ended = days.map(|days| noon(days).timestamp()));
+    }
+}
+
+fn noon(days_ago: u64) -> DateTime<Local> {
+    let day = Local::now().date_naive() - chrono::Days::new(days_ago);
+    day.and_hms_opt(12, 0, 0).and_then(|noon| noon.and_local_timezone(Local).earliest()).unwrap_or_default()
 }
 
 fn scene_empty(s: &mut AppState) {
@@ -1286,7 +1428,7 @@ pub(in crate::ui) fn scene_mixed(s: &mut AppState) {
 /// One queue with results of both modes, in Commercial mode.
 pub(in crate::ui) fn scene_both_modes(s: &mut AppState) {
     scene_mixed(s);
-    licence::demo(s, true, true);
+    license::demo(s, true, true);
     let voice = "The narrator of the long winter evenings by the fire. ".repeat(3);
     let personal = Item { id: 100, personal: true, voice, ..s.queue.items[0].clone() };
     s.queue.items.truncate(1);
@@ -1323,19 +1465,19 @@ fn scene_books(s: &mut AppState) {
     let failed = demo_book(s, "Dracula", "Sage", Some("dracula"));
     s.queue.started(failed);
     s.queue.failed(failed, "There is not enough free space on the disk to go on with this book.".into());
-    let cancelled = demo_book(s, "Emma", "Sage", Some("emma"));
-    s.queue.started(cancelled);
-    s.queue.stopped(cancelled);
+    let canceled = demo_book(s, "Emma", "Sage", Some("emma"));
+    s.queue.started(canceled);
+    s.queue.stopped(canceled);
     let paused = demo_book(s, "Around the World in Eighty Days", "Sage", Some("eighty-days"));
     s.queue.started(paused);
     s.queue.book_paused(paused, false);
     let mut stopped = read.clone();
-    (stopped.id, stopped.status, stopped.licence) = ("eighty-days".into(), "paused".into(), None);
+    (stopped.id, stopped.status, stopped.license) = ("eighty-days".into(), "paused".into(), None);
     s.book.recent.push(stopped);
     let running = demo_book(s, &read.title, "Sage", Some(&read.id));
     s.queue.started(running);
     demo_waiting(s);
-    demo_book(s, "The Count of Monte Cristo, in five volumes with the notes of every edition", "Taras", None);
+    demo_book(s, "The Count of Monte Cristo, in five volumes with the notes of every edition", "Anna", None);
 }
 
 /// Jobs of the Edit tab in every state, with a text and a book that wait.
@@ -1415,7 +1557,7 @@ fn scene_remove_lines(s: &mut AppState) {
 fn scene_books_commercial(s: &mut AppState) {
     scene_books(s);
     s.queue.items.retain(|i| i.status == Status::Paused);
-    licence::demo(s, true, true);
+    license::demo(s, true, true);
 }
 
 /// The paused book is open on the Book screen, with another voice picked since.
@@ -1510,7 +1652,7 @@ pub(in crate::ui) fn scene_again_cloud(s: &mut AppState) {
 
 fn scene_model_menu_commercial(s: &mut AppState) {
     scene_model_menu(s);
-    licence::demo(s, true, true);
+    license::demo(s, true, true);
 }
 
 pub(in crate::ui) fn scene_paused_memory(s: &mut AppState) {
@@ -1596,7 +1738,7 @@ const HELD: &str = "The cloud cannot be reached. It will be asked again.";
 
 fn scene_commercial(s: &mut AppState) {
     scene_empty(s);
-    licence::demo(s, true, true);
+    license::demo(s, true, true);
 }
 
 fn scene_cloud(s: &mut AppState) {
@@ -1614,7 +1756,7 @@ fn scene_cloud_held(s: &mut AppState) {
     demo_cloud(s, Kind::Speak, Phase::Making, |away| away.held = Some(HELD.into()));
     demo_cloud(s, Kind::Speak, Phase::Making, |_| ());
     demo_cloud(s, Kind::Speak, Phase::Joining, |away| away.about_s = None);
-    demo_cloud(s, Kind::Speak, Phase::Making, |away| (away.cancelling, away.held) = (true, Some(HELD.into())));
+    demo_cloud(s, Kind::Speak, Phase::Making, |away| (away.canceling, away.held) = (true, Some(HELD.into())));
     demo_cloud(s, Kind::Book, Phase::Fetching, |_| ());
 }
 
@@ -1872,12 +2014,12 @@ fn scene_book_stuck(s: &mut AppState) {
     s.queue.asks = Some(Ask::Remove(id));
 }
 
-/// The licence was replaced while the book was being made.
+/// The license was replaced while the book was being made.
 fn scene_book_foreign(s: &mut AppState) {
     scene_commercial(s);
     let id = demo_cloud(s, Kind::Book, Phase::Making, |away| {
-        (away.licence, away.job) = (Some("before".into()), Some("job".into()));
-        (away.held, away.about_s) = (Some(t("cloud.no_licence")), None);
+        (away.license, away.job) = (Some("before".into()), Some("job".into()));
+        (away.held, away.about_s) = (Some(t("cloud.no_license")), None);
     });
     s.queue.asks = Some(Ask::Remove(id));
 }
@@ -1978,10 +2120,12 @@ pub fn scenes() -> &'static [crate::ui::Scene] {
         ("queue-cloud-parts-lost-clear", |s| scene_parts_lost(s, |_| Ask::Clear)),
         ("queue_waits", scene_waits),
         ("queue_api", scene_api),
-        ("queue_licence", scene_licence),
+        ("queue_license", scene_license),
         ("queue-cloud", scene_cloud),
         ("queue-cloud-held", scene_cloud_held),
         ("queue-cloud-waits", scene_cloud_waits),
+        ("queue-long-text", scene_long_text),
+        ("queue-days", scene_days),
         ("queue-cloud-finished", scene_cloud_finished),
         ("queue-cloud-book", scene_book),
         ("queue-cloud-book-stuck", scene_book_stuck),
@@ -2054,12 +2198,12 @@ pub(in crate::ui) fn stored_sentences() -> Vec<String> {
     let of_cloud = english.iter().filter(|(key, said)| key.starts_with("cloud.") && said.ends_with('.'));
     let others = [
         "errors.unknown",
-        "licence.choose_voice",
-        "licence.origin_refused",
-        "licence.revoked",
-        "licence.unconfirmed",
-        "licence.why_model",
-        "licence.why_stress",
+        "license.choose_voice",
+        "license.origin_refused",
+        "license.revoked",
+        "license.unconfirmed",
+        "license.why_model",
+        "license.why_stress",
         "speak.voice_not_found",
         "speak.wait_engine",
         "voices.engine_not_running",
@@ -2082,7 +2226,7 @@ pub(in crate::ui) fn demo_stored(s: &mut AppState, said: &str) {
     let said = || Some(said.to_owned());
     demo_cloud(s, Kind::Speak, Phase::Making, |away| away.held = said());
     demo_cloud(s, Kind::Speak, Phase::Making, |away| {
-        (away.cancelling, away.fault, away.held) = (true, said(), Some(t("cloud.held")));
+        (away.canceling, away.fault, away.held) = (true, said(), Some(t("cloud.held")));
     });
     for status in [Status::Failed, Status::Stopped, Status::Done] {
         let id = demo_cloud(s, Kind::Speak, Phase::Making, |away| away.returned = 1_240);
@@ -2141,9 +2285,9 @@ mod tests {
         crate::i18n::set_for_thread(Lang::Ru);
         rt.settle_all();
         rt.frame(0.1);
-        let retry = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("queue-retry-1")).unwrap().rect;
-        let (x, y) = (retry[0] + retry[2] - 12.0, retry[1] + retry[3] / 2.0);
-        let mut press = |at| {
+        let mut press = |at, key: &str| {
+            let button = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap().rect;
+            let (x, y) = (button[0] + button[2] - 12.0, button[1] + button[3] / 2.0);
             rt.state.shell.now = at;
             rt.pointer_move(x, y);
             rt.pointer_down(x, y);
@@ -2156,7 +2300,9 @@ mod tests {
             speak::on_engine(&mut rt.state, &EngineMsg::Response { id: 1, result: Ok(json!({ "job": "job-1" })) });
             rt.state.queue.items[0].status
         };
-        assert_eq!([press(10.0), press(10.62), press(10.9)], [Status::Running, Status::Running, Status::Stopped]);
+        let (retry, stop) = ("queue-retry-1", "queue-stop");
+        let heard = [press(10.0, retry), press(10.62, stop), press(10.9, stop)];
+        assert_eq!(heard, [Status::Running, Status::Running, Status::Stopped]);
     }
 
     #[test]
@@ -2313,20 +2459,20 @@ mod tests {
     }
 
     #[test]
-    fn a_row_that_waits_for_the_licence_says_so_and_can_be_removed() {
+    fn a_row_that_waits_for_the_license_says_so_and_can_be_removed() {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
-        let mut rt = drawn(scene_licence);
+        let mut rt = drawn(scene_license);
         let waits = |rt: &Runtime<AppState>| {
             let state = &rt.state;
             state
                 .queue
                 .items
                 .iter()
-                .filter(|i| super::super::waits_for_licence(state, i))
+                .filter(|i| super::super::waits_for_license(state, i))
                 .map(|i| i.id)
                 .collect::<Vec<_>>()
         };
-        let why = t("queue.waits_licence");
+        let why = t("queue.waits_license");
         let said = |rt: &Runtime<AppState>| {
             rt.elements().iter().filter(|e| e.text.as_deref().is_some_and(|said| said.contains(&why))).count()
         };
@@ -2559,7 +2705,7 @@ mod tests {
             let setup = move |s: &mut AppState| {
                 scene_mixed(s);
                 s.queue.items[5].params = json!({ "model": "zonos", "exact_stress": false });
-                licence::demo(s, true, commercial);
+                license::demo(s, true, commercial);
             };
             let mut rt = drawn(setup);
             click(&mut rt, "queue-model-6");
@@ -2584,7 +2730,7 @@ mod tests {
             }
             let why = tf("queue.model_language", &[("model", &"VoxCPM2"), ("lang", &lang::name("uk"))]);
             assert!(says(&rt, &why));
-            assert_eq!(says(&rt, &t("licence.why_stress")), commercial);
+            assert_eq!(says(&rt, &t("license.why_stress")), commercial);
             if !commercial {
                 click(&mut rt, "queue-pick-holos");
                 let params = &rt.state.queue.get(6).unwrap().params;
@@ -2623,10 +2769,10 @@ mod tests {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         let gone: fn(&mut AppState) = |s| s.shell.voices.remove(0).name.clear();
         let personal: fn(&mut AppState) = |s| {
-            licence::demo(s, true, true);
+            license::demo(s, true, true);
             s.shell.voices[0].not_commercial = true;
         };
-        for (cause, why) in [(gone, t("queue.voice_gone")), (personal, t("licence.why_voice"))] {
+        for (cause, why) in [(gone, t("queue.voice_gone")), (personal, t("license.why_voice"))] {
             let mut rt = drawn(|s| {
                 scene_mixed(s);
                 cause(s);
@@ -2651,7 +2797,7 @@ mod tests {
         assert_eq!((menu.anchor.as_str(), &menu.src, &menu.audio), ("queue-export-1", &made.0, &made.0));
         assert_eq!((menu.duration_s, keys(&rt, "export-menu").len()), (151.0, 2));
         let personal = drawn(scene_both_modes);
-        assert!(off_and_label(&personal, "queue-export-100").0, "greyed as in Results");
+        assert!(off_and_label(&personal, "queue-export-100").0, "grayed as in Results");
         assert!(!off_and_label(&personal, "queue-export-1").0);
     }
 
@@ -2719,7 +2865,7 @@ mod tests {
         let was = rt.state.queue.items.clone();
         click(&mut rt, "queue-speak-2");
         let s = &rt.state;
-        assert_eq!((s.screen, s.speak.text.text.as_str()), (Screen::Speak, "A text that could not be made."));
+        assert_eq!((s.screen, s.speak.text.edit.text.as_str()), (Screen::Speak, "A text that could not be made."));
         assert_eq!((s.speak.model.as_str(), speak::language(s).as_str()), ("voxcpm", "pl"));
         assert_eq!((s.speak.speed, s.speak.quality), (1.2, crate::engine::protocol::Quality::Fast));
         assert_eq!(s.queue.items, was);
@@ -2916,7 +3062,7 @@ mod tests {
             let mut rt = drawn(|s| {
                 scene_mixed(s);
                 s.queue.items[5].params = params.clone();
-                licence::demo(s, true, true);
+                license::demo(s, true, true);
             });
             assert_eq!(label(&rt, "queue-model-6"), chip("HolosTTS".to_owned()), "{model}");
             click(&mut rt, "queue-model-6");
@@ -3069,10 +3215,10 @@ mod tests {
         let rt = drawn(scene_both_modes);
         assert_eq!(keys(&rt, "queue-item-"), ["100", "1"]);
         assert_eq!(keys(&rt, "queue-personal"), ["100"]);
-        assert!(says(&rt, &t("licence.personal_only")));
+        assert!(says(&rt, &t("license.personal_only")));
         let personal = drawn(|s| {
             scene_both_modes(s);
-            licence::demo(s, true, false);
+            license::demo(s, true, false);
         });
         assert_eq!(keys(&personal, "queue-personal").len(), 0);
     }
@@ -3232,7 +3378,7 @@ mod tests {
         assert!(read.0.starts_with("Chapter 4 of 9 · "), "{}", read.0);
         assert!(said(5).starts_with(&format!("{} · {}", read.0, read.1.unwrap())), "{}", said(5));
         assert!(said(4).starts_with(&t("book.status_paused")), "{}", said(4));
-        assert!(said(3).starts_with(&t("book.status_cancelled")), "{}", said(3));
+        assert!(said(3).starts_with(&t("book.status_canceled")), "{}", said(3));
         assert_eq!(said(2), "There is not enough free space on the disk to go on with this book.");
     }
 
@@ -3266,7 +3412,7 @@ mod tests {
         let mut rt = drawn(scene_books_commercial);
         click(&mut rt, "queue-book-resume-4");
         assert_eq!(rt.state.queue.get(4).unwrap().status, Status::Paused);
-        let why = t("licence.why_made");
+        let why = t("license.why_made");
         assert!(rt.elements().iter().any(|e| e.text.as_deref().is_some_and(|said| said.ends_with(&why))));
         rt.state.shell.asked = Some(Vec::new());
         click(&mut rt, "queue-remove-4");
@@ -3344,6 +3490,92 @@ mod tests {
     }
 
     #[test]
+    fn finished_items_are_under_the_day_they_ended_the_newest_first() {
+        let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        let mut rt = drawn(scene_days);
+        rt.set_viewport((1040.0, 2_000.0), 1.0);
+        rt.frame(0.1);
+        let ids = |s: &AppState| -> Vec<u64> { s.queue.items.iter().map(|i| i.id).collect() };
+        let [.., old, last_year, week, a, b, c, d] = ids(&rt.state)[..] else { panic!() };
+        let day = |days: u64| Line::Day(Some(noon(days).date_naive()));
+        let item = Line::Item;
+        let want = [
+            vec![Line::Finished, day(0), item(d), item(c), day(1), item(b), item(a), day(9), item(week)],
+            vec![day(400), item(last_year), Line::Day(None), item(old)],
+        ]
+        .concat();
+        assert!(lines(&rt.state).ends_with(&want));
+        let headings: Vec<String> =
+            rt.elements().into_iter().filter(|e| e.role == "heading").filter_map(|e| e.text).collect();
+        let at = headings.iter().position(|said| *said == t("queue.finished")).expect("a heading");
+        assert_eq!(headings[at + 1..at + 3], ["Today", "Yesterday"]);
+        assert_eq!((headings.len(), headings.last().unwrap().as_str()), (at + 6, "Earlier"));
+
+        rt.state.queue.retry(c);
+        rt.state.queue.started(c);
+        assert_eq!(rt.state.queue.get(c).unwrap().ended, None);
+        rt.state.queue.failed(c, "no".into());
+        let shown: Vec<Line> = lines(&rt.state).into_iter().skip_while(|line| *line != Line::Finished).collect();
+        assert!(rt.state.queue.get(c).unwrap().ended.is_some() && shown.contains(&item(c)));
+        rt.state.queue.clear_finished();
+        assert!(!lines(&rt.state).iter().any(|line| matches!(line, Line::Finished | Line::Day(_))));
+    }
+
+    #[test]
+    fn a_day_is_named_by_how_far_it_is_from_today() {
+        let on = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let said = |lang, day, today| {
+            crate::i18n::set_for_thread(lang);
+            day_name(day, today)
+        };
+        let (eve, new_year) = (on(2026, 12, 31), on(2027, 1, 1));
+        assert_eq!(said(Lang::En, Some(eve), eve), "Today");
+        assert_eq!(said(Lang::En, Some(eve), new_year), "Yesterday");
+        assert_eq!(said(Lang::En, Some(eve), on(2027, 1, 2)), "31 December 2026");
+        assert_eq!(said(Lang::En, Some(new_year), on(2027, 3, 9)), "1 January");
+        assert_eq!(said(Lang::Uk, Some(eve), on(2027, 3, 9)), "31 грудня 2026 р.");
+        assert_eq!(said(Lang::Ja, Some(eve), on(2027, 3, 9)), "2026年12月31日");
+        assert_eq!(said(Lang::Fr, Some(new_year), on(2027, 3, 9)), "1er janvier");
+        assert_eq!(said(Lang::En, None, eve), "Earlier");
+        for lang in Lang::ALL {
+            crate::i18n::set_for_thread(lang);
+            assert_eq!(t("common.months").split('|').count(), 12, "{}", lang.code());
+        }
+        crate::i18n::set_for_thread(Lang::En);
+    }
+
+    #[test]
+    fn a_row_has_the_beginning_of_a_long_text_on_one_line() {
+        let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        let mut rt = drawn(|s| {
+            scene_long_text(s);
+            let said = s.queue.items[0].text.clone();
+            for (kind, status) in
+                [(Kind::Book, Status::Paused), (Kind::Dub, Status::Done), (Kind::Design, Status::Failed)]
+            {
+                let id = s.queue.add(New { kind, ..demo_new(&said, "Sage", "en", "auto") }, 0.0);
+                s.queue.change(id, |item| item.status = status);
+            }
+            s.api.line = vec![demo_job("queue-1", "tts.generate", &said, 9.0, LineState::Waiting)];
+        });
+        rt.set_viewport((1040.0, 2_000.0), 1.0);
+        rt.frame(0.1);
+        let of = |rt: &Runtime<AppState>, key: &str| -> Vec<_> {
+            rt.elements().into_iter().filter(|e| e.key.as_deref() == Some(key)).collect()
+        };
+        let names = of(&rt, "queue-name");
+        assert_eq!(names.len(), 10);
+        for name in names {
+            let said = name.text.unwrap();
+            assert!(said.starts_with("The old lighthouse") && said.ends_with('…') && !said.contains('\n'), "{said}");
+            assert!(name.rect[3] < 24.0, "{:?}", name.rect);
+        }
+        click(&mut rt, "queue-text-1");
+        let whole = rt.state.queue.items[0].text.clone();
+        assert!(says(&rt, &whole) && of(&rt, "queue-name").len() == 9);
+    }
+
+    #[test]
     fn a_job_that_waits_for_a_graphics_card_says_what_is_known_of_the_wait() {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         let mut rt = drawn(|s| {
@@ -3357,12 +3589,12 @@ mod tests {
         assert!(says(&rt, 1, &waits("about 12\u{a0}min")));
         assert!(says(&rt, 2, WAITING) && says(&rt, 3, WAITING));
         assert!(says(&rt, 4, &waits("usually about 12\u{a0}min")));
-        assert!(says(&rt, 5, &waits("how long is not known")));
+        assert!(says(&rt, 5, WAITING));
         assert!(says(&rt, 6, "Making · about 4\u{a0}min left"));
         rt.update(|s, _| s.queue.away_mut(1, |away| away.held = Some(HELD.into())));
-        rt.update(|s, _| s.queue.away_mut(2, |away| away.cancelling = true));
+        rt.update(|s, _| s.queue.away_mut(2, |away| away.canceling = true));
         rt.frame(0.1);
-        assert!(says(&rt, 1, HELD) && says(&rt, 2, "Cancelling"));
+        assert!(says(&rt, 1, HELD) && says(&rt, 2, "Canceling"));
     }
 
     #[test]
@@ -3386,7 +3618,7 @@ mod tests {
     #[test]
     fn a_held_item_says_why_and_has_only_cancel() {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
-        let why = "The licence is in use on another computer.";
+        let why = "The license is in use on another computer.";
         let rt = drawn(|s| {
             scene_empty(s);
             of_phase(s, Phase::Making, |away| away.held = Some(why.into()));
@@ -3412,11 +3644,11 @@ mod tests {
         assert_eq!((keys(&rt, "queue-remove-").len(), label(&rt, "queue-cloud-cancel-1")), (0, "Cancel".into()));
         click(&mut rt, "queue-cloud-cancel-1");
         let item = rt.state.queue.get(1).unwrap();
-        assert!(item.away.as_ref().unwrap().cancelling && item.status == Status::Running);
+        assert!(item.away.as_ref().unwrap().canceling && item.status == Status::Running);
     }
 
     #[test]
-    fn an_item_whose_parts_are_joined_says_so_and_cannot_be_cancelled() {
+    fn an_item_whose_parts_are_joined_says_so_and_cannot_be_canceled() {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         let why = "The result cannot be saved. Check the free disk space.";
         for (held, said, removes) in [(None, "Putting it together", 0), (Some(why.to_owned()), why, 1)] {
@@ -3489,7 +3721,7 @@ mod tests {
     }
 
     #[test]
-    fn a_grey_button_of_a_trained_voice_says_why() {
+    fn a_gray_button_of_a_trained_voice_says_why() {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         type Change = fn(&mut AppState);
         let starts: Change = |s| s.shell.set_engine(shell::EngineStatus::Starting { since: 0.0 });
@@ -3636,28 +3868,28 @@ mod tests {
     }
 
     #[test]
-    fn an_item_that_is_being_cancelled_says_so_and_is_not_cancelled_twice() {
+    fn an_item_that_is_being_canceled_says_so_and_is_not_canceled_twice() {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         let rt = drawn(|s| {
             scene_empty(s);
-            of_phase(s, Phase::Making, |away| away.cancelling = true);
-            of_phase(s, Phase::Making, |away| (away.cancelling, away.held) = (true, Some(HELD.into())));
+            of_phase(s, Phase::Making, |away| away.canceling = true);
+            of_phase(s, Phase::Making, |away| (away.canceling, away.held) = (true, Some(HELD.into())));
         });
         let model = speak::model_label(&rt.state, "zonos");
-        assert!(row_says(&rt, 1, &format!("Sage · {model} · Cancelling")));
-        assert!(row_says(&rt, 2, &format!("Sage · {model} · Cancelling · {HELD}")));
+        assert!(row_says(&rt, 1, &format!("Sage · {model} · Canceling")));
+        assert!(row_says(&rt, 2, &format!("Sage · {model} · Canceling · {HELD}")));
         assert_eq!((cloud_keys(&rt, 1), cloud_keys(&rt, 2)), (vec!["credits".into()], vec!["credits".into()]));
     }
 
     #[test]
-    fn a_job_the_app_gives_up_says_why_and_not_that_it_is_cancelled() {
+    fn a_job_the_app_gives_up_says_why_and_not_that_it_is_canceled() {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         let why = "The result arrived damaged.";
         for (held, more) in [(None, String::new()), (Some(HELD.to_owned()), format!(" · {HELD}"))] {
             let rt = drawn(|s| {
                 scene_empty(s);
                 of_phase(s, Phase::Making, |away| {
-                    (away.cancelling, away.fault, away.held) = (true, Some(why.into()), held);
+                    (away.canceling, away.fault, away.held) = (true, Some(why.into()), held);
                 });
             });
             let said = format!("Sage · {} · {why}{more}", speak::model_label(&rt.state, "zonos"));
@@ -3674,7 +3906,7 @@ mod tests {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         let rt = drawn(|s| {
             scene_cloud(s);
-            licence::demo(s, true, false);
+            license::demo(s, true, false);
         });
         assert!(!cloud::usable(&rt.state) && says(&rt, "In the cloud"));
         assert_eq!(cloud_keys(&rt, 1), ["credits", "cancel"]);
@@ -3752,7 +3984,7 @@ mod tests {
         let ended = |status: Status, returned: u32, error: Option<&str>| {
             drawn(|s| {
                 scene_empty(s);
-                let id = of_phase(s, Phase::Making, |away| (away.returned, away.cancelling) = (returned, true));
+                let id = of_phase(s, Phase::Making, |away| (away.returned, away.canceling) = (returned, true));
                 s.queue.change(id, |i| (i.status, i.error) = (status, error.map(str::to_owned)));
             })
         };
@@ -3796,7 +4028,7 @@ mod tests {
         let of_book = |status: Status| {
             drawn(move |s| {
                 scene_empty(s);
-                licence::demo(s, true, false);
+                license::demo(s, true, false);
                 let id = demo_cloud(s, Kind::Book, Phase::Making, |_| ());
                 let path = Some(std::env::temp_dir());
                 s.queue.change(id, |i| (i.status, i.path, i.duration_s) = (status, path, 151.0));
@@ -3857,7 +4089,7 @@ mod tests {
     }
 
     #[test]
-    fn a_book_of_another_licence_is_removed_after_the_question_and_not_cancelled() {
+    fn a_book_of_another_license_is_removed_after_the_question_and_not_canceled() {
         let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
         let mut rt = drawn(|s| {
             scene_book_foreign(s);
@@ -3868,7 +4100,7 @@ mod tests {
         click(&mut rt, "queue-remove-1");
         let lost = t("cloud.chapters_lost");
         assert!(rt.elements().iter().any(|e| e.text.as_ref() == Some(&lost)));
-        rt.update(|s, _| licence::demo_replaced(s, "before"));
+        rt.update(|s, _| license::demo_replaced(s, "before"));
         rt.frame(0.1);
         rt.frame(0.1);
         assert_eq!((keys(&rt, "queue-cloud-cancel-"), keys(&rt, "queue-remove-").len()), (vec!["1".to_owned()], 0));

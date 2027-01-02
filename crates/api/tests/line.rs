@@ -325,6 +325,18 @@ async fn only_methods_that_start_a_job_wait() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn no_method_on_the_parts_of_a_result_reaches_the_engine() {
+    let rig = Rig::new().await;
+    for method in ["parts.open", "parts.make", "parts.note", "parts.delete_take", "parts.play", "parts.save"] {
+        let params = json!({ "path": "/o/a.wav", "sha256": "a1" });
+        for (status, said) in [rig.rpc(method, params.clone()).await, rig.queue(method, params).await] {
+            assert_eq!((status, &said["code"]), (StatusCode::NOT_FOUND, &json!("not_found")), "{method}: {said}");
+        }
+        assert_eq!(rig.asked(method).await, Vec::<Value>::new(), "{method}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_refusal_that_time_solves_is_waited_out_and_no_other() {
     let rig = Rig::new().await;
     let mut events = rig.hub.subscribe();
@@ -361,7 +373,7 @@ async fn a_refusal_that_time_solves_is_waited_out_and_no_other() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_is_cancelled_by_its_id_in_every_state() {
+async fn a_job_is_canceled_by_its_id_in_every_state() {
     let rig = Rig::new().await;
     let mut events = rig.hub.subscribe();
     rig.runs("One.").await;
@@ -581,7 +593,7 @@ async fn a_book_and_a_training_that_began_are_not_sent_again() {
         rig.until_saved(&[vec![format!("{id}+")], others.clone()].concat()).await;
         rig.stop_engine().await;
         let seen = until(&mut events, "queue.error", Some(id)).await;
-        assert_eq!(names(&seen, id), ["queue.error"], "not cancelled: it is paused");
+        assert_eq!(names(&seen, id), ["queue.error"], "not canceled: it is paused");
         assert_eq!(rig.ids(), others);
         rig.start_engine().await;
     }
@@ -661,7 +673,7 @@ async fn the_line_outlives_the_program() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_cancelled_job_does_not_come_back() {
+async fn a_canceled_job_does_not_come_back() {
     let rig = Rig::kept(Arc::new(tempfile::tempdir().unwrap())).await;
     rig.runs("One.").await;
     let a = rig.waits("deaf").await;
@@ -1324,12 +1336,12 @@ async fn speech_and_transcription_take_their_turn_in_the_line() {
     rig.hub.set_other_queue(None, false);
     let running = speech().timeout(Duration::from_millis(500)).send().await;
     assert!(running.is_err());
-    rig.until_line("the cancelled speech", <[_]>::is_empty).await;
+    rig.until_line("the canceled speech", <[_]>::is_empty).await;
     assert_eq!(rig.asked("tts.cancel").await.len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_of_commercial_mode_waits_for_a_lost_licence_and_the_others_go_on() {
+async fn a_job_of_commercial_mode_waits_for_a_lost_license_and_the_others_go_on() {
     let rig = Rig::kept(Arc::new(tempfile::tempdir().unwrap())).await;
     let mut events = rig.hub.subscribe();
     rig.hub.set_line_mode(LineMode::Commercial);
@@ -1372,17 +1384,17 @@ async fn a_job_of_commercial_mode_waits_for_a_lost_licence_and_the_others_go_on(
     rig.start_engine().await;
     rig.hub.keep_line_in(&rig.cfg.data_dir);
     a_while().await;
-    assert!(rig.hub.line()[0].waits_for_licence && rig.asked("tts.generate").await.is_empty(), "after a restart too");
+    assert!(rig.hub.line()[0].waits_for_license && rig.asked("tts.generate").await.is_empty(), "after a restart too");
 
     let mut events = rig.hub.subscribe();
     rig.hub.set_line_mode(LineMode::Commercial);
     let seen = until(&mut events, "queue.started", Some(&paid)).await;
-    assert_eq!(seen[0].data, json!({ "ahead": 0 }), "it waits for nothing any more");
+    assert_eq!(seen[0].data, json!({ "ahead": 0 }), "it waits for nothing anymore");
     assert_eq!(rig.asked("tts.generate").await[0]["text"], "Paid.");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_job_that_waits_for_the_licence_can_be_taken_out_or_made_in_the_mode_the_user_chose() {
+async fn a_job_that_waits_for_the_license_can_be_taken_out_or_made_in_the_mode_the_user_chose() {
     let rig = Rig::new().await;
     let mut events = rig.hub.subscribe();
     rig.hub.set_line_mode(LineMode::Commercial);
@@ -1399,7 +1411,7 @@ async fn a_job_that_waits_for_the_licence_can_be_taken_out_or_made_in_the_mode_t
 }
 
 #[test]
-fn only_what_makes_speech_needs_the_licence() {
+fn only_what_makes_speech_needs_the_license() {
     for (method, params, needs) in [
         ("tts.generate", json!({}), true),
         ("book.start", json!({}), true),
@@ -1409,13 +1421,15 @@ fn only_what_makes_speech_needs_the_licence() {
         ("redub.render", json!({ "mode": "convert" }), true),
         ("redub.render", json!({ "mode": "subtitles" }), false),
         ("redub.tracks_voice", json!({}), true),
+        ("parts.make", json!({}), true),
+        ("parts.play", json!({}), false),
         ("redub.tracks", json!({}), false),
         ("redub.transcribe", json!({}), false),
         ("train.start", json!({}), false),
         ("book.cast", json!({}), false),
         ("video.export", json!({}), false),
     ] {
-        assert_eq!(mimvox_api::needs_licence(method, &params), needs, "{method} {params}");
+        assert_eq!(mimvox_api::needs_license(method, &params), needs, "{method} {params}");
     }
 }
 

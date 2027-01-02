@@ -151,7 +151,7 @@ sleep loop in which `book.cancel` and `book.delete` wait for a chapter that is b
 | Workers | `workerproc.WorkerClient`: one owner task per worker consumes a request queue, starts the process when needed (asyncio subprocess streams), writes one request `{"id","op",...}` and awaits its reply. A reader task resolves replies by `id` and turns `progress` lines into callbacks; at EOF it awaits the exit and fails every pending future, and the next request restarts the process. Timeouts are timers on the awaited reply. Worker side (`worker_kit.py`): stdin reader thread -> loop -> one op thread; idle unload / exit are `call_later` timers. |
 | Training | Applio steps are asyncio subprocesses; progress events come from their output lines; cancel = task cancellation + process-tree kill (`taskkill /T` on Windows, the process group elsewhere), awaited; pause = the line watcher stops the tree right after a checkpoint is on disk (or when a `call_later` patience timer fires). |
 | Paths | `pathcheck.py` asks the system about each path a request, a setting or the command line gives, before it is used. Setup loads the same file. |
-| Shutdown | `shutdown` / stdin EOF: requests in flight answer, Applio's tree is stopped (the run stays resumable), jobs are cancelled, workers get `quit` and their exits are awaited. |
+| Shutdown | `shutdown` / stdin EOF: requests in flight answer, Applio's tree is stopped (the run stays resumable), jobs are canceled, workers get `quit` and their exits are awaited. |
 
 **Why stdin is detached.** On Windows every anonymous pipe is a synchronous file object, and Windows serializes all I/O
 on such an object: while one thread waits in `ReadFile` on the pipe, any other request on that object waits until the
@@ -183,12 +183,12 @@ flowchart LR
 - **One engine per data folder.** Whoever starts an engine holds an OS lock on `<data>/engine.lock` (on Unix the
   engine inherits it; on Windows a job object ends the engine with its client), so the app and the server never
   drive two engines on the same voices.
-- **Endpoints.** `POST /rpc` runs any engine method, `GET /events` streams its events (Server-Sent Events, a
-  broadcast channel, no polling), `/files` uploads and downloads inside a few data folders only,
-  `POST /v1/audio/speech` and `POST /v1/audio/transcriptions` are OpenAI-compatible (they run `tts.generate` and
-  `redub.transcribe` and wait for the end event). `/openapi.json` is built from `crates/api/openapi/methods.json`,
-  which unit tests keep equal to the engine's methods and events; `/docs` serves a bundled interactive reference
-  (Scalar) from the binary.
+- **Endpoints.** `POST /rpc` runs any engine method but the `internal` ones (such as `parts.*`), `GET /events` streams
+  its events (Server-Sent Events, a broadcast channel, no polling), `/files` uploads and downloads inside a few data
+  folders only, `POST /v1/audio/speech` and `POST /v1/audio/transcriptions` are OpenAI-compatible (they run
+  `tts.generate` and `redub.transcribe` and wait for the end event). `/openapi.json` is built from
+  `crates/api/openapi/methods.json`, which unit tests keep equal to the engine's methods and events; `/docs` serves a
+  bundled interactive reference (Scalar) from the binary.
 - **Access.** Loopback by default; a token (`<data>/api/token`) is required off loopback, optional on it. Without a
   token, requests whose `Host`, `Origin` or `Sec-Fetch-Site` show a web page are refused.
 - **MCP.** `mimvox-mcp` keeps one `/events` stream open to follow jobs, turns their progress into MCP progress
@@ -216,7 +216,7 @@ flowchart LR
   (`workerproc.WorkerClient`); the network is Rust's.
 - **Access.** The receiver's address carries a random code that is the key of the connection (Noise, `NNpsk0`): without
   it the port gives no answer. A receiver works for one host at a time.
-- **Licence.** Other computers help only in Commercial mode; a second graphics card needs no licence. The host's engine
+- **License.** Other computers help only in Commercial mode; a second graphics card needs no license. The host's engine
   decides (`receivers.allowed`), and the receiver obeys what the host says of each block.
 - **Two networks.** Where the port is not reachable, a small server, the meeting point, tells both sides the other's
   outside address, and they connect directly through their routers. It gets no text, clip or speech, and nothing goes
@@ -243,7 +243,7 @@ SynthParams(out_path, temperature=0.8, quality="best", duration_factor=1.0, firs
 ```
 
 - `reference` is the voice's `reference.wav`; the WAV may have any sample rate. RVC, 44.1 kHz resampling, pauses and
-  Redub slot fitting happen afterwards, the same for every backend.
+  Redub slot fitting happen afterward, the same for every backend.
 - Redub slot fitting (`redub/render.py`, `timing: "keep"`): `segment_factor` picks `duration_factor` before synthesis
   from the user's pace (`1 / speed`): a clip first uses the silence after its slot, then the factor goes down to
   `FIT_FLOOR` (0.85; never below the user's own pace either); `timing: "natural"` uses the user's pace alone
@@ -284,7 +284,7 @@ SynthParams(out_path, temperature=0.8, quality="best", duration_factor=1.0, firs
 1. The app sends `tts.generate` with the voice, the text, its language and the sliders.
 2. The engine splits the text into segments (the first sentence alone, then growing groups of sentences) and sends each
    to the OmniVoice worker, which spells out numbers and abbreviations for the language, clones the voice from its
-   reference clip and synthesises (32 steps; 16 for the first segment and for *fast*; *Expressiveness* sets the sampling
+   reference clip and synthesizes (32 steps; 16 for the first segment and for *fast*; *Expressiveness* sets the sampling
    temperatures, *Speed* OmniVoice's speed).
 3. If the voice has a trained RVC model, the engine sends each segment to the RVC worker, which converts it (rmvpe,
    index rate from *Voice match*, capped at 0.3 for a language the voice was not recorded in, protect 0.33, pitch 0).
@@ -304,7 +304,7 @@ loading or paused, puts the item back to waiting; one that still loads after hal
 not fit in memory (`no_memory`), the item fails and the next one starts. When other items wait and all of them need the
 same model, the item goes back too and the queue pauses with the reason; the pause ends on Resume, or when that item is
 removed or gets another model. An item notes whether it was added in Commercial mode. When that mode is lost, not
-switched off (`licence::is_lost`, kept as the file `lost` in `<data>/licence`), `queue::waits_for_licence` is true for
+switched off (`license::is_lost`, kept as the file `lost` in `<data>/licence`), `queue::waits_for_license` is true for
 such an item and the queue goes past it to the next one; the API's queue does the same for its jobs (`LineMode::Lost`).
 **Open in Speak** (`speak::load_item`) puts an item's text and settings back into Speak. What depends on the voice (the
 voice, its language, the accent and exact stress) waits there until the engine has listed the voices. The player follows
@@ -338,15 +338,20 @@ what its screen notes on it (`about`), and its result. A kind of such jobs gives
 begin and cancel one, how much is left, and what its row shows. Its screen adds a job with `jobs::add` and reports the
 end with `jobs::end`, `jobs::fail` or `jobs::not_made`; the queue does the order, the file, restarts and the tab. The
 Edit tab's jobs (`redub/turn.rs`, kind `dub`) are made this way. A transcript waits for the user in its item's `about`.
-So are the takes of Design (`design/turn.rs`, kind `design`), the search for speakers (`book/search.rs`, kind `cast`)
-and the voices of a book's roles (`book/samples.rs`, kind `role`). The chapters of a search are in a file in
-`<data>/queue-books/`, as those of a book. What a search or a voice brings goes to its book's draft, open or not.
+So are the takes of Design (`design/turn.rs`, kind `design`), the search for speakers (`book/search.rs`, kind `cast`),
+the voices of a book's roles (`book/samples.rs`, kind `role`) and new takes of parts of a result (`parts/turn.rs`, kind
+`takes`). The chapters of a search are in a file in `<data>/queue-books/`, as those of a book. What a search or a voice
+brings goes to its book's draft, open or not.
 
 When the engine stops by itself, such a job goes back to its place and is made again. When the app was closed, or crashed,
 nothing begins unasked: reading the file (`queue/store.rs`) turns a job that was `running`, or waited to be made again,
 into a `paused` one. A paused job that has no checkpoint to go on from is an interrupted one (`Item::is_interrupted`):
 its row has Try again, and like a paused book it lets the next item start. Texts, and books that the engine had not taken
-yet, begin again by themselves in both cases.
+yet, begin again by themselves in both cases. So does a `takes` item (`by_itself` of its `Maker`), unless the user had
+pressed Stop: it sends the parts that the app has not heard of once more, with the same ids, and the engine answers
+those it already has instead of making them twice. When only the engine stopped, the app also asks for these answers
+(`parts.open`), without waiting for them. An item that began three times in a row without a part waits for them before
+it fails.
 
 A kind whose jobs can stop and go on gives its `Maker` a `Pauses`: how to pause, the method that goes on from the
 checkpoint, what forbids it now, and how to discard what is kept. `QueueState::job_paused` frees the slot, and
@@ -354,6 +359,31 @@ checkpoint, what forbids it now, and how to discard what is kept. `QueueState::j
 engine's stop cut off before it had a checkpoint begins again. Voice trainings (`train/turn.rs`, kind `train`) work this
 way. The engine's list of voices says which trainings are paused, so one that another program paused or discarded gets
 or loses its row there.
+
+## Parts of a saved result
+
+A part is one segment of a Speak result, with the text the user wrote for it. The user can change its text, have new
+takes of it made, choose one, and save the chosen takes of all parts as a new result. The first result never changes.
+
+- **The engine keeps what belongs to a result** in `<data>/takes/<result>/`: the edits, the new takes and the choice.
+  `parts.py` has the requests (`parts.*`, for the app only) and the job `parts.make`, which uses the one job slot and
+  speaks a part with the voice and the settings of the result. A request names the result by its path and SHA-256, so
+  nothing is done to another file that got the name.
+- **A new result** (`parts.save`) is cut and joined, not spoken: `joined.py` has its sound, its sidecar and which
+  license each part has. The state notes the new file before it gets its name, so a save that was cut off is ended or
+  undone later.
+- **`naming.py` gives every result its name**, those of Speak and Redub too: a file is made under a temporary name, and
+  the rename never replaces another result. One lock covers the names in `outputs/`; a request for parts takes the lock
+  of its result before it.
+- **The app** (`crates/desktop/src/ui/parts.rs`) shows the parts in the place of Speak's text; `textbox.rs` is the text
+  box of both. Under `parts/`, `view.rs` draws the list, `takes.rs` the takes of the open part, `again.rs` puts a task
+  into the queue and `turn.rs` runs it, `playing.rs` plays takes and `save.rs` saves. What a task has still to make is
+  locked (`lock.rs`), and when a result is gone, `lost.rs` drops all that the app has of it.
+- **A change shows at once and is sent after** (`parts/outbox.rs`): one request at a time for each result, in the order
+  of the user's actions, and again later when the engine could not store it. What has no answer when the app ends waits
+  in `<data>/parts-unsent.json` for its next start (`outbox/unsent.rs`).
+
+Details: [the engine protocol](protocol/06-results.md#partsopen-a-saved-speak-result-as-parts).
 
 ## Speech model: OmniVoice
 
@@ -383,7 +413,7 @@ the speaker, about four times faster and needs less than half the memory
 
 `voices.reference_from_media` (a job) and `media.combine` (Record's multi-file import, a request) share one per-file
 pipeline in `dataset/media_ref.py`: decode to mono 44.1 kHz on the IO pool, optionally keep only the **vocals**, then
-trim, shorten pauses and normalise on the IO pool. The vocals come from the speech worker's `separate_vocals` op:
+trim, shorten pauses and normalize on the IO pool. The vocals come from the speech worker's `separate_vocals` op:
 Mel-Band RoFormer (`mel_roformer.py`, with Kimberley Jensen's weights that setup puts in
 `runtime/models/mel-band-roformer`; the engine never downloads them). The decoded file goes to the worker as an `.npy` under
 `<data>/tmp`, the worker runs the model over 8 s segments that overlap by 1 s and are cross-faded (memory does not
@@ -391,7 +421,7 @@ grow with the length; cancel is checked per segment; progress per segment), and 
 
 - `remove_music` decides per file: `true` (every file), `false`, or `"auto"` (a video file whose SNR is under 35 dB,
   when the engine runs on CUDA and no training holds the GPU). The app sends the Voices checkbox (remembered in
-  `settings.json`, ticked by default on CUDA); Record sends the remembered choice or nothing.
+  `settings.json`, selected by default on CUDA); Record sends the remembered choice or nothing.
 - It never fails a job: without the weights, or when the worker fails, the files are used as decoded, and the done event
   says why (`music_removed`, `music_reason`).
 - On the GPU it is fast (45 s of audio in 1.5 s, 1.4 GB peak VRAM on an RTX 4070), so it fits next to OmniVoice and
@@ -411,7 +441,7 @@ grow with the length; cancel is checked per segment; progress per segment), and 
 ## Training path
 
 1. `train.start` picks the voice's dataset (`dataset/part<N>.wav`).
-2. The training driver runs the Applio steps in the Applio environment: **preprocess** (slice and normalise at 40 kHz),
+2. The training driver runs the Applio steps in the Applio environment: **preprocess** (slice and normalize at 40 kHz),
    **extract** (rmvpe pitch and ContentVec features), **train** (HiFi-GAN vocoder, pretrained start, batch 8 or
    16 on an Intel GPU, epochs chosen from the dataset length) and **index** (faiss retrieval index).
 3. Progress is reported with `train.progress` events (stage, epoch, percent, estimated time); `train.done` carries the
@@ -428,7 +458,7 @@ grow with the length; cancel is checked per segment; progress per segment), and 
    of all speech (`backends/even.py`), trimmed, faded and checked against the running pitch / pace (an outlier is made
    again once).
 3. Every segment is appended to the chapter's PCM file and recorded in `state.json`, so pause, cancel, an app that
-   closes or an engine that stops lose at most the segment being made. A finished chapter is levelled to -18 LUFS and
+   closes or an engine that stops lose at most the segment being made. A finished chapter is leveled to -18 LUFS and
    written as `<data>/outputs/books/<book>/<NN> - <title>.<ext>`; an M4B with chapter marks can follow.
 
 ## Data layout
@@ -446,14 +476,16 @@ The engine owns the data folder; the app reads only the files the engine names. 
 <data>/voices/<voice_id>/rvc/model.index
 <data>/outputs/<timestamp>.<ext>             generated speech and redubs, one file each in the chosen format
 <data>/outputs/books/<book>/<NN> - <title>.<ext>  audiobook chapters (+ <book>.m4b)
+<data>/takes/<result>/                       edits and new takes of a Speak result's parts: state.json, take-<id>.wav
 <data>/books/<id>/                           an audiobook's project: book.json, state.json, work/ (the chapter in progress), stats/,
                                              segments/<NNN>.json (each finished chapter's text and timing, for subtitles)
 <data>/queue.json                            the app's queue of texts, books and other jobs to make, written by the app
 <data>/queue-books/<id>-<time>.json          the chapters of a book or a search that waits in the queue, until it has them
+<data>/parts-unsent.json                     changes of parts that the engine has not answered, written by the app
 <data>/api/token, <data>/api/uploads/        the HTTP API's token and uploaded files
 <data>/engine.lock                           held by the app or mimvox-server while its engine runs
-<data>/tmp/                                  scratch (incl. tmp/play: playback WAVs of non-WAV results, tmp/separate-<job>:
-                                             the file being separated), safe to delete
+<data>/tmp/                                  scratch (incl. tmp/play: playback WAVs of non-WAV results and of parts,
+                                             tmp/separate-<job>: the file being separated), safe to delete
 ```
 
 The runtime (the two Python environments, the Applio checkout, the models) is created by setup under `runtime/` and

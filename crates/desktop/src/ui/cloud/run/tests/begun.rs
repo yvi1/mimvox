@@ -172,12 +172,12 @@ fn a_book_that_is_busy_gets_its_chapter_later() {
 }
 
 #[test]
-fn a_cancelled_job_leaves_the_chapters_that_came_in_the_book() {
+fn a_canceled_job_leaves_the_chapters_that_came_in_the_book() {
     let (mut t, id) = started("cancel", 5);
     hears(&mut t, with(State::Making, 2, &[0]));
     takes(&mut t, 1, 5);
     cancel(&mut t.s, id);
-    t.fake.views.borrow_mut().push_back(Ok(ended(State::Cancelled, 3, &[2])));
+    t.fake.views.borrow_mut().push_back(Ok(ended(State::Canceled, 3, &[2])));
     t.run(At::Word(id));
     t.steps();
     assert_eq!(t.item(id).status, Status::Running, "the second one is not in yet");
@@ -240,11 +240,11 @@ fn a_chapter_that_was_damaged_here_is_fetched_again_before_it_goes_in() {
 }
 
 #[test]
-fn chapters_go_into_the_book_under_another_licence_too() {
+fn chapters_go_into_the_book_under_another_license_too() {
     let (mut t, id) = started("licence", 2);
     engine(&mut t, false);
     hears(&mut t, with(State::Making, 2, &[0]));
-    t.s.queue.away_mut(id, |away| away.licence = Some("before".into()));
+    t.s.queue.away_mut(id, |away| away.license = Some("before".into()));
     engine(&mut t, true);
     takes(&mut t, 1, 2);
     assert_eq!(has(&t, id).taken, ["out-0000.mp3"]);
@@ -307,7 +307,7 @@ fn the_row_counts_the_chapters_left_out_down_and_says_when_the_file_fails() {
     read(&mut t, "another", 0);
     assert_eq!(left(&t, id), 2);
     read(&mut t, "book-1", 1);
-    assert!(row(&t, id).ends_with("The M4B is made when the ticked chapters are read."), "{}", row(&t, id));
+    assert!(row(&t, id).ends_with("The M4B is made when the selected chapters are read."), "{}", row(&t, id));
     ends(&mut t, "book.paused", json!({ "id": "book-1", "chapters": 6, "chapters_done": 4 }));
     assert_eq!(left(&t, id), 2);
     read(&mut t, "book-1", 2);
@@ -380,7 +380,7 @@ fn a_file_that_is_not_made_is_said_in_the_row_until_it_is_made() {
         let mut t = t.restarted();
         assert!(
             row(&t, id).ends_with(NOT_MADE) && asked(&t, "book.resume").is_empty(),
-            "{at}: it is not tried for ever"
+            "{at}: it is not tried forever"
         );
         ends(&mut t, "book.done", json!({ "id": "book-1", "m4b": "/x.m4b", "m4b_requested": true }));
         assert!(!row(&t, id).contains("M4B"), "{at}");
@@ -425,7 +425,7 @@ fn a_book_with_chapters_still_to_read_promises_its_one_file_for_later() {
     let (mut t, id) = started("m4b-left", 1);
     hears(&mut t, with(State::Done, 2, &[0]));
     says(&mut t, Ok(book(3, 5, true)), "book.take");
-    let later = "The M4B is made when the ticked chapters are read.";
+    let later = "The M4B is made when the selected chapters are read.";
     assert!(row(&t, id).ends_with(later), "{}", row(&t, id));
     let mut t = t.restarted();
     assert!(row(&t, id).ends_with(later) && asked(&t, "book.get").is_empty());
@@ -480,7 +480,7 @@ fn a_removed_row_leaves_the_chapters_that_did_not_get_into_the_book_in_a_folder(
     let (mut t, id) = started("removed", 2);
     engine(&mut t, false);
     hears(&mut t, with(State::Making, 2, &[0]));
-    t.s.queue.away_mut(id, |away| away.licence = Some("before".into()));
+    t.s.queue.away_mut(id, |away| away.license = Some("before".into()));
     t.settle();
     super::super::super::discard(&mut t.s, id);
     t.settle();
@@ -504,7 +504,7 @@ fn all_but_one(name: &str) -> (Stage, u64) {
     (t, id)
 }
 
-const ONE_MISSING: &str = "Chapter 113 did not get into the book. The M4B is made when the ticked chapters are read, \
+const ONE_MISSING: &str = "Chapter 113 did not get into the book. The M4B is made when the selected chapters are read, \
                            here or in the cloud. To make it, open the book and press “Read the book”.";
 
 fn makes_nothing(t: &mut Stage) {
@@ -531,10 +531,10 @@ fn a_removed_row_says_which_chapter_the_book_lacks_for_its_one_file() {
 }
 
 #[test]
-fn a_cancelled_job_says_which_chapter_the_book_lacks_for_its_one_file() {
+fn a_canceled_job_says_which_chapter_the_book_lacks_for_its_one_file() {
     let (mut t, id) = all_but_one("m4b-cancel");
     cancel(&mut t.s, id);
-    t.fake.views.borrow_mut().push_back(Ok(ended(State::Cancelled, 3, &[])));
+    t.fake.views.borrow_mut().push_back(Ok(ended(State::Canceled, 3, &[])));
     t.run(At::Word(id));
     t.steps();
     assert_eq!(t.item(id).status, Status::Stopped);
@@ -553,7 +553,7 @@ fn a_cancelled_job_says_which_chapter_the_book_lacks_for_its_one_file() {
 fn a_missing_chapter_that_is_read_here_is_not_named_when_the_file_then_fails() {
     let (mut t, id) = all_but_one("m4b-read-here");
     cancel(&mut t.s, id);
-    t.fake.views.borrow_mut().push_back(Ok(ended(State::Cancelled, 3, &[])));
+    t.fake.views.borrow_mut().push_back(Ok(ended(State::Canceled, 3, &[])));
     t.run(At::Word(id));
     t.steps();
     ends(&mut t, "book.chapter", json!({ "id": "book-1", "chapters_left": 0 }));

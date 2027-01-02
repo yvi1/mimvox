@@ -10,8 +10,8 @@ use crate::state::AppState;
 use crate::ui::away::shelf::Shelf;
 use crate::ui::away::{self, fetch};
 use crate::ui::queue::{self, Away, Item, Kind, Phase};
-use crate::ui::{history, licence, redub, trash};
-use mimvox_licence::cloud::{Made, State, wav_ms};
+use crate::ui::{history, license, redub, trash};
+use mimvox_license::cloud::{Made, State, wav_ms};
 use serde_json::{Value, json};
 use std::io;
 use std::path::Path;
@@ -175,7 +175,7 @@ fn of_dub(names: &[&String], takes_less: bool) -> Option<DubFiles> {
 }
 
 enum Unplaced {
-    /// A file that was fetched is not there any more, or is one of these, which are not whole.
+    /// A file that was fetched is not there anymore, or is one of these, which are not whole.
     Missing(Vec<String>),
     Failed(io::Error),
     /// No file here can be used.
@@ -206,7 +206,7 @@ impl Placing {
             is_dub: item.kind == Kind::Dub,
             voice: (item.voice_id.clone(), item.voice.clone()),
             source: text.unwrap_or(&item.text).to_owned(),
-            label: licence::label(s),
+            label: license::label(s),
             takes_less,
         })
     }
@@ -247,7 +247,7 @@ impl Placing {
     }
 }
 
-/// The server has no results any more: `why` is what the item says when nothing of it is here.
+/// The server has no results anymore: `why` is what the item says when nothing of it is here.
 pub(super) fn gone(s: &mut AppState, id: u64, why: String) {
     let Some(item) = s.queue.get(id).cloned() else { return };
     let (Some(away), Some(known)) = (&item.away, known(s, id)) else { return };
@@ -384,12 +384,12 @@ fn has_kept(s: &mut AppState, id: u64, kept: Kept) {
             known.gone = Some(over.failed.unwrap_or_else(|| t("cloud.gone")));
             return note(s, id, |away| {
                 (away.phase, away.held) = (Phase::Joining, None);
-                (away.cancelling, away.fault) = (false, None);
+                (away.canceling, away.fault) = (false, None);
             });
         }
     }
     note(s, id, |away| {
-        (away.cancelling, away.fault) = (false, None);
+        (away.canceling, away.fault) = (false, None);
         // The server keeps what is not here.
         away.unreported &= over.reports && is_all_here;
     });

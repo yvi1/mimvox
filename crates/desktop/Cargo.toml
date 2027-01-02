@@ -1,6 +1,6 @@
 [package]
 name = "mimvox"
-version = "0.14.1"
+version = "0.15.0"
 edition = "2024"
 description = "Clone your own voice and speak any text with it"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -17,14 +17,14 @@ self-update = ["dep:cargo-packager-updater"]
 receivers = ["dep:mimvox-receivers"]
 # The Mac App Store build: `--no-default-features --features appstore`.
 appstore = ["mimvox-engine-client/appstore", "dep:mimvox-storekit", "mimvox-storekit/appstore"]
-licence-dev = ["mimvox-licence/licence-dev"]
+license-dev = ["mimvox-license/license-dev"]
 
 [dependencies]
 # Rune is pre-release: pinned to a dev revision. Bump deliberately.
 rune = { git = "https://github.com/anomalyco/rune", rev = "2c23e0a197e7024dfa247111e3a484e9d9e5d1bb", features = ["tooling"] }
 mimvox-engine-client.workspace = true
 mimvox-api.workspace = true
-mimvox-licence.workspace = true
+mimvox-license.workspace = true
 mimvox-receivers = { workspace = true, optional = true }
 # Serves the local HTTP API from inside the app (see src/ui/api.rs).
 tokio = { workspace = true, features = ["rt-multi-thread"] }
@@ -58,7 +58,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]
 # The seek strip, the player's knob in a small window of its own (see src/ui/seekstrip.rs).
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Diagnostics_Debug", "Win32_System_Threading", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Opens and shows files through NSWorkspace: the App Store build's sandbox does not let it start `open`.
@@ -73,7 +73,7 @@ libc = "0.2"
 zbus = "5.19"
 
 [dev-dependencies]
-mimvox-licence = { workspace = true, features = ["sign"] }
+mimvox-license = { workspace = true, features = ["sign"] }
 axum = "0.8.9"
 tempfile = "3"
 tokio = { workspace = true, features = ["net", "time"] }

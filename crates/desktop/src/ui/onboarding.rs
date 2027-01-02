@@ -708,7 +708,7 @@ fn step(p: &Palette, n: u32, title: &str, sub: &str) -> El {
 
 /// The App Store build's data folder is its container.
 fn choice_of_folder(p: &Palette, o: &OnboardingState) -> Vec<El> {
-    if crate::flavour::APP_STORE {
+    if crate::flavor::APP_STORE {
         return Vec::new();
     }
     let field = kit::field(p, &o.location, &t("onboarding.location_placeholder"), |s: &mut AppState| {
@@ -904,7 +904,7 @@ pub(super) fn base(s: &mut AppState) {
         setup_started: false,
         ..OnboardingState::default()
     };
-    let loc = "/home/me/.local/share/mimvox".to_string();
+    let loc = super::relocate::DEMO_DATA.to_string();
     s.onboarding.location = TextEdit::new(loc.clone());
     s.onboarding.free_asked = loc.clone();
     s.onboarding.free_space = Some((loc, Some(412_300_000_000)));
@@ -926,10 +926,11 @@ fn scene_welcome(s: &mut AppState) {
 }
 fn scene_setup_missing(s: &mut AppState) {
     base(s);
+    s.setup.cannot_run = vec!["zonos_small".into()];
 }
 
 fn scene_setup_with_cloud(s: &mut AppState) {
-    base(s);
+    scene_setup_missing(s);
     super::setuprun::demo_with_cloud(s);
 }
 

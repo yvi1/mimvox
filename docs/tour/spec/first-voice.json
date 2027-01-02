@@ -6,6 +6,9 @@
    "title": "Welcome and setup",
    "scene": "onboarding-welcome",
    "about": "The first start: choose what this computer will do and which parts to install. The rest of the list, the install location and **Run setup** are further down the page.",
+   "ignore": [
+    "VoxCPM2"
+   ],
    "groups": [
     {
      "title": "Top right",
@@ -34,7 +37,7 @@
       },
       {
        "sel": "use-receiver",
-       "what": "For a second computer that makes speech for your main one. The main computer needs the commercial licence, this one does not.",
+       "what": "For a second computer that makes speech for your main one. The main computer needs the commercial license, this one does not.",
        "go": "first-start-helper"
       },
       {
@@ -62,13 +65,19 @@
       },
       {
        "sel": "components-all",
-       "what": "Ticks every part, about 70 GB in all. When everything is ticked, the button says **Only what is required** and keeps the speech engine and one voice-cloning model, about 13 GB with OmniVoice.",
+       "what": "Selects every part but ZONOS3-Small, up to 70 GB in all. When everything is selected, the button says **Only what is required** and keeps the speech engine and one voice-cloning model, 10 to 13 GB with OmniVoice.",
        "more": "install#parts"
       },
       {
        "sel": "component-speech",
        "name": "Speech engine",
-       "what": "Always installed, about 9.7 GB. It holds the engine and Whisper, which writes down speech.",
+       "what": "Always installed, 7 to 10 GB with an NVIDIA card. It holds the engine and Whisper, which writes down speech.",
+       "more": "install#voice-parts"
+      },
+      {
+       "sel": "component-none",
+       "name": "No voice model now",
+       "what": "For a computer where only the Mimvox cloud makes the speech, which needs a commercial license. Setup then installs just the speech engine, and this computer makes no speech until you install a model.",
        "more": "install#voice-parts"
       },
       {
@@ -80,13 +89,7 @@
       {
        "sel": "component-voxcpm",
        "name": "VoxCPM2",
-       "what": "Voice cloning in 30 languages, about 6.1 GB. Closest to your voice in other languages.",
-       "more": "install#voice-parts"
-      },
-      {
-       "sel": "component-chatterbox",
-       "name": "Chatterbox",
-       "what": "Voice cloning in 23 languages, about 3.9 GB. Take it on a computer with a 4 GB card or 8 GB of RAM. At least one model must stay ticked. The other parts follow further down.",
+       "what": "Voice cloning in 30 languages, about 6.1 GB. Closest to your voice in other languages. The other parts follow further down the page.",
        "go": "first-start-parts"
       }
      ]
@@ -98,7 +101,7 @@
    "area": "First start",
    "title": "More parts to install",
    "scene": "onboarding-setup.mid",
-   "about": "The middle of the welcome page: the picture shows the rest of the list of parts. Tick what you want; anything left out can be installed later.",
+   "about": "The middle of the welcome page: the picture shows the rest of the list of parts. Select what you want; anything left out can be installed later, if this computer can run it.",
    "ignore": [
     "language-pill"
    ],
@@ -106,6 +109,12 @@
     {
      "title": "What to install",
      "pins": [
+      {
+       "sel": "component-chatterbox",
+       "name": "Chatterbox",
+       "what": "Voice cloning in 23 languages, about 3.9 GB. Take it on a computer with a 4 GB card or 8 GB of RAM.",
+       "more": "install#voice-parts"
+      },
       {
        "sel": "=ZONOS3-Mini",
        "what": "Voice cloning in 43 languages, about 2.7 GB. Very fast, and it can whisper or shout.",
@@ -122,8 +131,14 @@
        "more": "install#voice-parts"
       },
       {
+       "sel": "component-zonos_small",
+       "name": "ZONOS3-Small",
+       "what": "Voice cloning in 70 languages, for a server: it needs Linux and a very large graphics card. It is grayed out where this computer cannot run it. The Mimvox cloud can.",
+       "more": "install#voice-parts"
+      },
+      {
        "sel": "=Voice training",
-       "what": "Trains a voice for a closer copy, about 5.3 GB. **Voice match** and Edit's **Convert voice** for trained voices need it too.",
+       "what": "Trains a voice for a closer copy, 5 to 10 GB. **Voice match** and Edit's **Convert voice** for trained voices need it too.",
        "more": "install#more-parts"
       },
       {
@@ -148,28 +163,24 @@
       },
       {
        "sel": "=Omnilingual ASR",
-       "what": "Writes down speech in 19 languages that Whisper gets wrong, such as Georgian, Burmese, Khmer and Lao. About 3.9 GB, not ticked at first.",
+       "what": "Writes down speech in 19 languages that Whisper gets wrong, such as Georgian, Burmese, Khmer and Lao. About 3.9 GB, not selected at first.",
        "more": "install#more-parts"
       },
       {
        "sel": "=Speech, music and effects",
-       "what": "Splits a recording in Edit into tracks: each speaker, the music and the other sounds. About 1.5 GB, not ticked at first.",
+       "what": "Splits a recording in Edit into tracks: each speaker, the music and the other sounds. About 1.5 GB, not selected at first.",
        "more": "install#more-parts"
       },
       {
        "sel": "=Better noise removal",
-       "what": "Cleaner recordings than the built-in noise removal gives. About 0.3 GB, not ticked at first. It needs a graphics card.",
+       "what": "Cleaner recordings than the built-in noise removal gives. About 0.3 GB, not selected at first. It needs a graphics card.",
        "more": "recording-quality#better-noise"
       },
       {
-       "sel": "=Ukrainian speech",
+       "sel": "component-ukrainian",
        "what": "Ukrainian with exact word stress in Speak, Book and Edit, about 1.5 GB.",
-       "more": "install#more-parts"
-      },
-      {
-       "sel": "=Character voices",
-       "what": "A book's men and women speak in their own voices, about 7.4 GB. It needs a graphics card with 10 GB, or a Mac.",
-       "more": "install#more-parts"
+       "more": "install#more-parts",
+       "name": "Ukrainian speech"
       }
      ]
     }
@@ -186,12 +197,23 @@
    "area": "First start",
    "title": "Install location and Run setup",
    "scene": "onboarding-setup.low",
-   "about": "The end of the welcome page: where Mimvox installs, and the button that starts the setup.",
+   "about": "The end of the welcome page: the last part, where Mimvox installs, and the button that starts the setup.",
    "ignore": [
     "language-pill",
     "checkbox"
    ],
    "groups": [
+    {
+     "title": "What to install",
+     "pins": [
+      {
+       "sel": "component-cast",
+       "name": "Character voices",
+       "what": "A book's men and women speak in their own voices, about 7.4 GB. It needs a graphics card with 10 GB, or a Mac.",
+       "more": "install#more-parts"
+      }
+     ]
+    },
     {
      "title": "Where to install",
      "pins": [
@@ -212,7 +234,7 @@
         "=This folder does not exist yet: setup creates it."
        ],
        "name": "Free space",
-       "what": "The free space on that drive. The line turns yellow when the parts you ticked need more. If the folder cannot be used, the reason stands here and **Run setup** is greyed out.",
+       "what": "The free space on that drive. The line turns yellow when the parts you selected need more. If the folder cannot be used, the reason stands here and **Run setup** is grayed out.",
        "more": "install#location"
       }
      ]
@@ -222,14 +244,14 @@
      "pins": [
       {
        "sel": "Run setup",
-       "what": "Downloads and installs the ticked parts into this folder. You can leave it running. What you leave out can be installed later.",
+       "what": "Downloads and installs the selected parts into this folder. You can leave it running. What you leave out can be installed later, if this computer can run it.",
        "go": "first-start-setup",
        "name": "Run setup"
       },
       {
        "sel": "big-Get started",
        "name": "Get started",
-       "what": "Greyed out until the setup has finished. Then it opens **Voice**, **Record**, where you make your first voice.",
+       "what": "Grayed out until the setup has finished. Then it opens **Voice**, **Record**, where you make your first voice.",
        "go": "first-start-ready"
       }
      ]
@@ -271,13 +293,13 @@
      "pins": [
       {
        "sel": "components-all",
-       "what": "Ticks every part in the list.",
+       "what": "Selects every part in the list.",
        "more": "helpers#set-up"
       },
       {
        "sel": "n~Voice-cloning models.*",
        "name": "Voice-cloning models",
-       "what": "Tick the model that you use on your main computer. At least one stays ticked. OmniVoice is not in the list, because Commercial mode does not allow it.",
+       "what": "Select the model that you use on your main computer. At least one stays selected. OmniVoice is not in the list, because Commercial mode does not allow it.",
        "more": "helpers#need"
       },
       {
@@ -301,7 +323,7 @@
    "area": "First start",
    "title": "Setup is running",
    "scene": "onboarding-setup-running",
-   "about": "Setup downloads and installs the parts you ticked. You can leave it running and come back.",
+   "about": "Setup downloads and installs the parts you selected. You can leave it running and come back.",
    "ignore": [
     "language-pill"
    ],
@@ -322,7 +344,7 @@
         "=Finishing"
        ],
        "name": "Steps",
-       "what": "Each part has its own step. A tick means that it is done.",
+       "what": "Each part has its own step. A check mark means that it is done.",
        "more": "install#setup"
       },
       {
@@ -385,7 +407,7 @@
       },
       {
        "sel": "big-Get started",
-       "what": "Greyed out until setup is finished.",
+       "what": "Grayed out until setup is finished.",
        "more": "install#setup"
       }
      ]
@@ -759,7 +781,7 @@
       },
       {
        "sel": "play",
-       "what": "Plays what you recorded for this part. Greyed out while the part has no recording.",
+       "what": "Plays what you recorded for this part. Grayed out while the part has no recording.",
        "more": "record#during"
       },
       {
@@ -795,7 +817,7 @@
       },
       {
        "sel": "cta",
-       "what": "Greyed out until there is enough. Then it says **Ready to train**, or **Ready to speak** after the Quick preset, and takes you there.",
+       "what": "Grayed out until there is enough. Then it says **Ready to train**, or **Ready to speak** after the Quick preset, and takes you there.",
        "go": "record-done"
       }
      ]
@@ -978,7 +1000,7 @@
    "area": "Record",
    "title": "Your own text",
    "scene": "record_own_text",
-   "about": "Read a text of your own aloud in place of a preset. Here a text is analysed and ready to record.",
+   "about": "Read a text of your own aloud in place of a preset. Here a text is analyzed and ready to record.",
    "ignore": [
     "voice-step-\\d+"
    ],
@@ -1048,7 +1070,7 @@
       },
       {
        "sel": "record-own",
-       "what": "Splits the text into parts of about 60-90 seconds. You record them like a preset. Greyed out while the text is too short.",
+       "what": "Splits the text into parts of about 60-90 seconds. You record them like a preset. Grayed out while the text is too short.",
        "go": "record-part"
       }
      ]
@@ -1326,7 +1348,7 @@
       {
        "sel": "stage-*",
        "name": "Four stages",
-       "what": "Preparing the recordings, analysing the voice, training, and building the voice index. Training is the longest.",
+       "what": "Preparing the recordings, analyzing the voice, training, and building the voice index. Training is the longest.",
        "more": "train#progress"
       },
       {
@@ -1479,7 +1501,7 @@
      "pins": [
       {
        "sel": "big-Pause and close",
-       "what": "Waits for the next saved state, then closes. You resume later. Greyed out before learning starts, because nothing is saved yet.",
+       "what": "Waits for the next saved state, then closes. You resume later. Grayed out before learning starts, because nothing is saved yet.",
        "go": "train-closing"
       },
       {
@@ -1625,7 +1647,7 @@
       },
       {
        "sel": "Go to Speak",
-       "what": "Uses the voice as it is, without training. Greyed out when the recordings are too short even for that.",
+       "what": "Uses the voice as it is, without training. Grayed out when the recordings are too short even for that.",
        "go": "speak"
       }
      ]
@@ -1710,7 +1732,7 @@
      "pins": [
       {
        "sel": "install-training",
-       "what": "Downloads the part, about 5.3 GB, in the background. The engine restarts by itself when it is done. If an install fails, the button says **Try again**.",
+       "what": "Downloads the part, 5 to 10 GB, in the background. The engine restarts by itself when it is done. If an install fails, the button says **Try again**.",
        "more": "install#modules"
       }
      ]
@@ -1733,7 +1755,7 @@
       "Run setup"
      ],
      "title": "Run setup",
-     "text": "You need a microphone, a quiet room, the internet, and free disk space: about 13 GB for the engine and one voice model, 5.3 GB for **Voice training**, and 4 GB to spare.\nOn the welcome page tick the parts you want, scroll to the end, check **Install location** and press **Run setup**.\nIf Mimvox is set up already, open **Voice**, then **Record**, and begin with the step about the language.",
+     "text": "You need a microphone, a quiet room, the internet, and free disk space: 10 to 13 GB for the engine and one voice model, 5 to 10 GB for **Voice training**, and 4 GB to spare.\nOn the welcome page select the parts you want, scroll to the end, check **Install location** and press **Run setup**.\nIf Mimvox is set up already, open **Voice**, then **Record**, and begin with the step about the language.",
      "more": "install#setup"
     },
     {
@@ -1802,7 +1824,7 @@
      "scene": "train-idle",
      "sel": "big-Start training",
      "title": "Start the training",
-     "text": "Leave **Epochs** on **Auto** and press **Start training**. It takes about 55 minutes on an RTX 4070, several hours on an Apple GPU, and many hours without a GPU.\nIf the page shows **Install** instead, install **Voice training** first, about 5.3 GB.",
+     "text": "Leave **Epochs** on **Auto** and press **Start training**. It takes about 55 minutes on an RTX 4070, several hours on an Apple GPU, and many hours without a GPU.\nIf the page shows **Install** instead, install **Voice training** first, 5 to 10 GB.",
      "more": "train#time"
     },
     {

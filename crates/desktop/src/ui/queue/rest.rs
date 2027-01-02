@@ -334,7 +334,7 @@ mod tests {
     use crate::i18n::{Lang, grouped, set_for_thread, tn};
     use crate::ui::queue::store::Folder;
     use crate::ui::queue::{self, Kind, Status};
-    use crate::ui::{CPU_HEAVY, licence};
+    use crate::ui::{CPU_HEAVY, license};
     use rune::runtime::{Env, Runtime};
 
     /// A queue with an ended book that has three of its five chapters, of 10,000 characters each.
@@ -384,6 +384,7 @@ mod tests {
         let mut s = AppState::default();
         let id = queue::view::TEXT_ROW;
         queue::view::scene_small_row(&mut s, id, true);
+        s.shell.speech_models_missing[0].fits = true;
         s.settings.cloud_consent.insert(cloud::Kind::Speak, 1);
         s.shell.asked = Some(Vec::new());
         let mut rt = window(s);
@@ -397,6 +398,21 @@ mod tests {
         let away = rt.state.queue.get(id).unwrap().away.as_ref().unwrap();
         let offer = cloud::offers(&rt.state, cloud::Kind::Speak, "zonos_small", &parts).remove(0);
         assert_eq!((away.model.as_str(), away.credits), ("zonos_small", offer.credits));
+    }
+
+    #[test]
+    fn a_row_of_this_computer_is_not_given_a_model_that_it_cannot_run() {
+        let _heavy = CPU_HEAVY.read().unwrap_or_else(|e| e.into_inner());
+        set_for_thread(Lang::En);
+        let mut s = AppState::default();
+        let id = queue::view::TEXT_ROW;
+        queue::view::scene_small_row(&mut s, id, true);
+        let was = s.queue.get(id).unwrap().params.clone();
+        let mut rt = window(s);
+        let why = "Needs Linux and a very large graphics card. The cloud can run it.";
+        assert_eq!(said(&rt, "queue-pick-zonos_small").last().unwrap(), why);
+        let _ = rt.try_click("queue-pick-zonos_small");
+        assert_eq!(rt.state.queue.get(id).unwrap().params, was);
     }
 
     #[test]
@@ -546,7 +562,7 @@ mod tests {
         });
         draw(&mut rt);
         assert_eq!(rt.state.queue.get(id).unwrap().status, Status::Failed);
-        assert_eq!(said(&rt, "queue-where-note"), [t("licence.choose_voice")]);
+        assert_eq!(said(&rt, "queue-where-note"), [t("license.choose_voice")]);
         assert!(!has(&rt, "queue-rest-send"));
     }
 
@@ -613,7 +629,7 @@ mod tests {
         type Case = (fn(&mut AppState), &'static str);
         let cases: [Case; 4] = [
             (shell::demo_no_voices, "speak.voice_not_found"),
-            (|s| s.shell.voices.iter_mut().for_each(|v| v.not_commercial = true), "licence.choose_voice"),
+            (|s| s.shell.voices.iter_mut().for_each(|v| v.not_commercial = true), "license.choose_voice"),
             (|s| s.shell.set_engine(shell::EngineStatus::Starting { since: 0.0 }), "speak.wait_engine"),
             (crate::ui::relocate::demo_picking, "data.moving"),
         ];
@@ -642,7 +658,7 @@ mod tests {
     #[test]
     fn without_the_cloud_a_row_has_no_such_button() {
         let _heavy = heavy();
-        for close in [cloud::demo_closed as fn(&mut AppState), |s| licence::demo(s, true, false)] {
+        for close in [cloud::demo_closed as fn(&mut AppState), |s| license::demo(s, true, false)] {
             let (mut s, _folder, id) = ended();
             close(&mut s);
             assert!(!has(&window(s), &format!("queue-rest-{id}")));
@@ -665,7 +681,7 @@ mod tests {
             s.settings.cloud_consent.insert(kind, 1);
         }
         s.shell.asked = Some(Vec::new());
-        s.speak.text = rune::TextEdit::new("Another text. ".repeat(4_000));
+        s.speak.text.edit = rune::TextEdit::new("Another text. ".repeat(4_000));
         (s, folder)
     }
 
@@ -724,7 +740,7 @@ mod tests {
         assert_eq!([1, 2, 3, 4].map(|id| shown(&s, id)), [false, true, false, false]);
         s.queue.stopped(TEXT_ROW);
         assert!(shown(&s, TEXT_ROW));
-        for kind in [Kind::Design, Kind::Cast, Kind::Role] {
+        for kind in [Kind::Design, Kind::Cast, Kind::Role, Kind::Takes] {
             s.queue.change(TEXT_ROW, |i| i.kind = kind);
             assert!(!shown(&s, TEXT_ROW));
         }
@@ -736,7 +752,7 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_cloud_and_no_licence_leave_the_tab_as_it_is_without_them() {
+    fn a_closed_cloud_and_no_license_leave_the_tab_as_it_is_without_them() {
         let _heavy = heavy();
         let keys = |change: fn(&mut AppState)| {
             let (mut s, _folder) = rows();
@@ -749,7 +765,7 @@ mod tests {
         assert_eq!(open.iter().filter(|key| key.starts_with("queue-send-")).count(), 3);
         open.retain(|key| !key.starts_with("queue-send-"));
         assert!(open.contains(&format!("queue-remove-{TEXT_ROW}")), "{open:?}");
-        assert_eq!((keys(cloud::demo_closed), keys(licence::demo_none)), (open.clone(), open));
+        assert_eq!((keys(cloud::demo_closed), keys(license::demo_none)), (open.clone(), open));
     }
 
     #[test]
@@ -757,7 +773,7 @@ mod tests {
         let _heavy = heavy();
         for id in ROWS {
             let (mut s, _folder) = rows();
-            licence::demo(&mut s, true, false);
+            license::demo(&mut s, true, false);
             let mut rt = window(s);
             click(&mut rt, &format!("queue-send-{id}"));
             assert_eq!(said(&rt, "queue-where-note"), ["The cloud works in Commercial mode only."]);
@@ -766,7 +782,7 @@ mod tests {
     }
 
     #[test]
-    fn a_row_that_waits_for_the_licence_is_not_sent_for_a_price_shown_before() {
+    fn a_row_that_waits_for_the_license_is_not_sent_for_a_price_shown_before() {
         let _heavy = heavy();
         for id in ROWS {
             let (mut s, _folder) = rows();
@@ -775,12 +791,12 @@ mod tests {
             let mut rt = window(s);
             choose(&mut rt, id);
             rt.update(|s, _| {
-                licence::demo_lost(s);
+                license::demo_lost(s);
                 send(s);
             });
             draw(&mut rt);
             assert!(sent(&rt.state).is_empty() && !has(&rt, "queue-rest-send"), "{id}");
-            rt.update(|s, _| licence::demo(s, true, true));
+            rt.update(|s, _| license::demo(s, true, true));
             draw(&mut rt);
             assert!(sent(&rt.state).is_empty(), "only a press sends it");
         }
@@ -804,7 +820,7 @@ mod tests {
         let _heavy = heavy();
         type Case = (fn(&mut AppState), fn(&AppState) -> String);
         let cases: [Case; 3] = [
-            (|s| s.shell.voices.iter_mut().for_each(|v| v.not_commercial = true), |_| t("licence.choose_voice")),
+            (|s| s.shell.voices.iter_mut().for_each(|v| v.not_commercial = true), |_| t("license.choose_voice")),
             (shell::demo_no_voices, |s| super::super::models::no_voice(s, s.queue.get(TEXT_ROW).unwrap()).unwrap()),
             (
                 |s| s.queue.change(TEXT_ROW, |i| i.params["text"] = "Short.".into()),
@@ -931,7 +947,7 @@ mod tests {
             click(&mut rt, &format!("queue-send-{id}"));
             assert!(has(&rt, "queue-where-origin") && !has(&rt, "queue-where-cloud-0"));
             click(&mut rt, "queue-where-origin");
-            assert!(licence::is_asking_origin(&rt.state) && sent(&rt.state).is_empty());
+            assert!(license::is_asking_origin(&rt.state) && sent(&rt.state).is_empty());
         }
     }
 

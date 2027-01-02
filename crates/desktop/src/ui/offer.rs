@@ -1,7 +1,7 @@
 use super::components::{Button, icons};
 use super::theme::{Palette, motion, radius, ty};
 use super::voices::kit;
-use super::{licence, modules, playbar, setuprun, shell, update};
+use super::{license, modules, playbar, setuprun, shell, update};
 use crate::i18n::t;
 use crate::state::{AppState, Screen};
 use rune::{El, Transition, col, row, text};
@@ -75,7 +75,7 @@ fn unix_now() -> u64 {
 }
 
 fn wanted(s: &AppState) -> bool {
-    licence::available(s) && licence::number(s).is_none() && !super::receiver::on(s)
+    license::available(s) && license::number(s).is_none() && !super::receiver::on(s)
 }
 
 fn free(s: &AppState) -> bool {
@@ -95,6 +95,7 @@ fn working(s: &AppState) -> bool {
         || s.redub.busy()
         || s.formats.exporting()
         || s.handoff.saving()
+        || super::parts::saving(s)
         || s.record.recording()
         || s.relocate.busy()
         || playbar::sounding(s)
@@ -155,13 +156,13 @@ pub fn card(s: &AppState, p: Palette) -> Option<El> {
     }
     let never = s.offer.never_again;
     let never_box =
-        kit::checkbox(&p, never, &t("licence.offer_never"), move |s| never_again(s, !never)).gap(8.0).items_center();
-    let see = Button::new(t("licence.offer_see"))
+        kit::checkbox(&p, never, &t("license.offer_never"), move |s| never_again(s, !never)).gap(8.0).items_center();
+    let see = Button::new(t("license.offer_see"))
         .primary()
         .icon(&icons::OPEN)
         .key("offer-see")
         .on_press_tx(|s, tx| {
-            let _ = tx.open_url(licence::PAGE);
+            let _ = tx.open_url(license::PAGE);
             close(s);
         })
         .build(p)
@@ -174,9 +175,9 @@ pub fn card(s: &AppState, p: Palette) -> Option<El> {
     let above_player = if playbar::docked(s) { playbar::DOCK_H } else { 0.0 };
     Some(
         col()
-            .key("licence-offer")
+            .key("license-offer")
             .role("complementary")
-            .label(t("licence.offer_title"))
+            .label(t("license.offer_title"))
             .pin(None, None, Some(16.0), Some(16.0 + above_player))
             .w(WIDTH)
             .px(18.0)
@@ -188,8 +189,8 @@ pub fn card(s: &AppState, p: Palette) -> Option<El> {
             .border_gradient(1.0, p.rim_top, p.rim_bottom)
             .shadow(8.0, 28.0, p.shadow)
             .transition(Transition::offset(0.0, 12.0).combined(Transition::opacity()))
-            .child(text(t("licence.offer_title")).font(ty::TITLE).color(p.text).wrap())
-            .child(text(t("licence.offer_text")).font(ty::BODY).color(p.text_dim).wrap())
+            .child(text(t("license.offer_title")).font(ty::TITLE).color(p.text).wrap())
+            .child(text(t("license.offer_text")).font(ty::BODY).color(p.text_dim).wrap())
             .child(never_box)
             .child(buttons),
     )
@@ -197,12 +198,12 @@ pub fn card(s: &AppState, p: Palette) -> Option<El> {
 
 fn scene_offer(s: &mut AppState) {
     super::speak::scene_models(s);
-    licence::demo_none(s);
+    license::demo_none(s);
     s.offer.open = true;
 }
 
 pub fn scenes() -> &'static [super::Scene] {
-    &[("licence-offer", scene_offer)]
+    &[("license-offer", scene_offer)]
 }
 
 #[cfg(test)]
@@ -214,7 +215,7 @@ mod tests {
     fn state() -> AppState {
         let mut s = AppState::default();
         super::super::speak::scene_models(&mut s);
-        licence::demo_none(&mut s);
+        license::demo_none(&mut s);
         s.offer.kept = Some(json!({}));
         s
     }
@@ -268,15 +269,15 @@ mod tests {
     }
 
     #[test]
-    fn nobody_with_a_licence_sees_it_and_no_build_without_a_key() {
+    fn nobody_with_a_license_sees_it_and_no_build_without_a_key() {
         let mut s = state();
-        licence::demo(&mut s, false, false);
+        license::demo(&mut s, false, false);
         assert!(!come(&mut s, 400.0, UNIX));
         s.offer.open = true;
-        assert!(card(&s, Palette::new()).is_none(), "a licence loaded while the card is open");
+        assert!(card(&s, Palette::new()).is_none(), "a license loaded while the card is open");
 
         let mut s = state();
-        licence::no_key(&mut s);
+        license::no_key(&mut s);
         assert!(!come(&mut s, 400.0, UNIX));
     }
 
@@ -295,6 +296,14 @@ mod tests {
     }
 
     #[test]
+    fn a_save_of_parts_puts_it_away() {
+        let mut s = state();
+        assert!(come(&mut s, 400.0, UNIX));
+        super::super::parts::scene_saving(&mut s);
+        assert!(put_away(&mut s) && !s.offer.open);
+    }
+
+    #[test]
     fn it_waits_while_the_app_is_busy_or_a_dialog_is_open() {
         let busy: &[super::super::Scene] = &[
             ("recording", super::super::record::scene_recording),
@@ -309,7 +318,7 @@ mod tests {
         for (what, begin) in busy {
             let mut s = state();
             begin(&mut s);
-            licence::demo_none(&mut s);
+            license::demo_none(&mut s);
             assert!(!come(&mut s, 400.0, UNIX), "{what}");
             assert_eq!(s.offer.due, Some(400.0 + BUSY_RETRY_S), "{what}");
             assert_eq!(s.offer.kept, Some(json!({})), "{what}: it does not count as shown");

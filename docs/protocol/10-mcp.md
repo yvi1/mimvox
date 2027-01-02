@@ -39,8 +39,9 @@ mimvox mcp [the same arguments]
 
 Each tool describes itself and its arguments to the client (`crates/mcp/src/server.rs`), and
 [the user guide](../usage.md#use-mimvox-from-claude-and-other-ai-assistants-mcp) lists them. `engine_call` is `POST /rpc`, so every
-engine method is in reach, except `receivers.add` and `receivers.set` (`forbidden`): a page that an assistant reads could
-talk it into sending texts and voices to a stranger's computer. They are refused in both modes. What the descriptions leave out:
+engine method that the [HTTP API](09-http-api.md) runs is in reach (`block.*` and `parts.*` are `not_found` there),
+except `receivers.add` and `receivers.set` (`forbidden`): a page that an assistant reads could talk it into sending
+texts and voices to a stranger's computer. They are refused in both modes. What the descriptions leave out:
 
 - **The queue.** Every tool that starts a job sends it with `"queue": true` ([The queue](09-http-api.md#the-queue)), so
   it waits instead of answering `busy`. `export_video` asks without it first: the engine makes a video beside speech, and
@@ -51,9 +52,8 @@ talk it into sending texts and voices to a stranger's computer. They are refused
 - `timeout_s` counts the time in the queue too: a call never lasts longer than it says. A tool that waits past it
   answers with the job, which goes on: `state` `running`, or `waiting` with `ahead` (the jobs before it), `queue_paused`
   (the queue is held in the app) and a `message` with what to do next. With `reason` `licence` it waits for the commercial
-  licence, with `cloud` (not open yet) until the cloud has read that book for the app
-  ([The queue](09-http-api.md#the-queue)).
-- Cancelling a tool call cancels its job (`tts.cancel`, `voices.design_cancel`, `voices.media_cancel`, `book.cast_cancel`,
+  license, with `cloud` until the cloud has read that book for the app ([The queue](09-http-api.md#the-queue)).
+- Canceling a tool call cancels its job (`tts.cancel`, `voices.design_cancel`, `voices.media_cancel`, `book.cast_cancel`,
   `redub.cancel` or `video.cancel`), or takes it out of the queue.
 - **`job_status`** without `job` is `GET /queue`; with it, `started` is what the job's method answered, for a job that
   waited known from its turn on. **`cancel_job`** is `DELETE /queue/{job}`, so it reaches only jobs sent with `queue`.
@@ -102,4 +102,4 @@ talk it into sending texts and voices to a stranger's computer. They are refused
 - Template `mimvox://file/{path}`: any file `GET /files` serves. `resources/read` returns it (base64 `blob`; text for
   `.txt`, `.srt`, `.vtt`, `.sbv`, `.json`) up to 32 MB; larger files are refused with a hint to use `download_file`.
 
-The consent and licence rules of the API apply unchanged.
+The consent and license rules of the API apply unchanged.

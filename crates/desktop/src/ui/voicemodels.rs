@@ -1,7 +1,7 @@
 //! The voice models the app knows of: the installed ones, and those the engine describes because they are not.
 
 use super::cloud::{self, Kind};
-use super::{licence, setuprun};
+use super::{license, setuprun};
 use crate::engine::protocol::{MissingModel, SpeechModel};
 use crate::i18n::{t, tf};
 use crate::state::{AppState, Screen};
@@ -81,6 +81,32 @@ pub(super) fn missing<'a>(s: &'a AppState, id: &str) -> Option<&'a MissingModel>
     s.shell.speech_models_missing.iter().find(|m| m.id == id && is_ours)
 }
 
+/// The engine says that this computer cannot run the model.
+pub(super) fn cannot_run(s: &AppState, id: &str) -> bool {
+    missing(s, id).is_some_and(|model| !model.fits)
+}
+
+/// This computer cannot run a part that is not installed: the engine says so, or setup before there is an engine.
+pub(super) fn cannot_install(s: &AppState, id: &str) -> bool {
+    let told = s.shell.speech_models_missing.iter().find(|model| model.id == id).map(|model| !model.fits);
+    super::modules::status(s, id) == super::modules::Status::Missing
+        && told.unwrap_or_else(|| s.setup.cannot_run.iter().any(|part| part == id))
+}
+
+pub(super) fn why_not_installed(s: &AppState, id: &str) -> Option<String> {
+    cannot_install(s, id).then(|| unfit(s, Some(Kind::Speak), id))
+}
+
+fn unfit(s: &AppState, kind: Option<Kind>, id: &str) -> String {
+    let cloud = (cloud::exists(s) && is_of_cloud(s, kind, id)).then(|| t("speak.model_cloud_runs"));
+    std::iter::once(t("speak.model_unfit")).chain(cloud).collect::<Vec<_>>().join(" ")
+}
+
+/// The cloud makes this kind with the model, as far as is known.
+fn is_of_cloud(s: &AppState, kind: Option<Kind>, id: &str) -> bool {
+    kind.is_some_and(|kind| makes(s, kind, id) && (!cloud::usable(s) || cloud::may_sell(s, kind, id)))
+}
+
 /// The cloud's models for what the screen makes, the cheapest first; while it takes no job, those it may ever have.
 pub(super) fn of_cloud(s: &AppState) -> Vec<Known<'_>> {
     kind(s).map_or_else(Vec::new, |kind| of_cloud_for(s, kind))
@@ -91,7 +117,7 @@ fn of_cloud_for(s: &AppState, kind: Kind) -> Vec<Known<'_>> {
         return Vec::new();
     }
     let is_sold = |id: &str| {
-        if cloud::usable(s) { cloud::may_sell(s, kind, id) } else { licence::allowed(id) && makes(s, kind, id) }
+        if cloud::usable(s) { cloud::may_sell(s, kind, id) } else { license::allowed(id) && makes(s, kind, id) }
     };
     let missing = s.shell.speech_models_missing.iter().filter(|m| missing(s, &m.id).is_some()).map(Known::Missing);
     let all = s.shell.speech_models.iter().map(Known::Installed).chain(missing);
@@ -120,7 +146,16 @@ pub(super) fn cloud_auto_for<'a>(s: &'a AppState, kind: Kind, code: &str) -> Opt
         Some(_) => 2,
         None => 3,
     };
-    of_cloud_for(s, kind).into_iter().filter(|model| model.speaks(code)).min_by_key(rank).map(Known::id)
+    let best = || of_cloud_for(s, kind).into_iter().filter(|model| model.speaks(code)).min_by_key(rank).map(Known::id);
+    for_ukrainian_dub(s, kind, code).or_else(best)
+}
+
+/// dots.tts, where the cloud has it: ZONOS3-Mini slips into a Russian accent on the short Ukrainian lines of a dub.
+pub(super) fn for_ukrainian_dub<'a>(s: &'a AppState, kind: Kind, code: &str) -> Option<&'a str> {
+    if kind != Kind::Dub || code != "uk" {
+        return None;
+    }
+    of_cloud_for(s, kind).into_iter().find(|model| model.id() == "dots" && model.speaks(code)).map(Known::id)
 }
 
 /// What the cloud would read `code` with: the chosen model, else [`cloud_auto`].
@@ -190,9 +225,11 @@ pub(super) fn heavy(s: &AppState, id: &str) -> Option<String> {
     if !is_special(s, id) {
         return missing.map(|model| tf("book.model_missing", &[("model", &model.name)]));
     }
-    let install = missing.filter(|model| model.fits).map(|model| tf("book.model_missing", &[("model", &model.name)]));
-    let is_sold = kind(s).is_some_and(|kind| makes(s, kind, id) && (!cloud::usable(s) || cloud::may_sell(s, kind, id)));
-    let better = (cloud::is_shown(s) && is_sold).then(|| t("speak.model_better_cloud"));
+    if cannot_run(s, id) {
+        return Some(unfit(s, kind(s), id));
+    }
+    let install = missing.map(|model| tf("book.model_missing", &[("model", &model.name)]));
+    let better = (cloud::is_shown(s) && is_of_cloud(s, kind(s), id)).then(|| t("speak.model_better_cloud"));
     Some(std::iter::once(t("speak.model_heavy")).chain(install).chain(better).collect::<Vec<_>>().join(" "))
 }
 
@@ -321,7 +358,7 @@ pub(super) fn demo_missing(s: &mut AppState) {
         styles: Vec::new(),
         copies_accent: true,
         quality: Default::default(),
-        needs: Some(ModelNeeds { os: "linux".into(), card_gb: 40.0, disk_gb: 69.0 }),
+        needs: Some(ModelNeeds { os: "linux".into(), card_gb: 40.0, disk_gb: 72.0 }),
         fits: false,
     }];
 }
@@ -329,7 +366,7 @@ pub(super) fn demo_missing(s: &mut AppState) {
 #[cfg(test)]
 mod tests {
     #[cfg(not(feature = "appstore"))]
-    use super::super::licence;
+    use super::super::license;
     use super::super::speak;
     use super::*;
     use crate::i18n::{Lang, set_for_thread};
@@ -363,7 +400,7 @@ mod tests {
     #[cfg(not(feature = "appstore"))]
     #[test]
     fn the_row_says_what_the_user_can_do_about_the_model() {
-        const UNFIT: &str = "This computer cannot run it.";
+        const UNFIT: &str = "Needs Linux and a very large graphics card.";
         let mut s = small_missing();
         cloud::demo(&mut s);
         assert_eq!(said(&s), Ok("Made in the cloud: this computer cannot run it.".into()));
@@ -374,14 +411,14 @@ mod tests {
         s.screen = Screen::Redub;
         assert_eq!(said(&s), Err(UNFIT.into()), "Edit has no cloud for it");
         s.screen = Screen::Speak;
-        licence::demo(&mut s, true, false);
+        license::demo(&mut s, true, false);
         assert_eq!(said(&s), Err(format!("{UNFIT} The cloud works in Commercial mode only.")));
         s.shell.speech_models_missing[0].fits = true;
         let install = "ZONOS3-Small is not installed. Install it in Settings > Modules.";
         assert_eq!(said(&s), Err(format!("{install} The cloud works in Commercial mode only.")));
         s.shell.speech_models_missing[0].fits = false;
-        licence::demo_none(&mut s);
-        assert_eq!(said(&s), Err(format!("{UNFIT} With a commercial licence, the cloud can make it.")));
+        license::demo_none(&mut s);
+        assert_eq!(said(&s), Err(format!("{UNFIT} With a commercial license, the cloud can make it.")));
         cloud::demo_closed(&mut s);
         assert_eq!(said(&s), Err(UNFIT.into()));
         s.shell.speech_models_missing[0].fits = true;
@@ -435,7 +472,7 @@ mod tests {
         s.cloud.prices = None;
         let row = |s: &AppState| row_lacks(s, super::super::queue::Kind::Speak, "zonos_small", true).unwrap();
         assert!(row(&s).contains("Send it to the cloud"));
-        licence::demo_none(&mut s);
+        license::demo_none(&mut s);
         assert!(!row(&s).contains("cloud"));
     }
 
@@ -483,9 +520,10 @@ mod tests {
             s.speak.model_menu = has_menu;
             let texts = super::super::language_tests::texts(s);
             let said = if has_menu {
-                "It needs Linux and an NVIDIA H100-class graphics card."
+                "Needs Linux and a very large graphics card."
             } else {
-                "ZONOS3-Small cannot be used here now: Auto reads the text."
+                "ZONOS3-Small cannot run on this computer: it needs Linux and an NVIDIA H100-class graphics card. \
+                 Choose another model."
             };
             assert!(texts.iter().any(|text| text.contains(said)), "{texts:?}");
             assert!(!texts.iter().any(|text| text.to_lowercase().contains("cloud")), "{texts:?}");

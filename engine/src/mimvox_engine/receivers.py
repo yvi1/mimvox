@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
-from . import aio, config, licence, rvc, voicefile, zsvc
+from . import aio, config, licensing, rvc, voicefile, zsvc
 from . import audio_util as au
 from .backends import TtsBackend, may_lack_words
 from .i18n import t
@@ -74,13 +74,13 @@ def parse(line: Any) -> tuple[str, str]:
 
 
 def allowed(place: str) -> bool:
-    """Only other computers need the licence, a second card does not."""
-    return licence.commercial() or place.startswith(CARD)
+    """Only other computers need the license, a second card does not."""
+    return licensing.commercial() or place.startswith(CARD)
 
 
 def _check_allowed(place: str) -> None:
     if not allowed(place):
-        raise EngineError("bad_request", t("receivers.needs_licence"), reason="needs_licence")
+        raise EngineError("bad_request", t("receivers.needs_license"), reason="needs_licence")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -104,7 +104,7 @@ class VoiceFiles:
     async def of(self, voice: tuple, how: rvc.Conversion, folder: Path) -> AsyncIterator[Path]:
         if voice not in self._made:
             path = folder / f"{next(self._names)}{voicefile.SUFFIX}"
-            self._made[voice] = aio.spawn(self._make(how, path), name="voice-file")
+            self._made[voice] = aio.spawn(self._make(voice, how, path), name="voice-file")
         self._users[voice] = self._users.get(voice, 0) + 1
         try:
             making = self._made[voice]
@@ -120,10 +120,12 @@ class VoiceFiles:
                     await aio.run_io(making.result().unlink)
 
     @staticmethod
-    async def _make(how: rvc.Conversion, path: Path) -> Path:
+    async def _make(voice: tuple, how: rvc.Conversion, path: Path) -> Path:
         await aio.run_io(lambda: path.parent.mkdir(mode=0o700, parents=True, exist_ok=True))
         try:
             await how.worker.export(how.pth, how.index, path)
+            if await aio.run_io(how.voice) != voice:
+                raise rvc.RvcError("its files were replaced while they were read")
         except rvc.RvcError:
             await aio.run_io(lambda: path.unlink(missing_ok=True))
             raise
@@ -307,7 +309,7 @@ class Receiver(Lane):
             _argv(program, self.data_dir),
             child_env(),
             start_timeout=60.0,
-            first_line={"address": self.saved.address, "commercial": licence.number() or None},
+            first_line={"address": self.saved.address, "commercial": licensing.number() or None},
             on_event=lambda msg: self._heard(client, msg),
         )
         client.on_release.append(lambda: self._gone(client))
@@ -416,7 +418,7 @@ class Receiver(Lane):
                     "backend": block.backend.name,
                     "text": block.text,
                     "lang": block.lang,
-                    "commercial": licence.commercial(),
+                    "commercial": licensing.commercial(),
                     "reference": str(clip),
                     "params": {
                         "temperature": p.temperature,

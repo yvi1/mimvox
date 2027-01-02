@@ -69,7 +69,7 @@ struct Hosted {
     ui: Ui,
     host: Host,
     status: UnboundedReceiver<HostStatus>,
-    /// Whether the hub worked at the end of every job.
+    /// Whether the hub worked at the end of every job of speech, whose request still asks the engine to delete the file.
     working: Arc<Mutex<Vec<bool>>>,
     freed: UnboundedReceiver<()>,
     // Last: the engine ends before its folder goes.
@@ -84,7 +84,7 @@ async fn hosted() -> Hosted {
     let working = Arc::new(Mutex::new(Vec::new()));
     let (kept, seen) = (working.clone(), hub.clone());
     let sink = hub.tee_sink(move |client, msg| {
-        if matches!(&msg, EngineMsg::Event(ev) if ["tts.done", "redub.transcript"].contains(&ev.event.as_str())) {
+        if matches!(&msg, EngineMsg::Event(ev) if ev.event == "tts.done") {
             kept.lock().unwrap().push(seen.working());
         }
         let _ = ui_tx.send((client, msg));
@@ -279,7 +279,7 @@ async fn a_request_of_several_calls_counts_from_start_to_end() {
     for res in [one, two, three] {
         assert_eq!(res.unwrap().status(), StatusCode::OK);
     }
-    assert_eq!(*h.working.lock().unwrap(), [true; 3], "a request goes on after its job");
+    assert_eq!(*h.working.lock().unwrap(), [true; 2], "a request goes on after its job");
     let free = async {
         while h.hub.working() {
             h.freed.recv().await.unwrap();
@@ -331,5 +331,43 @@ async fn an_upload_counts_only_once_it_is_complete() {
     let mut answer = String::new();
     tokio::time::timeout(WAIT, client.read_to_string(&mut answer)).await.unwrap().unwrap();
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
-    assert_eq!(*h.working.lock().unwrap(), [true]);
+    // Told only when the request still counted after its job.
+    tokio::time::timeout(WAIT, h.freed.recv()).await.expect("the request did not count").unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listener_gets_of_the_parts_that_the_app_makes_only_what_the_engine_tells() {
+    let mut h = hosted().await;
+    h.listen("127.0.0.1:0", None);
+    let addr = h.listening().await;
+    let mut events = Events::open(addr).await;
+    let card = json!({ "path": "/outputs/a.wav", "sha256": "a1", "parts": "ok", "takes": 1 });
+    let with = |more: Value| {
+        let mut data = card.clone();
+        data.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        data
+    };
+    let made = json!({ "event": "parts.made", "data": with(json!({ "id": "p1", "part": 2, "take": 2 })) });
+    let says = "There is nothing to say in this text.";
+    let none = json!({ "id": "p1", "part": 2, "code": "nothing_to_say", "message": says });
+    let skipped = json!({ "event": "parts.skipped", "data": with(none) });
+    let done = json!({ "event": "parts.done", "data": card });
+    let why = json!({ "code": "bad_request", "message": "The system does not let Mimvox.", "reason": "path.denied" });
+    let denied = json!({ "event": "parts.error", "data": with(why) });
+
+    // The same request again gets the same answer, as from the engine.
+    for (text, told) in [
+        ("Dos.", vec![&made, &done]),
+        ("Dos.", vec![&made, &done]),
+        ("[laugh]", vec![&skipped, &done]),
+        ("Dos denied.", vec![&denied]),
+    ] {
+        let parts = json!([{ "id": "p1", "part": 2, "text": text, "pieces": [{ "text": text }] }]);
+        h.engine.request("parts.make", json!({ "path": "/outputs/a.wav", "sha256": "a1", "parts": parts }));
+        let mut seen = events.until(|e| ["parts.done", "parts.error"].contains(&e["event"].as_str().unwrap())).await;
+        for event in &mut seen {
+            assert!(event.as_object_mut().unwrap().remove("job").is_some_and(|job| job.is_string()));
+        }
+        assert_eq!(seen.iter().collect::<Vec<_>>(), told, "{text}");
+    }
 }

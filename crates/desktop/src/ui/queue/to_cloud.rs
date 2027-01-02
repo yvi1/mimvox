@@ -8,7 +8,7 @@ use crate::state::AppState;
 use crate::ui::away::pack::{self, Draft};
 use crate::ui::cloud::{self, Lack, chooser::Order};
 use crate::ui::shell::{self, EngineStatus};
-use crate::ui::{book, licence, normox, redub, speak, train, voicemodels};
+use crate::ui::{book, license, normox, redub, speak, train, voicemodels};
 use serde_json::Value;
 
 /// How the rows of one kind go to the cloud, by the rules of the screen that adds them.
@@ -37,7 +37,7 @@ fn of(kind: Kind) -> Option<&'static Job> {
         Kind::Book => Some(&BOOK),
         Kind::Dub => Some(&redub::to_cloud::ROW),
         Kind::Train => Some(&train::to_cloud::ROW),
-        Kind::Design | Kind::Cast | Kind::Role => None,
+        Kind::Design | Kind::Cast | Kind::Role | Kind::Takes => None,
     }
 }
 
@@ -128,12 +128,12 @@ pub(in crate::ui) fn check_voices(s: &AppState, item: &Item, voices: &[&str]) ->
     if let Some(why) = models::engine_off(s).or_else(|| models::no_voice(s, item)) {
         return Err(why.into());
     }
-    let is_greyed = |id: &&str| {
+    let is_grayed = |id: &&str| {
         let voice = s.shell.voices.iter().find(|voice| voice.id == **id);
-        voice.is_some_and(|voice| licence::personal_only(s, licence::Item::Voice(voice)).is_some())
+        voice.is_some_and(|voice| license::personal_only(s, license::Item::Voice(voice)).is_some())
     };
-    if voices.iter().any(is_greyed) {
-        return Err(t("licence.choose_voice").into());
+    if voices.iter().any(is_grayed) {
+        return Err(t("license.choose_voice").into());
     }
     cloud::check_origin(s, &item.voice_id)
 }
@@ -150,8 +150,11 @@ pub(in crate::ui) fn model_of(s: &AppState, item: &Item) -> String {
 /// [`model_of`], where Auto finds no model on this computer the one that the cloud takes for it.
 pub(in crate::ui) fn cloud_model(s: &AppState, item: &Item) -> String {
     let model = model_of(s, item);
-    let kind = voicemodels::kind_of(item.kind).filter(|_| model == "auto");
-    let auto = kind.and_then(|kind| voicemodels::cloud_auto_for(s, kind, &item.lang));
+    let is_auto = item.params["model"].as_str().is_none_or(|asked| asked == "auto");
+    let auto = voicemodels::kind_of(item.kind).filter(|_| is_auto).and_then(|kind| match model.as_str() {
+        "auto" => voicemodels::cloud_auto_for(s, kind, &item.lang),
+        _ => voicemodels::for_ukrainian_dub(s, kind, &item.lang),
+    });
     auto.map_or(model, str::to_owned)
 }
 

@@ -2,8 +2,68 @@
 
 ## Unreleased
 
+* **La bonne taille sous XFCE :** sur un bureau XFCE dont l'échelle des fenêtres est réglée sur 2x, par exemple avec un
+  écran 4K, Mimvox s'affichait deux fois trop petit. Il suit maintenant ce réglage.
+* **Orthographe américaine :** les textes anglais de l'application, des guides et du site n'utilisent plus que l'anglais
+  américain. La commande qui charge une licence sur un serveur est maintenant `mimvox-server license` ; l'ancienne forme
+  fonctionne toujours.
+* **Générer à nouveau une partie d’un résultat :** quand une phrase est ratée, cliquez sur **Parties** sur le résultat
+  dans Parler, cochez ce qui sonne faux ou modifiez le texte, puis cliquez sur **Générer à nouveau**. Seul cela est
+  refait, avec la voix, le modèle et les réglages du résultat. Écoutez les nouvelles prises, choisissez les meilleures
+  et cliquez sur **Enregistrer comme nouveau résultat** ; le premier résultat reste tel quel. Les prises que vous n’avez
+  pas encore enregistrées sont toujours là après un redémarrage. Cela fonctionne avec les résultats créés à partir de
+  cette version.
+* **Normox lit aussi ce que vous saisissez pendant qu’il lit :** avec **Pendant la saisie** activé, un nombre saisi
+  alors que Normox lisait encore le texte restait tel quel. Il est désormais lu aussi.
+* **La parole est conservée quand son fichier ne peut pas être créé :** sur un ordinateur sans FFmpeg, un résultat était
+  perdu quand il devait être enregistré en MP3 ou dans un autre format et que cela échouait. Il est désormais conservé
+  en WAV.
+* **Un résultat de Parler supprimé par un autre programme disparaît aussitôt :** après une suppression par l’API ou MCP,
+  sa carte restait affichée jusqu’à ce que vous rouvriez Parler. Elle disparaît désormais aussitôt.
+* **Pour les programmes et les assistants IA :** le nouvel événement `outputs.deleted` nomme les résultats qui viennent
+  d’être supprimés dans l’application ou par l’API, pour que votre liste reste à jour, et `voices.changed` arrive
+  désormais aussi après une modification des enregistrements ou de l’extrait de référence d’une voix. Le nouveau
+  `sha256` de `outputs.list` et `tts.done` indique si le fichier d’un résultat de Parler a changé depuis sa création, et
+  `takes` de `outputs.list`, combien de ses parties ont de nouvelles prises, supprimées avec lui. `tts.generate`
+  accepte, à côté de `spoken`, `spoken_pieces`, les `pieces` que renvoie `text.normox` : les parties du résultat
+  montrent alors le texte tel qu’il est écrit, et non tel qu’il est dit.
+* **L’étiquette « AI-generated » et le mode commercial :** cette étiquette pouvait manquer dans le WAV que Mimvox crée
+  après un redémarrage pour lire un résultat enregistré en MP3 ou dans un autre format et elle y est désormais toujours,
+  et le mode commercial demande d’où vient une voix quand la liste de ses enregistrements est illisible, au lieu de les
+  considérer comme les vôtres.
+
+## 0.15.0
+
+* **Le cloud de Mimvox :** des cartes graphiques louées peuvent maintenant créer pour vous un long texte, un livre, un
+  doublage ou l'entraînement d'une voix, pendant que votre ordinateur reste libre. Choisissez **Cloud** sous **Où le
+  créer**, à côté de **Générer** ou sur une ligne en attente de la **File**. Avant tout envoi, vous voyez le prix en
+  crédits et la durée approximative, pour trois vitesses au plus. Il fonctionne en mode commercial, avec une licence de
+  [notre site](https://hevlich.com/mimvox/commercial) et des crédits prépayés, pour les textes de 2 000 caractères ou
+  plus et les doublages d'une minute ou plus. Chaque licence reçoit 300 crédits gratuits pour essayer le cloud. La
+  version du Mac App Store ne l'a pas.
+* **Vous décidez de ce qui va dans le cloud :** tout est créé sur votre propre ordinateur, sauf si vous envoyez une
+  tâche au cloud. Le texte, le fichier ou les enregistrements de cette tâche et sa voix vont alors sur des serveurs que
+  Mimvox loue. Ils y sont supprimés à la fin de la tâche, et le résultat dès que votre ordinateur l'a reçu, ou après un
+  jour. La [page sur la confidentialité](https://hevlich.com/mimvox/privacy) explique tout. Vos crédits sont seulement
+  réservés jusqu'au début du travail, et reviennent si aucune carte graphique ne se libère à temps.
+* **Les doublages faits dans le cloud n'ont pas encore de musique de fond :** pour garder la musique, faites le doublage
+  sur votre ordinateur. Dans le cloud, un doublage n'a besoin ni d'un modèle vocal ni du module **Traduction** sur votre
+  ordinateur, et pour un doublage en ukrainien **Auto** prend dots.tts.
+* **Vous voyez où en est une tâche envoyée dans le cloud :** tant que son résultat n'est pas là, elle est la première
+  ligne de **Résultats** dans **Parler** et **Montage**, et se trouve au-dessus de **Vos livres** pour un livre. La
+  ligne montre son état, les crédits bloqués pour elle et son avancement. Tant que le même texte ou fichier est en
+  route, le bouton indique **Renvoyer**, car il serait créé et payé deux fois.
+* **ZONOS3-Small, un modèle vocal pour les très grandes cartes graphiques :** il parle les 70 langues selon son créateur
+  et fonctionne en mode commercial. Il lui faut Linux et une carte graphique de la classe NVIDIA H100 : la plupart des
+  ordinateurs ne peuvent donc pas l'exécuter, mais le cloud le peut. Là où il ne peut pas fonctionner, il est grisé dans
+  les listes. Il est le dernier de la liste **Modèle**, avec la mention **Très lourd**, et **Auto** ne le choisit pas
+  sur votre ordinateur. Le choix **Modèle** s'affiche maintenant même quand un seul modèle est installé.
+* **Plus de fenêtre d'erreur quand Mimvox est fermé tôt :** si vous le fermiez pendant qu'il mesurait encore la taille
+  de ses composants, Windows pouvait afficher une erreur de `uv.exe`. Ce n'est plus le cas.
 * **dots.tts respire plus doucement :** il inspirait souvent bruyamment entre deux groupes de mots. Mimvox atténue
   maintenant ces respirations ; une respiration légère peut encore s'entendre.
+* **dots.tts lit jusqu'au bout en ukrainien et en finnois:** il omettait souvent les derniers mots d'un passage un peu
+  long. Mimvox lui donne maintenant des passages plus courts dans ces langues.
 * **L'avertissement de langue fonctionne en mode commercial :** **Parler** ne signalait pas qu'un texte est dans une
   autre langue que celle choisie quand aucun modèle vocal installé ne pouvait lire cette langue à des fins commerciales.
   Il le signale maintenant dans tous les modes. Un livre dans une telle langue est reconnu aussi.
@@ -13,19 +73,23 @@
   et `[whisper]` reste bas.
 * **Moins de mots oubliés :** un modèle vocal s'arrêtait parfois bien avant la fin du texte, et il manquait quelques
   phrases à un doublage. Mimvox le remarque maintenant et génère de nouveau ce passage, phrase par phrase si nécessaire.
-  OmniVoice et ZONOS3-Small ne sont pas vérifiés.
+  Quand la parole reste trop courte pour son texte, un message et l'entrée de la file d'attente indiquent les endroits,
+  pour un résultat de cet ordinateur comme du cloud. Un livre refait aussi un tel passage, mais aucun message n'indique
+  l'endroit. OmniVoice n'est pas vérifié.
 * **Une voix créée à partir d'un enregistrement de moins de dix secondes parle tout de suite :** Mimvox annonçait que
   cette voix était prête, puis disait qu'elle n'avait pas encore d'enregistrement. Trois secondes de parole suffisent
   désormais. Une voix déjà créée ainsi fonctionne dès que vous la choisissez et ouvrez **Gérer les voix**.
-* **Mimvox indique où il manque peut-être des mots :** quand la parole reste trop courte pour son texte, un message et
-  l'entrée de la file d'attente indiquent les endroits, pour un résultat de cet ordinateur comme du cloud.
+* **Un doublage sans longs vides et au même volume :** quand la voix parlait plus vite que l'original, il restait
+  parfois plusieurs secondes de silence après un passage de plusieurs phrases. Ce temps va maintenant dans les pauses
+  entre les phrases, qui commencent ainsi plus près de l'original. Tous les passages ont aussi le même volume, et
+  `[whisper]` reste bas.
 * **Un avertissement avant que ZONOS3-Mini lise un texte de façon incompréhensible :** cela peut arriver quand la voix
   parle une autre langue que le texte, par exemple une voix anglaise avec un texte ukrainien. **Parler** et **Montage**
   le signalent maintenant et proposent un extrait de référence dans la langue du texte ou un autre modèle.
 * **Une nouvelle installation prend moins de place :** parmi les modèles de clonage vocal, seul OmniVoice est désormais
   coché au départ ; cochez-en d'autres au même endroit ou installez-les plus tard. Ce qui est déjà installé reste. Dans
   cette liste, OmniVoice et « Synthèse en ukrainien » indiquent maintenant qu'ils sont réservés à un usage non
-  commercial.
+  commercial. Si seul le cloud doit créer votre parole, cochez **Aucun modèle vocal pour l'instant**.
 * **Chatterbox s'arrête après le dernier mot :** il continuait souvent, jusqu'à trois secondes après une phrase, avec du
   bruit ou des mots inventés. Mimvox coupe maintenant la parole à la pause qui suit le dernier mot, et refait la phrase
   quand cette pause manque.
@@ -33,6 +97,28 @@
   ressemblent maintenant beaucoup plus, surtout quand l'enregistrement de la voix est dans la langue du texte. Une voix
   qui lit une autre langue, comme dans la plupart des doublages, peut encore changer un peu dans les sons les plus
   aigus.
+* **Une voix tirée d'un fichier n'est plus invitée à lire un texte :** quand un fichier contenait moins de dix secondes
+  de parole, Mimvox conseillait de lire tout le texte pour le meilleur résultat. Il ne le dit plus que pour ce que vous
+  enregistrez dans l'application.
+* **Ouvrir l'installation ne fait plus installer un Python par Windows :** sur un ordinateur doté du gestionnaire
+  d'installation de Python mais sans Python, Windows en installait un dès l'ouverture de l'installation. Mimvox n'en a
+  pas besoin : il apporte le sien.
+* **Un doublage suit la langue qu'il parle :** quand **Montage** contenait encore une transcription dans une autre
+  langue, c'est elle qui décidait quel modèle vocal parlait et si Normox lisait les nombres. C'est maintenant la langue
+  du doublage qui décide.
+* **Plus de fausse erreur sur OmniVoice en mode commercial :** OmniVoice n'est pas utilisé en mode commercial, et
+  l'application l'y affichait comme défaillant ou manquant. Ce n'est plus le cas.
+* **Le fichier de licence a sa propre icône :** un fichier `.mvxlic` s'affiche maintenant comme une page avec l'icône de
+  Mimvox et un sceau doré. Un double-clic l'ouvre dans Mimvox, comme avant.
+* **Une file plus courte :** chaque élément montre une ligne de son texte, et un clic sur le texte l'affiche en entier.
+  Les tâches terminées sont groupées par jour de fin, les plus récentes d'abord.
+* **Les boutons restent à leur place :** **Lecture auto** garde sa largeur quand vous la basculez. Dans **Parler**,
+  **Livre** et **Montage**, les boutons restent à côté de leur texte et ne passent en dessous que dans une petite
+  fenêtre.
+* **Pour les programmes et les assistants IA :** `book.take` place un fichier de chapitre terminé dans un livre, et
+  `book.settings` accepte `skip`, les chapitres à laisser de côté. `hello` liste les modèles vocaux qui ne sont pas
+  installés et dit si cet ordinateur peut les exécuter. Une erreur `not_ready` nomme la partie qui manque, par exemple
+  `whisper_missing`.
 
 ## 0.14.1
 

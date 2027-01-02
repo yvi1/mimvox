@@ -6,7 +6,7 @@ see [architecture.md](architecture.md) and [performance.md](performance.md); for
 [recording guide](recording-guide.md).
 
 > **Consent first.** Clone only your own voice, or the voice of a person who has given you explicit permission. The free
-> app is for non-commercial use only; paid work needs a [commercial licence](#commercial-mode). Read
+> app is for non-commercial use only; paid work needs a [commercial license](#commercial-mode). Read
 > [DISCLAIMER.md](../DISCLAIMER.md) before you record anything.
 
 ## Contents
@@ -21,7 +21,7 @@ see [architecture.md](architecture.md) and [performance.md](performance.md); for
 8. [Tips for quality](#8-tips-for-quality)
 9. [Troubleshooting](#9-troubleshooting)
 10. [Your data folder](#10-your-data-folder)
-11. [Consent and licences](#11-consent-and-licences)
+11. [Consent and licenses](#11-consent-and-licenses)
 
 ---
 
@@ -33,10 +33,25 @@ see [architecture.md](architecture.md) and [performance.md](performance.md); for
   the README's [Platforms and hardware](../README.md#platforms-and-hardware). On a Mac, Apple Silicon works
   through MPS (validated on a MacBook Pro with M5 Pro). Without a supported GPU the app still runs on the CPU, but training a voice takes many
   hours and speech is generated several times slower than real time. Intel Macs are not supported.
-- Free disk space on the drive you install to: about **13 GB** for the speech engine and one voice model, about
-  **70 GB** for everything (22 and 91 GB with an AMD card on Linux), plus 4 GB to spare. The setup screen shows the size of each part.
+- Free disk space on the drive you install to, plus 4 GB to spare. The setup screen shows the size of each part for your
+  computer.
+
+  | Your computer | No voice model | One voice model | Everything |
+  | --- | --- | --- | --- |
+  | NVIDIA card, Windows | 7 GB | 10 GB | 70 GB |
+  | NVIDIA card, Linux | 10 GB | 13 GB | 67 GB |
+  | AMD or Intel card, Windows | 7 GB | 10 GB | 65 to 68 GB |
+  | Intel card, Linux | 12 GB | 15 GB | 71 GB |
+  | AMD card, Linux | 19 GB | 22 GB | 89 GB |
+  | Mac | 3 GB | 6 GB | 58 GB |
+  | No graphics card | 3 to 5 GB | 6 to 8 GB | 56 GB |
+
+  **No voice model** is for those who make speech only in [the cloud](#the-mimvox-cloud), which needs a commercial
+  license. **One voice model** is OmniVoice or ZONOS3-Mini; the largest ones take up to 6 GB more. **Everything** leaves
+  out ZONOS3-Small: it needs another 72 GB and a very large graphics card.
 - A microphone, and an internet connection for the one-time setup. After setup the app works offline; only the
   first use of Normox downloads its models (27 MB), and a new version of the app may fetch newer ones when it starts.
+  The [Mimvox cloud](#the-mimvox-cloud), which you do not need, works only with a connection.
 
 ### Install the app
 
@@ -57,7 +72,7 @@ The installers are not signed with a paid certificate yet, so the system warns t
 - **macOS:** "Mimvox cannot be opened": right-click the app in Applications, choose **Open**, then **Open** again. If
   macOS still refuses, run `xattr -dr com.apple.quarantine /Applications/Mimvox.app` once.
 
-On Windows, the folder page also has **Create a desktop shortcut** and **Add to the Start menu** (both ticked).
+On Windows, the folder page also has **Create a desktop shortcut** and **Add to the Start menu** (both selected).
 
 **Uninstalling on Windows** (Settings > Apps, or the Start menu entry) asks what to remove:
 
@@ -72,37 +87,42 @@ It removes only what Mimvox made in the data folder. A scripted `unins000.exe /V
 
 ### First launch: setup in the app
 
-The installer holds only the app (about 15-30 MB). The speech engine and the models you choose (13 to 70 GB) are
-installed by the app itself on the first start, in its window; there is no script to run and no terminal.
+The installer holds only the app (about 15-30 MB). The speech engine and the models you choose
+([7 to 70 GB](#what-you-need) with an NVIDIA card) are installed by the app itself on the first start, in its window;
+there is no script to run and no terminal.
 
 ![The welcome screen and the engine status](screenshots/usage-onboarding.png)
 
 1. **Engine and device** says *Runtime missing*.
-2. **What to install.** Choose the parts you want; of the voice-cloning models only OmniVoice is ticked at first.
-   **Only what is required** keeps the speech engine and one voice-cloning model, **Everything** ticks all but
-   ZONOS3-Small. At least one of the seven
-   voice-cloning models stays ticked; the languages Speak, Book and Edit offer are the ones the installed models speak:
+2. **What to install.** Choose the parts you want; of the voice-cloning models only OmniVoice is selected at first.
+   **Only what is required** keeps the speech engine and one voice-cloning model, **Everything** selects all but
+   ZONOS3-Small, which is grayed out where your computer cannot run it. At least one of the seven voice-cloning models
+   stays selected, unless you select **No voice model now**: then only [the cloud](#the-mimvox-cloud) makes speech, until you
+   install a model. The languages Speak, Book and Edit offer are the ones the installed models speak.
+
+   The sizes are for an NVIDIA card. On a Mac or without a graphics card the speech engine and voice training are
+   smaller, with an AMD card on Linux larger:
 
    | Part | Size (about) | Gives you |
    | --- | --- | --- |
-   | **Speech engine** (always) | 9.7 GB | the engine and Whisper, which the voice models and Edit use |
+   | **Speech engine** (always) | 7.1 GB on Windows, 9.7 GB on Linux | the engine and Whisper, which the voice models and Edit use |
    | OmniVoice | 3.3 GB | Voice cloning in 70 languages |
    | VoxCPM2 | 6.1 GB | Voice cloning in 30 languages, closest to your voice in other languages |
    | Chatterbox | 3.9 GB | Voice cloning in 23 languages, very close to your voice in English |
    | ZONOS3-Mini | 2.7 GB | Voice cloning in 43 languages, faster than OmniVoice on an RTX 4070; can whisper, shout and sound sad, happy or angry |
    | dots.tts | 5.6 GB | Voice cloning in 53 languages, about 2 times slower than OmniVoice |
    | Qwen3-TTS | 8.9 GB | Voice cloning in 10 languages and new voices from a description, about 3 times slower than OmniVoice |
-   | ZONOS3-Small | 69 GB | Voice cloning in 70 languages, for a server: needs Linux and an NVIDIA H100-class card with 80 GB (40 GB at lower precision), so most computers cannot run it. These figures are its maker's; Mimvox has run it only on rented NVIDIA H100 machines |
-   | Voice training | 5.3 GB | Voice > Train; voice match and Edit's Convert voice for trained voices (Applio/RVC) |
+   | ZONOS3-Small | 72 GB | Voice cloning in 70 languages, for a server: needs Linux and an NVIDIA H100-class card with 80 GB (40 GB at lower precision), so most computers cannot run it. What it needs of the card is its maker's figure; Mimvox has run it only on rented NVIDIA H100 machines |
+   | Voice training | 10.2 GB on Windows, 5.3 GB on Linux | Voice > Train; voice match and Edit's Convert voice for trained voices (Applio/RVC) |
    | Translation | 1.6 GB | Edit's Translate & dub (Hy-MT3 1.8B) |
    | Better translation | 5.4 GB | fewer mistranslations (Hy-MT3 7B); installed only with an NVIDIA, AMD or Intel GPU |
    | Native accent | 1.1 GB | English with a native accent, and Edit's Convert voice, for voices that are not trained (Chatterbox's voice converter; its file is shared with the Chatterbox module) |
    | Music removal | 0.9 GB | Edit keeps a video's background music; clean references from videos (Mel-Band RoFormer) |
-   | Better noise removal | 0.3 GB | cleaner **No noise** takes (Inworld Voice Isolator); not ticked at first; needs a graphics card |
-   | Omnilingual ASR | 3.9 GB | right transcripts in 19 languages Whisper writes down badly (Georgian, Burmese, Khmer, Lao, Hebrew, Indian languages and others): better voices made from such a sample and Edit's transcripts in them; not ticked at first |
-   | Speech, music and effects | 1.5 GB | Edit's Studio: a recording as tracks to edit, one for each speaker, the music and the other sounds (Bandit v2, Nemotron 3 Diarization, MossFormer2); not ticked at first |
+   | Better noise removal | 0.3 GB | cleaner **No noise** takes (Inworld Voice Isolator); not selected at first; needs a graphics card |
+   | Omnilingual ASR | 3.9 GB | right transcripts in 19 languages Whisper writes down badly (Georgian, Burmese, Khmer, Lao, Hebrew, Indian languages and others): better voices made from such a sample and Edit's transcripts in them; not selected at first |
+   | Speech, music and effects | 1.5 GB | Edit's Studio: a recording as tracks to edit, one for each speaker, the music and the other sounds (Bandit v2, Nemotron 3 Diarization, MossFormer2); not selected at first |
    | Ukrainian speech | 1.5 GB | Ukrainian with exact word stress in Speak, Book and Edit (HolosTTS) |
-   | Character voices | 7.3 GB | men and women of a book in their own voices (Gemma 4 12B finds who speaks) |
+   | Character voices | 7.4 GB | men and women of a book in their own voices (Gemma 4 12B finds who speaks) |
 
    A part left out can be added later in one click: Voice > Train shows **Install** when voice training is missing,
    Edit under the modes for Translate & dub, Convert voice and Studio, and the same small **Install** appears next to Native
@@ -118,7 +138,7 @@ installed by the app itself on the first start, in its window; there is no scrip
    part on or off restarts the engine, so it waits while a book is read, a voice trains or speech is made.
    **Repair** at the end of the list is for when something does not work: it makes the engine and every installed module
    again and downloads only what is broken or missing. Voices, books, results and settings stay as they are, and each old
-   part is replaced only once the new one works, so a repair that fails or is cancelled leaves what was there.
+   part is replaced only once the new one works, so a repair that fails or is canceled leaves what was there.
 3. **Install location** is where everything goes (the data folder). The default:
 
    | System | Default data folder |
@@ -181,7 +201,7 @@ To move everything (runtime, models and your voices) to another drive:
    current folder and the free space on its drive.
 2. Press **Move data…** and pick an empty folder.
 3. The app shows how much it will move and the free space on the new drive, then asks you to confirm. The voice engine
-   stops while the files are copied and starts again afterwards. Nothing is deleted from the old folder until the copy
+   stops while the files are copied and starts again afterward. Nothing is deleted from the old folder until the copy
    is complete and checked; if the move fails, your data stays where it was and keeps working.
 
 In a repository checkout the same can be done from a terminal while the app is closed: `./setup.sh --move-to <new
@@ -196,7 +216,7 @@ An installed app checks once per launch whether a newer version exists. If one d
 so: **What's new** opens the Updates window, **Skip this version** hides it for good, **Later** until the next launch,
 and **Update** downloads it in the background. The download is checked against the project's signature before it is
 kept; then **Restart now** installs it and starts the new version (a running training or book pauses and continues
-afterwards), or it installs by itself when you close the app.
+afterward), or it installs by itself when you close the app.
 
 | Installed from | How it updates |
 | --- | --- |
@@ -241,7 +261,7 @@ manual install.
   speech paused*, *Models missing* or *Engine stopped*; hover it for the device and the models. In a narrow window
   only its dot and icon stay. Press it to open **Settings**: the app's settings, in folded sections: **General** with
   the language of the app and the data folder (see [Moving the data folder later](#moving-the-data-folder-later)),
-  **Modules** (see [First launch](#first-launch-setup-in-the-app)), **Commercial licence** (see [Commercial
+  **Modules** (see [First launch](#first-launch-setup-in-the-app)), **Commercial license** (see [Commercial
   mode](#commercial-mode)) with [Check a file](#check-a-file), and [the local API](#settings-the-local-api). The same
   engine state is at the top of Settings, with **Retry** when the engine has stopped. Settings opens on the section
   you left open, or on **Modules** when models are missing or a module the current screen needs is turned off.
@@ -308,8 +328,8 @@ knob, and seeking is off.
 ### Settings: the local API
 
 The **API** section lets scripts and other programs on your computer (or your local network) use Mimvox over HTTP while
-the app is open: generate speech, list voices, call any engine method. It is off by default and stops when the app
-closes. The app serves it with its own engine, so what the app does and what the API asks share one engine and wait
+the app is open: generate speech, list voices, call almost any engine method. It is off by default and stops when the
+app closes. The app serves it with its own engine, so what the app does and what the API asks share one engine and wait
 for each other. A job sent to the API with `"queue": true` waits for its turn while something else is being made;
 without it, the API refuses it as busy. Speech and transcription through `/v1` always wait. What was added first goes
 first, in the app's [queue](#the-queue) or through the API, and **Pause queue** holds both. What waits in the API's
@@ -355,7 +375,7 @@ With a token, add `-H "Authorization: Bearer <token>"`. `voice` is a voice's nam
 installed model for the language) or one of the installed models that `/v1/models` lists; `quality`, `accent`,
 `voice_match`, `expressiveness`, `exact_stress` and `normox` work as in the app. `/v1/audio/transcriptions` writes down the
 speech of a file (`-F file=@talk.mp3 -F language=de`, as OpenAI's, with `response_format` `json`, `text`, `srt`,
-`vtt` or `verbose_json`). The interactive reference at `/docs` lists every engine method with an example.
+`vtt` or `verbose_json`). The interactive reference at `/docs` lists every engine method you can call, with an example.
 
 In the Mac App Store version the engine can read only files that were chosen in the app or uploaded to it. A request
 that names another path on the Mac is refused with that reason; upload the file with `POST /files` and pass the path
@@ -384,14 +404,14 @@ mimvox-server --require-token          # ask for the token on this computer too
 no console). `--data-dir` picks another data folder, `token new` replaces the token. Ctrl+C stops the server and its
 engine. Only one engine runs per data folder, so the server and the open app cannot share one: close the app first.
 
-With a [commercial licence](#commercial-mode), choose the mode with these commands:
+With a [commercial license](#commercial-mode), choose the mode with these commands:
 
 ```
-mimvox-server licence load FILE        # use the licence on this computer; it asks first (--move: yes, without asking)
-mimvox-server licence use commercial   # start in Commercial mode from now on
-mimvox-server licence use personal     # start in Personal mode; the licence stays
-mimvox-server licence status           # the chosen mode, then the state of the licence
-mimvox-server licence remove           # take the licence off this computer
+mimvox-server license load FILE        # use the license on this computer; it asks first (--move: yes, without asking)
+mimvox-server license use commercial   # start in Commercial mode from now on
+mimvox-server license use personal     # start in Personal mode; the license stays
+mimvox-server license status           # the chosen mode, then the state of the license
+mimvox-server license remove           # take the license off this computer
 ```
 
 - `load` does not change the mode: run `use commercial` after it. A server that is running applies a change at its next
@@ -399,9 +419,9 @@ mimvox-server licence remove           # take the licence off this computer
 - Commercial mode needs a voice model that allows it: `zonos`, `dots`, `voxcpm`, `chatterbox`, `qwen` or
   `zonos_small`, chosen in `--components` [on a server](#on-a-server). Without one, `load` and `use commercial` warn you and say how to install
   one. The server still starts, with the same warning, but cannot speak.
-- With Commercial mode chosen, the server does not start without a valid licence. It says why and which commands help,
-  and never goes on in Personal mode instead. Without a connection it starts if the licence was confirmed on this
-  computer before. A licence that moves to another computer while the server runs counts from the next start.
+- With Commercial mode chosen, the server does not start without a valid license. It says why and which commands help,
+  and never goes on in Personal mode instead. Without a connection it starts if the license was confirmed on this
+  computer before. A license that moves to another computer while the server runs counts from the next start.
 - After `remove`, the jobs in the queue that were sent in Commercial mode wait until it is on again. After `use personal`
   they are made for personal use.
 - In a container the commands look different, see [In Docker](#in-docker).
@@ -439,8 +459,8 @@ OpenAI-compatible speech server, or an AI assistant.
    docker compose logs -f
    ```
 
-   The first start downloads the speech engine and the models, about 13 GB, into the `mimvox` volume. It is ready when
-   the log says `listening on http://0.0.0.0:8765`; the log also says whether the engine runs on the card or the CPU.
+   The first start downloads the speech engine and OmniVoice, about 13 GB with an NVIDIA card and 8 GB without one, into
+   the `mimvox` volume. It is ready when the log says `listening on http://0.0.0.0:8765`; the log also says whether the engine runs on the card or the CPU.
 3. Print the token. Every request needs it:
 
    ```bash
@@ -459,25 +479,25 @@ OpenAI-compatible speech server, or an AI assistant.
 - **AI assistants.** The MCP server is in the container: `claude mcp add mimvox -- docker exec -i mimvox mimvox-mcp`.
   It sees the container's files, so copy a recording in first: `docker cp recording.wav mimvox:/tmp/`.
 - **Update.** `docker compose pull`, then `docker compose up -d`. Voices, results and models stay in the volume.
-- **Commercial licence.** [Commercial mode](#commercial-mode) leaves out OmniVoice, so first list another voice model in
+- **Commercial license.** [Commercial mode](#commercial-mode) leaves out OmniVoice, so first list another voice model in
   `MIMVOX_COMPONENTS`, for example `omnivoice,voxcpm`, and run `docker compose up -d`. Then, in the folder of
-  `compose.yaml`, load the licence file, choose the mode and start the server again:
+  `compose.yaml`, load the license file, choose the mode and start the server again:
 
   ```bash
-  docker compose run --rm -v "<full path of the file>:/tmp/licence.mvxlic:ro" mimvox mimvox-server licence load /tmp/licence.mvxlic
-  docker compose run --rm mimvox mimvox-server licence use commercial
+  docker compose run --rm -v "<full path of the file>:/tmp/license.mvxlic:ro" mimvox mimvox-server license load /tmp/license.mvxlic
+  docker compose run --rm mimvox mimvox-server license use commercial
   docker compose restart
   ```
 
   The container's user has the id 1000 and must be able to read the file; on Linux run `chmod a+r <file>` if it belongs
-  to another user. If the server does not start because the licence is used on another computer, take it back with
-  `docker compose run --rm mimvox mimvox-server licence use commercial --move`, or go on without it with
-  `docker compose run --rm mimvox mimvox-server licence use personal`, then run `docker compose restart`.
-- **The volume holds the licence.** A new container with the same volume keeps it. A copy of the volume carries the
-  licence and the device id too: do not share one, and run `docker compose run --rm mimvox mimvox-server licence remove`
+  to another user. If the server does not start because the license is used on another computer, take it back with
+  `docker compose run --rm mimvox mimvox-server license use commercial --move`, or go on without it with
+  `docker compose run --rm mimvox mimvox-server license use personal`, then run `docker compose restart`.
+- **The volume holds the license.** A new container with the same volume keeps it. A copy of the volume carries the
+  license and the device id too: do not share one, and run `docker compose run --rm mimvox mimvox-server license remove`
   in a copy meant for another computer.
-- **The licence without compose.** Write
-  `docker run --rm -it -v mimvox:/data ghcr.io/tarpetos/mimvox mimvox-server licence …`, with the volume or folder that
+- **The license without compose.** Write
+  `docker run --rm -it -v mimvox:/data ghcr.io/tarpetos/mimvox mimvox-server license …`, with the volume or folder that
   the server has. For `load`, add the `-v` for the file before the image's name.
 - **A folder instead of the volume.** It has to belong to user 1000: `sudo chown 1000:1000 <folder>`.
 
@@ -485,8 +505,8 @@ OpenAI-compatible speech server, or an AI assistant.
 
 `mimvox-mcp` lets an AI assistant that speaks the Model Context Protocol (Claude Desktop, Claude Code and others) use
 Mimvox: make and train voices, speak text and get the audio back, read a document as an audiobook, dub and
-subtitle files, make videos, follow long jobs, and call any engine method. It only talks to the local API, so **turn
-on the API** above first (or run `mimvox serve` without the window). Consent and licence as everywhere: only your own voice or one you have permission for, and
+subtitle files, make videos, follow long jobs, and call almost any engine method. It only talks to the local API, so
+**turn on the API** above first (or run `mimvox serve` without the window). Consent and license as everywhere: only your own voice or one you have permission for, and
 non-commercial use unless the app runs in [Commercial mode](#commercial-mode).
 
 It is installed next to the app:
@@ -568,7 +588,7 @@ The tools:
 | `list_results`, `export_audio`, `delete_result` | your saved results: list them, save one in another format, delete one |
 | `job_status`, `wait_job`, `cancel_job` | long jobs (books, training), with progress; what waits in the queue, and taking a job out of it |
 | `upload_file`, `download_file` | files to and from the computer that runs Mimvox |
-| `engine_call` | every other engine method, except adding [another computer](#more-computers-for-the-same-work) or turning one on: only you can do that |
+| `engine_call` | every other engine method, except adding [another computer](#more-computers-for-the-same-work) or turning one on, and [making parts of a result again](#make-a-part-of-a-result-again): only you can do that |
 
 - **Several things in a row.** While Mimvox makes one thing, the next ones the assistant asks for wait in a queue and
   start by themselves, so you can ask for a book, three texts and a new voice at once. They show in the
@@ -601,9 +621,9 @@ the speech itself. In a dub this computer always does it. A much slower computer
 harm, but it does not help either: a piece goes to it only when it will be finished there sooner than here. A computer
 far away, such as a rented one, gets many pieces ahead by itself, so that it does not wait for each one to arrive.
 
-**Other computers need the [commercial licence](#commercial-mode)** on the computer you work on, with Commercial mode
-switched on. One licence is enough for any number of them, and the computers that help need none. A second graphics card
-in this computer needs no licence. In Personal mode the computers you added stay in the list and are not used. The version
+**Other computers need the [commercial license](#commercial-mode)** on the computer you work on, with Commercial mode
+switched on. One license is enough for any number of them, and the computers that help need none. A second graphics card
+in this computer needs no license. In Personal mode the computers you added stay in the list and are not used. The version
 from the Mac App Store does not have other computers or a second card.
 
 **Set it up**, with the same version of Mimvox on both computers:
@@ -636,7 +656,7 @@ keeps that computer awake. **Use as a normal Mimvox** ends the helping.
   piece it was making is made again on this computer, so nothing is missing. When it is back, Mimvox connects to it by
   itself.
 - **One computer at a time.** The other computer helps one Mimvox. A second one is told that it is in use.
-- **New code** on the other computer cuts off everyone who has the old one. Enter the new line or code here afterwards.
+- **New code** on the other computer cuts off everyone who has the old one. Enter the new line or code here afterward.
 - **What is sent.** The texts to speak, the voice's clip and what is said in it go to the other computer over an
   encrypted connection, and the speech comes back. A trained voice goes there too while it speaks, without the
   recordings it was trained on; you can turn that off for each computer, and this one then does that part of the work.
@@ -654,7 +674,7 @@ keeps that computer awake. **Use as a normal Mimvox** ends the helping.
 - **When two networks let no connection through**, the list says **No way between the two networks**. It happens with some
   company and mobile networks, above all when both computers are in one. Then connect both computers with a VPN. Or forward TCP port 7862 to the other computer in
   its router, write the router's public address into the line in place of the local one, and add that line.
-- **A second graphics card** in this computer is offered in the same section. It needs no address and no licence.
+- **A second graphics card** in this computer is offered in the same section. It needs no address and no license.
 
 **A server without a screen** does it with [`mimvox-server`](#on-a-server). To install only what it needs, add
 `--receiver` to the `setup.py` command there:
@@ -684,6 +704,60 @@ The first start downloads the engine and the models. The log then shows the line
 a container does not know the address of its computer: put that address in its place. A rented machine often opens
 another port to the outside in place of 7862: then write that port into the line too. Leave out `--gpus all` on a
 computer without an NVIDIA card. The log holds the code, so whoever can read it can use the computer.
+
+### The Mimvox cloud
+
+The Mimvox cloud makes long jobs on rented graphics cards, while your own computer stays free. Everything is made on
+your own computer unless you send a job there. It needs version 0.15 or later, [Commercial mode](#commercial-mode) with
+a license from our website, an internet connection, and credits that you buy in advance. The version from the Mac App
+Store does not have it.
+
+| What it makes | Where you send it | What it takes |
+| --- | --- | --- |
+| A text | **Speak** | 2,000 characters or more |
+| A book | **Book** | 2,000 characters or more in the selected chapters, read by one voice |
+| A dub | **Edit**, Translate & dub | A file of a minute or more; not with **Review text before dubbing**, and not with photos |
+| A training | **Train** | At most 398 recordings; the **Voice training** module has to be installed on this computer |
+
+1. Prepare the text, book, dub or training as usual, with **Commercial** on.
+2. Under **Where to make it**, beside the button that starts the work, choose **Cloud**. For up to three speeds the menu
+   shows the price in credits and the time: in line, for the start and for the work. A faster speed uses more machines
+   and can cost more.
+3. Choose the **Model**. The list has the voice models that Commercial mode allows and the cloud offers, also those that
+   are not installed here. **Auto** takes the best one for the language.
+4. Press **Send to the cloud**. The first time for each kind of job the app says what leaves your computer and asks.
+5. Follow the job in the **Queue** tab, under **In the cloud**. The result comes back by itself, as if this computer had
+   made it.
+
+- **An item that waits in the queue** has the same choice on its row.
+- **You can close Mimvox** while the cloud works. Open it again soon: the cloud keeps a result for 1 day after the job
+  ends.
+- **A training** gives a new trained voice, which you add in the Queue tab. The voice you trained stays as it is, and
+  the new one has no recordings.
+- **A book:** its chapters come back into the book. An M4B file is made on this computer at the end.
+- **A dub comes without the music.** The cloud cannot keep the background music and sounds yet, so **Keep background
+  music and sounds** is off there. Make the dub on this computer to keep them.
+- **No voice model is needed on this computer** for a text, a book or a dub, and a dub does not need the **Translation**
+  module either. If you only want the cloud, select **No voice model now** in setup. Texts under 2,000 characters and new
+  voices still need a model here.
+- **A very large job** may not fit: one graphics card has to finish it within 6 hours. The app says so before you send it.
+- **At most three jobs** can be in the cloud at the same time.
+- **If no graphics card is free**, the app says so, with the usual wait when it is known. You can send the job all the
+  same.
+
+**Credits.** The app shows the price before you send anything. Each order pays once to start the machines, so a long
+text costs less per character than a short one. When you send a job its credits are held, and nothing is charged until
+the work starts. If no graphics card becomes free in time, if the job fails or if you cancel it, they come back; of a
+book you then pay for the chapters that were made. A book that is in the Queue is not sent and paid a second time by
+another press. How many you have is in **Settings** > **Commercial license**. **Buy more** opens the
+page with the packs and their prices in your browser. The credits belong to your license number.
+
+**What goes there.** The text, media file or recordings of the job, and the voice's name, its clips with what is said in
+them and its trained voice go to servers that Mimvox rents. The license server gets the license file, the random id of
+the computer, the kind, model, language and amount of the work and the sizes of the files. What you sent is deleted when
+the job ends, and the result once your computer has it, or 1 day after the job ends. Another person's voice needs that
+person's permission for the cloud too. The [privacy policy](https://hevlich.com/mimvox/privacy#cloud) says where it goes
+and what is kept.
 
 ---
 
@@ -761,11 +835,11 @@ Prefer to read something else? On the preset screen press **Paste text** under *
    language, and a level: *Too short*, *Quick clone*, *Trainable* or *Great*.
 3. **Speech sound coverage** is the share of the language's speech sounds (phonemes) your text contains. **Missing
    sounds** lists the ones it lacks, and the message under it gives an example word for each. Add a few sentences with
-   those words and analyse again: the more sounds the text covers, the more complete the voice. Coverage below 80%
+   those words and analyze again: the more sounds the text covers, the more complete the voice. Coverage below 80%
    lowers the level by one step.
 4. Press **Record these N parts**. The text is split into parts of about 60-90 seconds, recorded exactly like a preset.
 
-![Analysing your own reading text](screenshots/usage-record-own-text.png)
+![Analyzing your own reading text](screenshots/usage-record-own-text.png)
 
 Write one language per text, and write numbers and abbreviations the way they are said.
 
@@ -880,7 +954,7 @@ training:
 2. Type a **Name**, choose the **Model (.pth)** and, if you have it, the **Index**.
 3. Choose a **Reference clip**: a short, clean recording of the same voice (10-20 seconds, any format Record imports).
    Speech is cloned from this clip; the model then refines the timbre.
-4. Pick the voice's **Language**, tick **This is my voice, or I have the owner's permission to use it**, and press
+4. Pick the voice's **Language**, select **This is my voice, or I have the owner's permission to use it**, and press
    **Import**.
 
 The new voice is selected and shows as *Trained* (with the epochs when the file name has them, as in
@@ -889,7 +963,7 @@ with the reason, for example a `.zip` (unpack it first) or a training checkpoint
 smaller model RVC and Applio save for inference. To check it, the app only reads the file's structure.
 
 Only import a model of your own voice, or of a person who has given you explicit permission (see
-[DISCLAIMER.md](../DISCLAIMER.md)). The box must be ticked before **Import** is enabled.
+[DISCLAIMER.md](../DISCLAIMER.md)). The box must be checked before **Import** is enabled.
 
 ### The reference clip and "Choose…"
 
@@ -915,15 +989,15 @@ memos. One noisy source makes a metallic clone, so the app combines many files a
 
 1. On the active voice, press **Use other recordings** under the reference clip (it opens in a panel over the page), and choose the language
    the media is in (the chip; by default the voice's own language).
-2. Leave **Remove background music** ticked if the files have music or effects under the voice (videos usually do).
+2. Leave **Remove background music** selected if the files have music or effects under the voice (videos usually do).
    The app then keeps only the voice of each file before cleaning it, which makes a cleaner reference: music under the
    reference makes the clone sound metallic. It is a little slower (on an NVIDIA GPU about a second per minute of media;
-   on the CPU much longer). The box is ticked by default when the app runs on an NVIDIA GPU, and your choice is
+   on the CPU much longer). The box is checked by default when the app runs on an NVIDIA GPU, and your choice is
    remembered.
 3. Press **Add media…** and pick the files, or drop them on the Voices screen. Many files are fine. (Dropping files on
    Speak, or several files on Voice > Train or Edit, also brings you here.)
 4. The app cleans each file (*Removing background music* and *Cleaning · File k of n*), combines them, and looks for
-   the best window. You can press **Cancel**; a cancelled run changes nothing.
+   the best window. You can press **Cancel**; a canceled run changes nothing.
 5. When done it reports, for example, *"12 files combined · 7:32 · reference set: 11.4 s from file 3"* and
    *"Background music removed from 9 of 12 files."*, with a play button for the new reference and a list of skipped
    files with the reason. If the music could not be removed it says why, for example *"Background music not removed:
@@ -947,7 +1021,7 @@ Details:
 ### Per-language reference clips
 
 A voice speaks every language of the speech model, but with the accent of its reference clip: an English reference
-gives Ukrainian with a slight English colour. A short clip of you speaking the other language fixes that.
+gives Ukrainian with a slight English color. A short clip of you speaking the other language fixes that.
 
 1. Press **Other languages** under the reference clip (it opens in a panel over the page; the line lists the
    languages that already have a clip), then press **Add a language** and pick the language.
@@ -990,7 +1064,7 @@ Record**, or **Go to Speak** to use the voice zero-shot.
    epochs and the level.
 2. Leave **Epochs** on **Auto** (recommended). Auto picks the number from the length of your recordings: about 300
    for 6-7 minutes, more for less data and fewer for more, between 150 and 450. **Custom** lets you set it yourself.
-3. Press **Start training**. The screen shows the stage (*Preparing your recordings*, *Analysing your voice*,
+3. Press **Start training**. The screen shows the stage (*Preparing your recordings*, *Analyzing your voice*,
    *Training your voice*, *Building the voice index*), the epoch, the progress, the elapsed time and an estimate of
    the time left.
 
@@ -1056,15 +1130,15 @@ typed is still there after a restart.
 | Control | What it does |
 | --- | --- |
 | **Language** | The language the text is written in. Any of the 70 languages; the common ones are listed first and you can search. It defaults to the language the voice was recorded in, and the choice is remembered per voice. |
-| **Model** | Which voice-cloning model reads the text; install more in **Settings** > **Modules**. **Auto** is the installed model that speaks the language most clearly by our measurements (see [voice-benchmark.md](voice-benchmark.md)); of equally clear ones it takes OmniVoice, then the faster one. Beside each model stand how clearly it speaks the chosen language (**Good**, **Fair** or **Weak**) and its speed (*7.8×*: 7.8 seconds of speech made in one second on an RTX 4070); the language list shows the same clarity for each language. Pick a model by name to use that one always; VoxCPM2 often stays closer to your voice in another language and Chatterbox in English, but they take longer. With any model but OmniVoice the first sentence waits 10-20 s while the model loads. With a model picked, the language list shows only its languages. ZONOS3-Small is listed last even when it is not installed, greyed out with what it needs, because few computers can run it. Its speed (*12×*) was measured on an NVIDIA H100; how clearly it speaks is only its maker's figure, so it has no clarity badge. Book and Edit (Translate & dub, Re-speak) use the same choice; in Edit a model that does not speak the language falls back to Auto. |
+| **Model** | Which voice-cloning model reads the text; install more in **Settings** > **Modules**. **Auto** is the installed model that speaks the language most clearly by our measurements (see [voice-benchmark.md](voice-benchmark.md)); of equally clear ones it takes OmniVoice, then the faster one. Beside each model stand how clearly it speaks the chosen language (**Good**, **Fair** or **Weak**) and its speed (*7.8×*: 7.8 seconds of speech made in one second on an RTX 4070); the language list shows the same clarity for each language. Pick a model by name to use that one always; VoxCPM2 often stays closer to your voice in another language and Chatterbox in English, but they take longer. With any model but OmniVoice the first sentence waits 10-20 s while the model loads. With a model picked, the language list shows only its languages. ZONOS3-Small is listed last even when it is not installed, grayed out with what it needs, because few computers can run it. Its speed (*12×*) was measured on an NVIDIA H100; how clearly it speaks is only its maker's figure, so it has no clarity badge. Book and Edit (Translate & dub, Re-speak) use the same choice; in Edit a model that does not speak the language falls back to Auto. |
 | **Speed** | 0.8x (*Slower*) to 1.3x (*Faster*), default 1.00x. Relative to the pace of the reference clip. |
 | **Expressiveness** | *Steady* to *Lively*, default 0.80. Lower is flatter and steadier, higher varies phrasing and pauses more. Not shown with VoxCPM2 and dots.tts, which do not use it. |
-| **Voice match** | *Natural* to *Closest to me*, default 1.00. How strongly the trained timbre model pulls the sound towards your recordings. Applies only to a trained voice. In a language the voice was not recorded in it is capped at 0.3 so the words stay clear. |
+| **Voice match** | *Natural* to *Closest to me*, default 1.00. How strongly the trained timbre model pulls the sound toward your recordings. Applies only to a trained voice. In a language the voice was not recorded in it is capped at 0.3 so the words stay clear. |
 | **Quality** | **Best** (32 steps per sentence, the richest detail) or **Fast** (16 steps, about twice as fast, slightly less clean). With the native accent of an untrained voice it also sets the voice converter's steps (10 or 6). Shown only with OmniVoice and VoxCPM2 (10 or 6 steps), and where that converter works. |
 
 The defaults are the validated settings; you do not need to change them.
 
-![The Model menu in the Style panel, with all six voice-cloning models installed](screenshots/usage-speak-models.png)
+![The Model menu in the Style panel, with six voice-cloning models installed](screenshots/usage-speak-models.png)
 
 ### Speech marks: laugh, whisper, slow
 
@@ -1083,13 +1157,18 @@ For example: `Well [laugh] that went better than I thought. [whisper] Don't tell
 When the chosen model (or the model Auto picks) does not use a group of marks, the list says so in yellow under the
 group's name and names a model that does; those marks cannot be inserted. A mark already in the text that the model
 does not use is left out, and a yellow line under the text box says so (for example *Chatterbox does not use
-[whisper]; VoxCPM2 does.*). The marks the model uses are highlighted in the text, the others are greyed out.
+[whisper]; VoxCPM2 does.*). The marks the model uses are highlighted in the text, the others are grayed out.
 Other brackets are read as before: OmniVoice's phonemes such as `[B EY1 S]` and its own tags such as `[laughter]` still
 work, and parentheses are ordinary text. Marks work the same in Book, in Edit's re-spoken lines, in the API and in
 the MCP server. There is no mark for stressing a single word: none of the models can do it.
 
-Speak and Book give every sentence the same loudness, whichever model reads it. Only a sentence with an exclamation mark
-and `[shout]` are a little louder, and `[whisper]` is quieter.
+Speak, Book and dubs give every sentence the same loudness, whichever model reads it. Only a sentence with an exclamation
+mark and `[shout]` are a little louder, and `[whisper]` is quieter.
+
+**Missing words.** A voice model can stop long before the end of its text. Mimvox makes such a piece again. If it is still
+too short, a message says *Some words may be missing* and names the places; the finished entry in the Queue says the same.
+Listen there, and make the result again if words are missing. A book makes such a piece again too, but no message names
+the place. OmniVoice is not checked.
 
 ### Numbers, dates and units as words: Normox
 
@@ -1119,7 +1198,7 @@ Book has a **Normox** switch in the same panel, and Edit has one under **Style**
 book's own text and the subtitles in Edit keep the digits, while the text that follows a chapter as it plays shows the
 words.
 
-In Book, press **Check** next to **Unsure places** before the book is read; it is there for the 11 languages with a model. The list shows the ticked chapters' places
+In Book, press **Check** next to **Unsure places** before the book is read; it is there for the 11 languages with a model. The list shows the selected chapters' places
 Normox is not sure of, each with the words around it: pick another reading, or press **Type my own**. The book is read
 with what you chose. The choices stay with the book after a restart. What is already read keeps its sound until you read
 the chapter again. The list does not hold every mistake: Normox can also be wrong where it is sure.
@@ -1151,7 +1230,7 @@ next chapters with the model picked when they start.
   as *за́мок* / *замо́к*), put **+** before the stressed vowel and that word is spoken so: `з+амок`, `зам+ок`.
 - It reads evenly, like a narrator: **Expressiveness** and **Quality** do not change it, so they are not shown; **Speed**
   does. It is also fast: about a tenth of a second of work per second of speech.
-- A trained voice still gets its voice match (RVC) afterwards, as in any language.
+- A trained voice still gets its voice match (RVC) afterward, as in any language.
 
 **Without it**, the speech model guesses where the stress goes in each word. In Ukrainian it sometimes guesses wrong, most often on
 words stressed on the last syllable (for example *співаком* read as співАком instead of співакОм). You can tell it:
@@ -1172,7 +1251,7 @@ the model gets most words right by itself, and marking every word did not make w
 Chatterbox and HolosTTS read every letter in lower case, so they get each of these marks as an acute accent after the
 vowel (`му́ка`) instead of a capital. ZONOS3-Mini gets the acute accent too, because it often ignored a
 capital, and so does ZONOS3-Small, which was not tested. A capital counts as a stress when it is the only one inside the word; in a name such as `МінОборони` it does
-not, except at the start of a sentence.
+not, except at the start of a sentence, or right after a mark that changes the style or the speed, such as `[slow]`.
 
 **The Stress button.** In Text mode, with **Language** Ukrainian, Russian or Belarusian, Mimvox can place the stress for
 you, with exact Ukrainian stress too. Put the cursor just before a vowel (or select that one vowel) and press the **а́**
@@ -1184,7 +1263,7 @@ a US keyboard has the apostrophe, whatever your layout types there. A line under
 - A word keeps one main stress, so stressing another vowel moves it.
 - A **+** you type stays as typed. If it marks a vowel without an accent, the button or the shortcut on that vowel turns
   it into the accent.
-- The button is greyed out when there is no vowel to act on. Holding the shortcut changes the stress only once.
+- The button is grayed out when there is no vowel to act on. Holding the shortcut changes the stress only once.
 
 ### Streaming playback
 
@@ -1209,12 +1288,12 @@ again, in about 10 seconds.
 
 ### The queue
 
-Every text you generate in Speak, every book you read in **Book**, every voice you train, every take you make in
-**Design** and every job you start in **Edit** is an item in the queue. Mimvox makes the items one after another, in the
-order you added them, unless you move one up with **Make next**, so you can add many of them and leave the computer to
-work, even overnight. An item keeps the voice, language, model, speed, format and other settings it was added with: what
-you change in Speak later applies only to what you add after that. Only a text's model can be changed later, in the
-Queue tab.
+Every text you generate in Speak, the parts of a result you make again, every book you read in **Book**, every voice you
+train, every take you make in **Design** and every job you start in **Edit** is an item in the queue. Mimvox makes the
+items one after another, in the order you added them, unless you move one up with **Make next**, so you can add many of
+them and leave the computer to work, even overnight. An item keeps the voice, language, model, speed, format and other
+settings it was added with: what you change in Speak later applies only to what you add after that. Only a text's model
+can be changed later, in the Queue tab.
 
 ![The Queue tab: a training, books, texts and takes](screenshots/queue.png)
 
@@ -1233,13 +1312,16 @@ The tab shows the texts in three sections:
 A book has the label **Book** and its own buttons, see [Books in the queue](#books-in-the-queue). A job from Edit has the
 label **Edit**, see [Edit jobs in the queue](#edit-jobs-in-the-queue). A training has the label **Train**, see
 [Trainings in the queue](#trainings-in-the-queue). A take from Design has the label **Design**, see
-[Design takes in the queue](#design-takes-in-the-queue). A job that another program put in line has the note *From the
-API*, see [Jobs of other programs in the queue](#jobs-of-other-programs-in-the-queue).
+[Design takes in the queue](#design-takes-in-the-queue). Parts of a result have the label **Parts**, see
+[Parts of a result in the queue](#parts-of-a-result-in-the-queue). A job that another program put in line has the note
+*From the API*, see [Jobs of other programs in the queue](#jobs-of-other-programs-in-the-queue).
 
 Some of these buttons are only an icon; point at one to see its name.
 
+- **Jobs you sent to [the cloud](#the-mimvox-cloud)** are under **In the cloud**, with their progress and credits. They do
+  not hold up the others.
 - **The model** is named on every row. On an item that waits, failed or was stopped it is a button: press it and choose
-  another one. The menu offers the same models as **Model** in Speak and greys out, with the reason, those that do not
+  another one. The menu offers the same models as **Model** in Speak and grays out, with the reason, those that do not
   speak the item's language or that Commercial mode does not allow. With one model installed there is nothing to choose.
 - **Make again with…** adds a new item with the same text, voice and settings and the model you choose; the made one
   stays.
@@ -1263,27 +1345,28 @@ Some of these buttons are only an icon; point at one to see its name.
   the item's row, at the top of the tab and in Speak. The queue goes on when you press **Resume queue**, for example
   after closing other programs, or when you remove that item or give it another model. If you had paused the queue
   yourself, it stays paused until you press **Resume queue**.
-- **An item that waits for your commercial licence** was added in Commercial mode, and the licence is not active on this
-  computer any more. The queue goes past it. Turn [Commercial](#commercial-mode) on again and it is made, or press
+- **An item that waits for your commercial license** was added in Commercial mode, and the license is not active on this
+  computer anymore. The queue goes past it. Turn [Commercial](#commercial-mode) on again and it is made, or press
   **Remove**. It waits after a restart too. If you turn Commercial off yourself, what waits is made for personal use.
 
-  ![The queue without the licence: work added in Commercial mode waits, a personal text is made](screenshots/usage-queue-licence.png)
+  ![The queue without the license: work added in Commercial mode waits, a personal text is made](screenshots/usage-queue-license.png)
 
 - **Work that is already running goes first**, such as a check of a file or a job another program started without the
   queue. The queue waits, and a line at the top of the tab says for what, also while the speech models load (not while
-  the queue is paused). It goes on by itself afterwards.
+  the queue is paused). It goes on by itself afterward.
 - **To start other work while items wait**, such as moving the data folder or a change in Modules, press **Pause
   queue**: the work can start when the item being made is done. Otherwise the next item starts first. Press **Resume
   queue** once the work runs, and the queue goes on after it.
 - **After a restart** the queue comes back, and the items that wait start by themselves, unless the queue was paused, by
   you or because a model did not fit in memory. A text that was being made when the app closed is made again from its
-  beginning. Any other item that was being made waits for you under **Paused**, and the next one starts: a book and a
-  training with a checkpoint have **Resume**. An Edit job, a Design take, a search for who speaks, a role's voice and a
-  training without a checkpoint say *Interrupted when the app closed*, and **Try again** makes them from their beginning,
-  before the others that wait. To keep the computer free after the next start, press **Pause queue** before you close
-  the app.
+  beginning, and parts of a result go on with those not made yet. Any other item that was being made waits for you under
+  **Paused**, and the next one starts: a book and a training with a checkpoint have **Resume**. An Edit job, a Design
+  take, a search for who speaks, a role's voice and a training without a checkpoint say *Interrupted when the app
+  closed*, and **Try again** makes them from their beginning, before the others that wait. To keep the computer free
+  after the next start, press **Pause queue** before you close the app.
 - **When the engine stops by itself** while the app is open, the item is made again without a press; after three such
-  starts it is marked as failed. A book, and a training with a checkpoint, are paused instead.
+  starts it is marked as failed. A book, and a training with a checkpoint, are paused instead. Parts of a result go on
+  with those not made yet, and fail only after three starts that made none.
 
 #### Books in the queue
 
@@ -1297,12 +1380,12 @@ and add it again.
 - **A paused book** does not hold the queue: the next item starts. **Resume** reads the book on right after what is being
   made, before the other items that wait. The Book screen calls the book *Paused* too and has the same **Resume** and
   **Cancel**. For the book that is open on the Book screen, both **Resume** buttons use that screen's voices, its output
-  choices and the chapters ticked since. When the narration, the men's or the women's lines would go on with another
+  choices and the chapters selected since. When the narration, the men's or the women's lines would go on with another
   voice than before, the Book screen and the row name it before you press; the Book screen also does so for **Read the
   book** after a Cancel. **One voice** changes only the narrator: a book already read with voices for men or women keeps
   them. With **Two voices**, the narrator reads the lines of the third.
 - **Pause queue** holds the books that wait. The one being read is read to its end; to stop it, pause the book.
-- **A cancelled or failed book** goes to Finished. **Try again** puts it at the end of the queue, and it goes on after the
+- **A canceled or failed book** goes to Finished. **Try again** puts it at the end of the queue, and it goes on after the
   chapters that are read already.
 - **A book started by another program**, through the [API](#settings-the-local-api) or MCP, gets a row once it is read,
   and can be paused there. Before that it can wait like any other
@@ -1415,6 +1498,19 @@ the next take at once; the takes that wait are listed under the button, each wit
 - **Commercial mode:** a take is made in the mode that is on when its turn comes. When that mode does not allow its model,
   the take fails, and its row says why.
 
+#### Parts of a result in the queue
+
+The parts of a result that you [make again](#make-a-part-of-a-result-again) with one press are one item of the queue.
+Until it starts, further parts of the same result join it, unless the mode (Personal or Commercial) changed meanwhile.
+
+- **The row** has the label **Parts** and the start of the result's text, and says what is made: *Make parts 3–4, 8
+  again · part 1 of 3*. Its model and settings are those of the result and cannot be changed.
+- **Stop** keeps the takes that are made. The other parts are selected again, with the texts you gave them.
+- **Open parts** is on a finished, failed or stopped row and opens the first of its parts in Speak. There is no **Try
+  again**: press **Make again** in the parts.
+- **After a restart**, or when the engine stops by itself, the item goes on with the parts that are not made yet.
+- **The player** does not play new takes by itself, even with autoplay on. Play them in the parts.
+
 #### Jobs of other programs in the queue
 
 A program that uses the [API](#settings-the-local-api) can put its jobs in line instead of being told that Mimvox is
@@ -1426,7 +1522,7 @@ name of the file, the voice, and the note *From the API*.
 - **Remove** takes a waiting job out, and **Stop** ends the one being made. The program is told. There is nothing else to
   press on such a row, and it leaves the list when the job ends.
 - **Pause queue** holds these jobs too.
-- **Without the licence** a job that was sent in Commercial mode waits like your own items, and the program can ask why.
+- **Without the license** a job that was sent in Commercial mode waits like your own items, and the program can ask why.
 - **The time left** at the top of the tab does not show while there are such jobs: how long they take is not known.
 - **After a restart** these jobs are still in the queue, in their places, and go on by themselves, unless the queue is
   paused. One that was being made is made again from its beginning; after three crashes it leaves the list. A book or a
@@ -1461,7 +1557,7 @@ What else decides what you hear:
 
 - **Choose what plays:** press play on a made item, or on the one being made, which has the button once its first part is
   ready. The player switches to it, also with Autoplay off; with Autoplay on, the later items follow in order. Playing a
-  result of the queue in [Results](#results-and-export) does the same. The item in the player has a coloured border, and
+  result of the queue in [Results](#results-and-export) does the same. The item in the player has a colored border, and
   its button pauses it.
 - **Pause** the player or close it with **×**, and the queue goes on in silence and starts no track by itself. It plays
   again when you press **Play** in the player, choose an item, or, with Autoplay on, add a text or press **Try again** on
@@ -1483,11 +1579,13 @@ Each finished phrase appears under **Results** with its length and how long it t
 
 - the **play** button plays it in the [player bar](#the-player-bar) (press it again to pause);
 - **Export as…** saves a copy in another format (see below);
+- **Parts**, on Speak's results, opens the parts of the result, to
+  [make one of them again](#make-a-part-of-a-result-again);
 - the folder button shows the file in your file manager, and the other button opens it in your default player;
 - the **trash** button deletes the result. It asks first (*Delete this result?* **Delete** / **Cancel**); **Delete**
   stops it if it is playing, removes the saved file from `outputs` (and its temporary playback copy) and takes it off
-  the list. This cannot be undone. If the file cannot be deleted (for example it is open in another program), a
-  message says so and the result stays in the list.
+  the list. New takes of its parts are deleted with it. This cannot be undone. If the file cannot be deleted (for
+  example it is open in another program), a message says so and the result stays in the list.
 
 Every result is also saved automatically as one file in the `outputs` folder of your data folder
 (`outputs/<date>_<time>.wav`), with a small `<date>_<time>.result.json` next to it that remembers the text, the voice
@@ -1534,6 +1632,55 @@ those a video's subtitles would get (below), cut into the same lines of at most 
 
 ![The Export as menu](screenshots/usage-export.png)
 
+### Make a part of a result again
+
+When one sentence came out wrong and the rest is good, make only that part again. Press **Parts** on the result, under
+**Results** in Speak. Its parts take the place of Speak's text: they are the pieces, of one sentence or a few, that
+Mimvox made the speech in. The arrow at the top (**Back to the text**) closes them, and the text you had in Speak is
+there again. This works in the app only, not through the API or MCP.
+
+1. **Listen.** Each part has a play button, and **Play all** plays them in a row. While a part is open, this button
+   reads **Play from here** and starts one part earlier, so that you hear how they join. A yellow warning sign marks a
+   part whose chosen take may lack some words: listen to it, and make it again if they are missing.
+2. **Select what sounds wrong.** To change what a part says, click its text: it opens, and you can edit it. A part whose
+   text you changed is selected by itself.
+3. Press **Make again** at the bottom, which says how many parts are selected (*Make again: 2 selected*), or **Make
+   again** in the open part for that one only. They go to [the queue](#parts-of-a-result-in-the-queue). Meanwhile you
+   can go on with other parts, or close them and work in Speak.
+4. **Compare the takes.** The new take of a part is chosen and marked **new** until you play it. Open the part to see
+   all of them: **Original**, **Take 2**, **Take 3**. Press one to choose it.
+5. Press **Save as a new result**. The chosen takes and the other parts become one new file, at the top of Results. The
+   first result stays as it was.
+
+- **Which results open:** those made with this version or a later one, in Speak or through the API. On the others
+  **Parts** is grayed out with the reason, for example *Made by an older Mimvox. Make the text again to open its parts.*
+  A file that was changed after it was made does not open either. Results of Edit and Design have no parts.
+- **Voice and settings** are those of the result, so that the new take fits the rest; **Style** shows them, locked. If
+  the voice was changed since, for example trained again, a line says that new takes can sound different. If the voice
+  was deleted, or its model is not installed or is turned off, you can still listen to the parts, but **Make again** is
+  grayed out with the reason.
+- **The text of a part** has the tools of Speak: **Undo** and **Redo**, the
+  [speech marks](#speech-marks-laugh-whisper-slow) of the result's model, the [**а́** button](#word-stress-ukrainian)
+  and its shortcut in Ukrainian, Russian and Belarusian, and [Normox](#numbers-dates-and-units-as-words-normox), where
+  **Replace**, **Highlight** and **While I type** work on the open part. While a part waits or is made, its text cannot
+  be changed.
+- **Choosing a take** also puts its text into the box, in place of a change you have not made yet. The trash button of a
+  take deletes it, after a question; **Original** has none.
+- **What is left to do** is on the line at the bottom: *24 parts · 1 changed · 1 not played yet*. Press *1 changed* or
+  *1 not played yet* to go to the next such part. In the list, such a part says **changed** or **new take**. The scale
+  beside a long list shows them in yellow, and in blue the parts that are selected, wait or are being made. Press a mark
+  to open its part.
+- **When you stop halfway,** new takes, your choice and changed texts stay, also after a restart, until you save or
+  delete the result. The result's card then says, for example, *New takes in 1 part, not saved*. When you close the
+  parts, only those with a changed text stay selected, and the steps of **Undo** are gone.
+- **Save as a new result** is grayed out until a new take is chosen, and while parts of the result are in the queue. The
+  file gets the format chosen in **Save as**. The new result can be exported, or opened as parts, like any other. All
+  new takes of the first result are deleted then, also those you did not choose. If a changed text was not made again,
+  the app asks first: **Go back**, or **Save without them**, and these changes are lost. If the file cannot be saved,
+  for example because the disk is full, everything stays and the app says why.
+- **Commercial mode** does not open the parts of what you made in Personal mode, see
+  [Commercial mode](#commercial-mode).
+
 ### Example: a Ukrainian paragraph with a voice recorded in English
 
 1. Pick your English voice (for example "My voice", recorded with the English Standard preset).
@@ -1577,7 +1724,9 @@ voice was created with another language):
   accent of your Ukrainian reference clip*), and **Add an English clip** is right below.
 
 ZONOS3-Mini has no **Accent** choice: it takes only the timbre from the clip and always reads with the accent of the
-language. The converter would also erase its style marks.
+language. The converter would also erase its style marks. With a voice in another language than the text it can read so
+that nobody understands it; English texts are fine. Speak and Edit then say so: add a clip in the language of the text,
+or choose another model.
 
 When the zero-shot converter is missing, an untrained voice shows the choice but off, with *Run setup to install the
 zero-shot voice converter, or train this voice, ...* and the **Add an English clip** button. Native stays the default
@@ -1622,7 +1771,7 @@ after closing the app.
 1. Press **Open book…** (or drop the file on the window). The book opens with the chapters Mimvox found: from the
    EPUB's table of contents, the headings of a DOCX, ODT, FB2, Markdown or HTML file, the PDF's bookmarks, or lines
    such as *Chapter 1*, *CHAPTER IV*, *Розділ 1* in a text file.
-2. Check the list. Untick what you do not want read (a table of contents, notes). Click a title to rename it.
+2. Check the list. Deselect what you do not want read (a table of contents, notes). Click a title to rename it.
    The split button cuts a chapter in two at the paragraph nearest its middle; the join button joins the next chapter
    into this one. A bar above the list shows the chapters, words, about how long the audio will be and how long the
    book takes to make, which shows once this computer has read its first chapter.
@@ -1641,12 +1790,12 @@ after closing the app.
    Parts of a file without chapters are named *Частина 1*, *Part 1* and so on in the book's language (just *1* when the
    word is not known), since titles are read aloud; parts of a long chapter keep its title, with (2), (3).
    The draft is kept while you work on it: close the app and the same file opens again with your chapters, names
-   and ticks, ready to read. It is forgotten once you press **Read the book** (the book then lives in the list) or
+   and check marks, ready to read. It is forgotten once you press **Read the book** (the book then lives in the list) or
    close the file.
    **Your books** in the Output panel lists every book with the voice it was read with (*voice deleted* when that
    voice is gone), the active voice's books first.
 3. Set the voice, language and Style as for Speak. **Expressiveness** has its own value in Book mode, **0.60** by
-   default: a steadier narrator for long listening. In the **Output** panel pick the format ("Save as"), and tick
+   default: a steadier narrator for long listening. In the **Output** panel pick the format ("Save as"), and select
    **Also make an M4B audiobook** if you want a single file for an audiobook player. **Read chapter
    titles** reads the title, then pauses, before the text; a chapter whose text already opens with its
    title (within its first few short lines) is read as it is, so the heading is not heard twice.
@@ -1668,8 +1817,8 @@ after closing the app.
    two voices. A paused book then reads on with the chapters it has left. The button is there only while the voices
    chosen are not those the book has, and not while the book is read or waits in the queue.
 7. Reading happens in the book you set up: each chapter read gets a ✓ with ▶ to play it and ↻ to read it again, and
-   **Read the book** later reads the ticked chapters not read yet into the same book and folder, with the voices set
-   then. A chapter's file has the chapter's number in the whole file, also when others are not ticked: a book of
+   **Read the book** later reads the selected chapters not read yet into the same book and folder, with the voices set
+   then. A chapter's file has the chapter's number in the whole file, also when others are not selected: a book of
    chapters 3 and 5 has the files `03 - …` and `05 - …`. When more chapters are read later, the M4B has them in the
    order of the list. If you split a chapter that is read or join it with another, it plays where its text is in the
    list; if you remove it, it stays behind the chapter it followed. The order can still be wrong when you remove a read
@@ -1711,7 +1860,7 @@ language model; it needs a GPU with 10 GB of memory or a Mac), a book can be rea
    who speaks most. On an RTX 4070 a novel takes about 15-20 minutes; asking again for the same chapters and language is
    instant.
    Chapters Gemma has read get a brain beside them (yellow: no dialogue, nothing to read); only the ones not read yet
-   are searched, and **Search again** reads the ticked ones anew.
+   are searched, and **Search again** reads the selected ones anew.
 4. For each role pick a saved voice, or press **Generate**: Mimvox makes a voice that suits the book (the narrator
    calm, the characters ordinary people of the main characters' age) with OmniVoice. Generate asks for the gender:
    **Auto** takes the one Gemma chose; **Male** or **Female** sets it yourself. A female voice for the men, or a male one
@@ -1719,7 +1868,7 @@ language model; it needs a GPU with 10 GB of memory or a Mac), a book can be rea
    anew. Book voices are listed apart, under **Book voices** in the voice menu and on the Voices screen, where **Reads**
    changes the role a voice reads; the same book opened again picks them up for its roles.
 5. **Read the book**. Read chapters are marked in the list with ✓, ▶ to play and ↻ to read again; more chapters can be
-   ticked and read into the same book later.
+   selected and read into the same book later.
 
 ![Three voices: the speakers found and a voice for each role](screenshots/book-voices.png)
 
@@ -1735,7 +1884,7 @@ the wrong one (Careful: about 1%); the slips are mostly in long conversations wi
 #### Example: an EPUB to MP3 chapters
 
 1. Speak, switch to **Book**, **Open book…**, choose `Meditations.epub`. Three chapters appear, *English (detected)*.
-2. In **Output**, "Save as" **MP3**, tick the M4B box.
+2. In **Output**, "Save as" **MP3**, check the M4B box.
 3. **Read the book**. When it finishes:
 
 ```
@@ -1820,9 +1969,11 @@ Translate & dub and Re-speak both have **Keep original timing**, under **Output*
   sentence first uses the pause after it, at your pace; if that is not enough, it is spoken a bit faster, but never
   shorter than 85 % of its natural length (beyond that the speech model starts to swallow short words and the ends of
   phrases; a higher Speed still applies), then sped up slightly by ffmpeg (at most 1.15x, which keeps every sound); if it still does not fit,
-  later sentences move a little. Use it for a video: it keeps the new speech in sync with the picture. When the
+  later sentences move a little. When the voice is done well before the original, the pauses between the sentences become
+  longer, and if that is not enough the speech is slowed a little (at most 1.15x). Use it for a video: it keeps the
+  new speech in sync with the picture. When the
   output is a video (see [Dub a video and keep its music](#dub-a-video-and-keep-its-music)), it is always on: the box
-  is ticked and locked.
+  is selected and locked.
 - **Off** (the default for an audio file): *natural pace; the result can be longer.* Every sentence is spoken at your
   pace with nothing squeezed. It starts at its original time when the previous one has finished; otherwise right after
   it, with the original pause between them (up to half a second). The result card says how much longer the result is.
@@ -1849,7 +2000,7 @@ under **Output**: press **Change** on that line):
   The words your voice speaks (the translation, or your edited text) are drawn into the picture, each line shown
   exactly while it is spoken, also where a long sentence pushed the next one later. They roll up like YouTube's
   captions: the words appear as they are spoken, a full line moves up, at most two lines show, on a dark box, and a
-  pause under 3 s keeps them on screen. **Bottom / Top** (next to the box once it is ticked) picks where
+  pause under 3 s keeps them on screen. **Bottom / Top** (next to the box once it is selected) picks where
   they go: *Top* keeps them clear of subtitles the video already has at the bottom, as in many music videos.
   Drawing them in means the picture is encoded again (H.264 for MP4, MOV and MKV, VP9 for WebM), so writing the
   video takes longer: about a quarter of the video's length for 1080p on a 16-thread processor, instead of a second
@@ -1859,7 +2010,7 @@ under **Output**: press **Change** on that line):
   in the player, and a notice says so.
 
 A video result always keeps the original timing (a natural pace would drift away from the picture and from the
-music), so **Keep original timing** is ticked and locked while *Video with new voice* is chosen.
+music), so **Keep original timing** is selected and locked while *Video with new voice* is chosen.
 
 Example: a Ukrainian video into English, keeping the music.
 
@@ -1893,7 +2044,7 @@ is not garbled by it, and the background is mixed back in.
 
 Machine translation is not perfect, and names are easy to get wrong. To check the text first:
 
-1. Tick **Review text before dubbing** before you start, then press **Translate & dub**.
+1. Select **Review text before dubbing** before you start, then press **Translate & dub**.
 2. The job stops after the translation and shows a **Review** table: the original on the left, the English on the
    right, with the time of each line.
 3. Fix any line on the right. Empty lines are skipped; the trash button removes a line.
@@ -1918,7 +2069,7 @@ best on a clean recording of speech; for a video, the voice is separated first a
 ### Re-speak
 
 1. Choose a file and select **Re-speak**.
-2. Set **Spoken language** (or Auto-detect). Tick **Translate the transcript** and pick **To** if you want it in
+2. Set **Spoken language** (or Auto-detect). Select **Translate the transcript** and pick **To** if you want it in
    another language.
 3. Press **Transcribe**. The transcript appears as editable lines with their times, and the settings above it fold
    into one line each (**Transcription**, **Accent** when it applies, **Output**), so the transcript gets the room.
@@ -1990,7 +2141,7 @@ subtitled videos yet* before the first one); each row says *Subtitled* and has *
      and a line shows where it will start. Drag added audio to move it.
    - **Change voice** gives the whole track, or only a part of it, one of your voices; the words and the timing stay. It
      waits its turn in the queue and shows its progress on that part, and you can go on editing. The new voice takes the
-     place of the old one in the track, in another colour, and its name is under the buttons of the track.
+     place of the old one in the track, in another color, and its name is under the buttons of the track.
    - **Voice from a file…** in the same menu takes audio or video of one person: Mimvox makes a voice from it, gives it
      to the track and keeps it in your voices.
    - Each new voice and each thin row has **Replace** (another voice made of the original sound, or another file) and
@@ -2106,6 +2257,8 @@ Everything the app makes lives in one folder (the one you chose during setup; se
       rvc/model.pth, model.index the trained voice model (after training)
   outputs/                       every generated phrase and every result of Edit, one file each (WAV unless
                                  "Save as" says otherwise), each with a <name>.result.json that lets the Results lists come back after a restart
+  takes/                         new takes and changed texts of the parts of a result, one folder per result, until you
+                                 save or delete the result
   logs/engine.log                the engine log
   tmp/                           scratch files, emptied at every engine start (tmp/setup: setup's own)
   cache/uv/                      the Python package cache setup installs from (safe to delete; a move leaves it behind)
@@ -2113,6 +2266,9 @@ Everything the app makes lives in one folder (the one you chose during setup; se
                                  your recordings) until their rows are removed, and whether it is paused
   queue-books/                   the texts of the books, and of the searches for speakers, that wait in the queue
   queue.unreadable.json          a queue file the app could not read, kept aside
+  parts-unsent.json              changes to the parts of a result that the engine has not saved yet, for example because
+                                 it was not running; the file goes when it has
+  parts-unsent.unreadable.json   such a file the app could not read, kept aside
   api-queue.json                 the queue of the API: the jobs with their texts and settings
   api-queue.unreadable.json      a file of that queue which could not be read, kept aside
   settings.json                  your app settings (microphone, last choices, "Save as" format, "Remove background music",
@@ -2123,7 +2279,7 @@ Everything the app makes lives in one folder (the one you chose during setup; se
   api/token, api/uploads/        the local API's token and the files sent to it (they go after 24 hours, unless a job waits for them)
   books/                         each audiobook's progress, so it can be paused and resumed
   engine.lock                    held while an engine runs, so the app and mimvox-server never share the folder
-  runtime/, runtime.toml         the installed engine and models (13 to 70 GB)
+  runtime/, runtime.toml         the installed engine and models (3 to 89 GB)
 ```
 
 The id of a voice folder is made from its name: lower case, with letters of other scripts transliterated (for example
@@ -2138,7 +2294,8 @@ The id of a voice folder is made from its name: lower case, with letters of othe
 To restore it, close the app and copy the folder back into `voices/`. It shows up in the list on the next start. A
 paused training is not part of this backup (its checkpoints live in the runtime folder); finish or discard it first.
 
-Your generated speech is in `outputs/`; copy that folder too if you want to keep it.
+Your generated speech is in `outputs/`; copy that folder too if you want to keep it. New takes of parts that you have
+not saved as a result yet are in `takes/`.
 
 If `queue.json` is damaged, or a newer version of Mimvox wrote it in a form this one cannot read, the app renames it to
 `queue.unreadable.json` and starts with an empty queue. The speech that was made is still in Results. Single items that
@@ -2152,7 +2309,7 @@ folder (and `location.toml`, if setup created one for a custom location).
 
 ---
 
-## 11. Consent and licences
+## 11. Consent and licenses
 
 - **Clone only your own voice, or the voice of a person who has given you explicit permission** (ideally in writing). Never
   use recordings of someone else taken from calls, videos or podcasts. This applies to recording, importing files,
@@ -2160,39 +2317,39 @@ folder (and `location.toml`, if setup created one for a custom location).
 - **Do not use generated speech to deceive anyone**, and say that it is synthetic where the law or common decency
   expects it.
 - **Generated speech is marked.** Every voice that Speak, Book, Edit and Design make carries a mark in its sound:
-  very small loudness changes in narrow bands, which say "Mimvox, no licence" or carry a licence number.
+  very small loudness changes in narrow bands, which say "Mimvox, no license" or carry a license number.
   Chatterbox adds its own mark (Resemble AI's Perth) as well. Files, exports and videos also carry an "AI-generated with
   Mimvox" tag; raw AAC and PCM from the local API have no place for one. Neither can be turned off; removing them is not
   allowed. [Check a file](#check-a-file) looks for the mark.
-- **Non-commercial use only in Personal mode.** For paid work you need a commercial licence and
+- **Non-commercial use only in Personal mode.** For paid work you need a commercial license and
   [Commercial mode](#commercial-mode).
 
-The full terms are in [DISCLAIMER.md](../DISCLAIMER.md), and the licences of every component in
+The full terms are in [DISCLAIMER.md](../DISCLAIMER.md), and the licenses of every component in
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ### Check a file
 
-**Check a file**, in **Settings** > **Commercial licence**, looks for Mimvox's mark in the sound of an audio or video
-file. It works in both modes, without a licence and without the internet. Choose a file or drop it on the row. A long
+**Check a file**, in **Settings** > **Commercial license**, looks for Mimvox's mark in the sound of an audio or video
+file. It works in both modes, without a license and without the internet. Choose a file or drop it on the row. A long
 file can take some minutes; you can close Settings meanwhile.
 
-- The answer says which licence the mark names, or that it names none, and where in the file it was heard. The times can
-  be off by about 12 seconds. A file with speech of several licences has a row for each one that was heard; speech of
+- The answer says which license the mark names, or that it names none, and where in the file it was heard. The times can
+  be off by about 12 seconds. A file with speech of several licenses has a row for each one that was heard; speech of
   another one can be in it unheard.
 - **How much speech it needs:** use at least 90 seconds, and 180 seconds when the copy is strongly compressed. Pauses do
-  not count as speech. In our test 26 of 40 readers were recognised from 20 seconds of a YouTube copy, and 11 of 40 from
+  not count as speech. In our test 26 of 40 readers were recognized from 20 seconds of a YouTube copy, and 11 of 40 from
   10 seconds. For a file shorter than a minute the app says that the mark often cannot be read.
-- **Is it valid?** opens the project's website in your browser, with the licence number in the address. **Copy the
+- **Is it valid?** opens the project's website in your browser, with the license number in the address. **Copy the
   answer** puts it on the clipboard.
 - **Only a tag:** anybody can write or change a tag, so it proves nothing, and the app does not show its number.
 - **No mark found** does not mean that Mimvox was not used. Files made with version 0.12.3 or earlier have no mark that
   can be read, and a mark can be lost in a short piece or a file that was changed a lot.
 - **A mark is evidence, not proof.** Somebody can have added it, and several marks laid over each other can give a
-  licence number that is none of theirs. The [test of the mark](mark-test.md) has all results.
+  license number that is none of theirs. The [test of the mark](mark-test.md) has all results.
 
 ### Commercial mode
 
-With a [commercial licence](https://hevlich.com/mimvox/commercial) you may sell what you make: audiobooks, monetised
+With a [commercial license](https://hevlich.com/mimvox/commercial) you may sell what you make: audiobooks, monetized
 videos, work for clients. The terms are in [COMMERCIAL-LICENSE.md](../COMMERCIAL-LICENSE.md).
 
 **Before you buy, check your voice models.** OmniVoice does not work in Commercial mode, and neither does HolosTTS. You
@@ -2205,18 +2362,18 @@ need at least one of these, from **Settings** > **Modules**:
 | VoxCPM2 | 6.1 GB | 30; also makes voices in Design, in all 70 languages when dots.tts is installed too |
 | Chatterbox | 4 GB | 23 |
 | Qwen3-TTS | 8.9 GB | 10; also makes voices in Design, in all 70 languages when dots.tts is installed too |
-| ZONOS3-Small | 69 GB | 70; needs an NVIDIA H100-class card with 80 GB (40 GB at lower precision) and Linux, by its maker's figures; Mimvox has run it only on rented H100 machines |
+| ZONOS3-Small | 72 GB | 70; needs an NVIDIA H100-class card with 80 GB (40 GB at lower precision) and Linux, by its maker's figures; Mimvox has run it only on rented H100 machines |
 
-Without a licence the app also shows a small card about it in the corner: at most once a day, 5 to 10 minutes after the
+Without a license the app also shows a small card about it in the corner: at most once a day, 5 to 10 minutes after the
 start, and never while the app is working. **Don't show again** puts it away for good.
 
-Turn **Commercial** on without a licence, or open **Settings** > **Commercial licence**: the app lists the models that
+Turn **Commercial** on without a license, or open **Settings** > **Commercial license**: the app lists the models that
 Commercial mode can use and says which of them you have. It shows the size of the others for your computer. It can be
 several GB more when packages that the models share have to be downloaded again. All of them work in Personal mode too. How
 well each one speaks your language is in the [voice model benchmark](voice-benchmark.md).
 
-1. The licence file comes by email after you pay. Save it on your computer.
-2. Turn on **Commercial** at the top of the window and press **Load licence file**, or double-click the file. This
+1. The license file comes by email after you pay. Save it on your computer.
+2. Turn on **Commercial** at the top of the window and press **Load license file**, or double-click the file. This
    needs the internet once on each computer; after that Commercial mode also works without it.
 3. If none of these models is installed and turned on, the app shows *Voice models you may use commercially*
    with the list, and stays in Personal mode. Press **Modules**, install one or turn it on, and turn
@@ -2226,23 +2383,26 @@ well each one speaks your language is in the [voice model benchmark](voice-bench
 - **Changing the mode** restarts the engine. Press the switch while a text of [the queue](#the-queue) is being made, and
   the mode changes when that text is done, before the next item starts: it waits only for that text, not for the whole
   queue. Press the switch again to take the change back. While other work runs, such as a book, an Edit job, a take in
-  Design or a training (also one that the queue started) or a program that uses the API, the mode does not change: the
-  switch says what is running. Press it again afterwards.
+  Design, parts of a result or a training (also one that the queue started) or a program that uses the API, the mode
+  does not change: the switch says what is running. Press it again afterward.
 - **[Other computers](#more-computers-for-the-same-work)** can help with the work in Commercial mode only.
 - **Items in the queue** are made in the mode that you have on when each one is made, not the one that was on when you
   added it. An item that Commercial mode refuses fails with the reason, and the next one starts. A book that was already
   begun goes on only in the mode it was begun in.
-- **When the licence is lost** (it moved to another computer, is no longer valid, cannot be confirmed, or you removed it),
+- **When the license is lost** (it moved to another computer, is no longer valid, cannot be confirmed, or you removed it),
   the items that you added in Commercial mode are not made for personal use instead. They wait, their rows say so, and
   they are made by themselves once Commercial mode is on again. Everything else goes on: what you add in Personal mode, and
   work that makes no speech, such as a transcript or a training. See [The queue](#the-queue).
-- **Greyed out in Commercial mode**, with the reason: OmniVoice, voices designed with it, exact Ukrainian word stress
+- **Grayed out in Commercial mode**, with the reason: OmniVoice, voices designed with it, exact Ukrainian word stress
   (HolosTTS), and what you made in Personal mode. You can still listen to these voices and results, and delete them.
 - **What you made in Personal mode stays non-commercial.** Make it again in Commercial mode. A book has **Make a
   commercial copy**: the same text as a new book, read again from the start. The old one stays.
+- **[Parts of a result](#make-a-part-of-a-result-again):** a result made in Commercial mode opens in both modes. A take
+  you make of it in Personal mode is non-commercial, and so is the new result you save with it. Until you save the new
+  result or delete the take in Personal mode, Commercial mode does not open the parts of the first result either.
 - **Voices:** one made from recordings of a person works in both modes. One made from speech that Mimvox generated in
   Personal mode does not work in Commercial mode; a voice designed with VoxCPM2 or Qwen3-TTS does, but not the sound file
-  of the take itself. The app cannot recognise every such voice, for example when an older clip of it in another language
+  of the take itself. The app cannot recognize every such voice, for example when an older clip of it in another language
   came from generated speech. If it does not ask, the voice is still not covered.
 - **A voice of unknown origin**, for example an older one, is refused in Commercial mode until you answer the question
   *Did a model make this voice?* The app asks before it uses the voice. If a model made it, it stays refused. Through the
@@ -2250,16 +2410,18 @@ well each one speaks your language is in the [voice model benchmark](voice-bench
   `designed_by`, `none` for a recording or `unknown` if a model made it. An AI assistant asks you, then answers with
   `manage_voice`.
 - **Another computer:** load the same file there, or press **Use on this computer** in **Settings** > **Commercial
-  licence**. The licence is active on one computer at a time, so the old one goes back to Personal mode the next time it
-  asks the licence server. You can move it as often as you like.
-- **Your licence number** is in the speech you make in Commercial mode: in the sound, as very small changes in loudness,
+  license**. The license is active on one computer at a time, so the old one goes back to Personal mode the next time it
+  asks the license server. You can move it as often as you like.
+- **Your license number** is in the speech you make in Commercial mode: in the sound, as very small changes in loudness,
   and in the file's tag. Raw AAC and PCM from the local API have no tag, and pieces under 0.1 seconds have no mark in
   the sound. Subtitle files carry neither. The mark is evidence. It is not a lock or a registration of copyright, and
   someone with the skill can remove it. The [test of the mark](mark-test.md) says what it survives, and
   [Your mark](https://hevlich.com/mimvox/mark) shows how to use it when a copy of your work turns up.
-- **Files joined from speech of several licences** name all of them in the tag and stay licensed. One part made in
+- **Files joined from speech of several licenses** name all of them in the tag and stay licensed. One part made in
   Personal mode makes the whole file non-commercial.
-- **What the app sends:** when Commercial mode is switched on, when a licence is loaded or moved, and when the app
-  starts with Commercial mode chosen, it sends the licence file (with your name and licence number), a random computer
-  id, the app's version, and whether you want to move the licence. They go to the licence server. Once Commercial mode
-  is on, a server that does not answer does not turn it off.
+- **What the app sends:** when Commercial mode is switched on, when a license is loaded or moved, and when the app
+  starts with Commercial mode chosen, it sends the license file (with your name and license number), a random computer
+  id, the app's version, and whether you want to move the license. They go to the license server. Once Commercial mode
+  is on, a server that does not answer does not turn it off. If you use [the cloud](#the-mimvox-cloud), that section says
+  what else is sent.
+- **[The Mimvox cloud](#the-mimvox-cloud)** can make long jobs, in Commercial mode only.

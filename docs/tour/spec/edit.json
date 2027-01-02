@@ -107,7 +107,7 @@
                 "match-hit"
               ],
               "name": "Voice match",
-              "what": "How strongly the trained voice pulls the sound towards your recordings. Shown only for a trained voice. In a language you did not record in, it goes no higher than 0.3.",
+              "what": "How strongly the trained voice pulls the sound toward your recordings. Shown only for a trained voice. In a language you did not record in, it goes no higher than 0.3.",
               "more": "speak#style"
             },
             {
@@ -134,7 +134,7 @@
             },
             {
               "sel": "project-remove-open",
-              "what": "Takes the file off the list, after asking. The work on it is lost and the file closes if it is open, but the file itself stays. It is greyed out while something is being made of the file.",
+              "what": "Takes the file off the list, after asking. The work on it is lost and the file closes if it is open, but the file itself stays. It is grayed out while something is being made of the file.",
               "more": "edit#projects"
             }
           ]
@@ -202,7 +202,7 @@
             },
             {
               "sel": "render",
-              "what": "Greyed out until a file is open. The line at its left says what is missing.",
+              "what": "Grayed out until a file is open. The line at its left says what is missing.",
               "more": "edit#open-file"
             }
           ]
@@ -332,7 +332,7 @@
             {
               "sel": "~lang-(?!scrim|menu|list).*",
               "name": "A language",
-              "what": "Click to choose it. The common ones are at the top, and a tick marks the one in use. Bosnian is translated as Croatian.",
+              "what": "Click to choose it. The common ones are at the top, and a check mark shows the one in use. Bosnian is translated as Croatian.",
               "more": "dub-video#translation"
             }
           ]
@@ -491,7 +491,7 @@
           "pins": [
             {
               "sel": "respeak-accent-pick-0",
-              "what": "Greyed out until you install the Native accent module or train the voice.",
+              "what": "Grayed out until you install the Native accent module or train the voice.",
               "more": "other-languages#accent-off"
             },
             {
@@ -529,7 +529,7 @@
       "area": "Edit",
       "title": "Review before dubbing",
       "scene": "redub_dub_review",
-      "about": "The dub waits here when **Review text before dubbing** was ticked. Nothing has been spoken yet.",
+      "about": "The dub waits here when **Review text before dubbing** was selected. Nothing has been spoken yet.",
       "region": [
         16,
         222,
@@ -677,7 +677,7 @@
                 "match-hit"
               ],
               "name": "Voice match",
-              "what": "How strongly the trained voice pulls the sound towards your recordings. The original pace is kept, so **Speed** and **Expressiveness** are not here.",
+              "what": "How strongly the trained voice pulls the sound toward your recordings. The original pace is kept, so **Speed** and **Expressiveness** are not here.",
               "more": "convert-respeak#convert-options"
             }
           ]
@@ -703,7 +703,7 @@
             {
               "sel": "install-native_accent",
               "name": "Install Native accent",
-              "what": "Installs the module this needs, about 1.1 GB. The engine stops while it installs and starts again by itself. A trained voice needs Voice training instead, about 5.3 GB.",
+              "what": "Installs the module this needs, about 1.1 GB. The engine stops while it installs and starts again by itself. A trained voice needs Voice training instead, 5 to 10 GB.",
               "go": "edit-installing"
             }
           ]
@@ -741,7 +741,7 @@
             },
             {
               "sel": "render",
-              "what": "Greyed out until the module is installed or the voice is trained.",
+              "what": "Grayed out until the module is installed or the voice is trained.",
               "more": "convert-respeak#convert"
             }
           ]
@@ -796,7 +796,7 @@
             },
             {
               "sel": "render",
-              "what": "Greyed out until there is a transcript.",
+              "what": "Grayed out until there is a transcript.",
               "more": "convert-respeak#respeak"
             }
           ]
@@ -848,7 +848,7 @@
             {
               "sel": "render",
               "name": "Render, not yet",
-              "what": "Greyed out until there is a transcript. It says **Add to queue** because a job is running.",
+              "what": "Grayed out until there is a transcript. It says **Add to queue** because a job is running.",
               "go": "edit-transcript"
             }
           ]
@@ -975,7 +975,7 @@
             },
             {
               "sel": "=Translate the transcript",
-              "what": "Writes the text in the language you pick beside **To**, and your voice speaks that. Greyed out here, because the translation model is missing.",
+              "what": "Writes the text in the language you pick beside **To**, and your voice speaks that. Grayed out here, because the translation model is missing.",
               "more": "convert-respeak#respeak"
             },
             {
@@ -1002,7 +1002,7 @@
             {
               "sel": "install-line-training-go",
               "name": "Install Voice training",
-              "what": "**Voice match** needs the Voice training module, about 5.3 GB. This installs it.",
+              "what": "**Voice match** needs the Voice training module, 5 to 10 GB. This installs it.",
               "more": "edit#modules"
             }
           ]
@@ -1014,7 +1014,7 @@
       "area": "Edit",
       "title": "A language it cannot speak",
       "scene": "redub_respeak_foreign",
-      "about": "**Re-speak** when no installed model speaks the language of the transcript. **Render** stays greyed out until you choose a way on.",
+      "about": "**Re-speak** when no installed model speaks the language of the transcript. **Render** stays grayed out until you choose a way on.",
       "region": [
         16,
         222,
@@ -1031,12 +1031,12 @@
           "pins": [
             {
               "sel": "=Translate the transcript",
-              "what": "Tick it, pick a language your voice speaks beside **To**, then transcribe again.",
+              "what": "Select it, pick a language your voice speaks beside **To**, then transcribe again.",
               "more": "convert-respeak#problems"
             },
             {
               "sel": "transcribe",
-              "what": "Writes the speech down once more, with the translation if it is ticked. This replaces your edits.",
+              "what": "Writes the speech down once more, with the translation if it is selected. This replaces your edits.",
               "more": "convert-respeak#respeak"
             },
             {
@@ -1426,7 +1426,7 @@
           "pins": [
             {
               "sel": "transcribe",
-              "what": "New jobs wait until the installation ends. For most parts you can still add them to the queue. While **Native accent** installs, the engine is stopped, and buttons like this one are greyed out. The engine starts again by itself.",
+              "what": "New jobs wait until the installation ends. For most parts you can still add them to the queue. While **Native accent** installs, the engine is stopped, and buttons like this one are grayed out. The engine starts again by itself.",
               "more": "edit#modules"
             }
           ]
@@ -1623,7 +1623,7 @@
             {
               "sel": "checkbox",
               "name": "Subtitles",
-              "what": "Tick it to show the spoken text in the picture. A result of **Convert voice** has no text, so its video gets none.",
+              "what": "Select it to show the spoken text in the picture. A result of **Convert voice** has no text, so its video gets none.",
               "more": "results#video"
             },
             {
@@ -1818,7 +1818,7 @@
             },
             {
               "sel": "~ab-orig-h\\d+",
-              "what": "Plays the original to compare. It works only for results made since the app started, so here it is greyed out.",
+              "what": "Plays the original to compare. It works only for results made since the app started, so here it is grayed out.",
               "more": "edit#results"
             },
             {
@@ -1928,7 +1928,7 @@
           "scene": "redub_dub_ready",
           "sel": "=Review text before dubbing",
           "title": "Ask to see the text first",
-          "text": "Tick **Review text before dubbing**. Machine translation makes mistakes, most often with names and slang. With the tick, the job stops before anything is spoken.\nWithout it, the dub is made in one go.",
+          "text": "Select **Review text before dubbing**. Machine translation makes mistakes, most often with names and slang. With this box checked, the job stops before anything is spoken.\nWithout it, the dub is made in one go.",
           "more": "dub-video#review"
         },
         {
@@ -2112,7 +2112,7 @@
             "cancel-transcribe"
           ],
           "title": "Get the text",
-          "text": "Leave **Spoken language** on **Auto-detect**, or set it. To hear the text in another language, tick **Translate the transcript**. That needs the Translation module, about 1.6 GB.\nThen press **Transcribe**. The picture shows the moment after: the progress is where the button was, and **Cancel** stops it.",
+          "text": "Leave **Spoken language** on **Auto-detect**, or set it. To hear the text in another language, select **Translate the transcript**. That needs the Translation module, about 1.6 GB.\nThen press **Transcribe**. The picture shows the moment after: the progress is where the button was, and **Cancel** stops it.",
           "more": "convert-respeak#respeak"
         },
         {
@@ -2129,7 +2129,7 @@
           "scene": "redub_respeak_timing_keep",
           "sel": "redub-fold-panel",
           "title": "Choose the timing",
-          "text": "Press **Change** on the **Output** line. For an audio file **Keep original timing** is off at first: your natural pace, and the length may change. Tick it to fit each line into its original time. Speech may then be sped up.\nA video result always keeps the timing.",
+          "text": "Press **Change** on the **Output** line. For an audio file **Keep original timing** is off at first: your natural pace, and the length may change. Select it to fit each line into its original time. Speech may then be sped up.\nA video result always keeps the timing.",
           "more": "dub-video#timing"
         },
         {

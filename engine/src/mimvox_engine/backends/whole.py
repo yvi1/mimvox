@@ -3,15 +3,17 @@ NumPy alone."""
 
 import re
 import statistics
+import threading
 from collections import deque
 from collections.abc import Callable, Hashable
 from typing import Any, NamedTuple
 
 import numpy as np
 
-# Of 398 good pieces by five models in two languages the quickest took 0.74 of its voice's usual time a letter. One that
-# lost 23 of its 54 words took 0.48.
-SHARE = 0.6
+# Shares of the voice's usual time a letter. Of 398 good pieces by five models the quickest took 0.74; one that lost a
+# sentence of three took 0.64, one that lost 23 of its 54 words 0.48.
+AGAIN = 0.75  # below, a piece is made once more
+LACKS = 0.68  # below, words are missing: it is read sentence by sentence, and named when that does not help
 USUAL_S = 0.075  # a letter, until the voice has spoken KNOWN pieces
 KNOWN, KEPT = 3, 20
 FEWEST = 20  # letters: below, the pause after a word or a slow start counts too much
@@ -19,6 +21,7 @@ SPARE, MORE = 4.0, 0.1  # new takes at first, and for every piece made: a job mu
 GAP_S = 0.2
 
 _SENTENCE = re.compile(r"(?<=[.!?\u2026])[\"'»”’)\]]*\s+|(?<=[\u3002\uff01\uff1f])")
+_CLAUSE = re.compile(r"(?<=[,;:])[\"'»”’)\]]*\s+|(?<=\s[\u2013\u2014])\s+|(?<=[\u060c\u061b\uff0c\uff1b\u3001])")
 
 Say = Callable[[str], tuple[Any, int]]
 
@@ -34,6 +37,7 @@ class Whole:
     def __init__(self) -> None:
         self._known: dict[Hashable, deque[float]] = {}
         self._spare = SPARE
+        self._lock = threading.Lock()  # a server speaks several pieces at once
 
     def speak(
         self, say: Say, text: str, lang: str, voice: Hashable, clip: Clip | None = None, styled: bool = False
@@ -41,24 +45,31 @@ class Whole:
         """What ``say`` makes of ``text``, its sample rate, and whether words may still be missing. ``styled``: read
         faster or slower on purpose."""
         x, sr = say(text)
-        self._spare = min(self._spare + MORE, SPARE)
         letters = _letters(text)
-        if letters < FEWEST:
-            return x, sr, False
-        known = self._known.setdefault((voice, lang), deque(maxlen=KEPT))
-        usual = statistics.median(known) if len(known) >= KNOWN and not styled else _usual(clip)
-        least, took = SHARE * usual * letters, _length(x, sr)
-        parts = _sentences(text)
-        for pieces in ([text], parts):
-            if took >= least or self._spare < 1:
+        with self._lock:
+            self._spare = min(self._spare + MORE, SPARE)
+            if letters < FEWEST:
+                return x, sr, False
+            known = self._known.setdefault((voice, lang), deque(maxlen=KEPT))
+            pace = statistics.median(known) if len(known) >= KNOWN and not styled else _usual(clip)
+        usual, took = pace * letters, _length(x, sr)
+        for pieces, share in (([text], AGAIN), (_sentences(text), LACKS)):
+            if took >= share * usual or not self._may_make_another():
                 break
-            self._spare -= 1
-            other = _joined([say(piece)[0] for piece in pieces], sr) if len(pieces) > 1 else say(text)[0]
+            other = joined([say(piece)[0] for piece in pieces], sr) if len(pieces) > 1 else say(text)[0]
             if (longer := _length(other, sr)) > took:
                 x, took = other, longer
         if not styled:  # a short one too: a voice may be that fast
-            known.append(took / letters)
-        return x, sr, took < least
+            with self._lock:
+                known.append(took / letters)
+        return x, sr, took < LACKS * usual
+
+    def _may_make_another(self) -> bool:
+        with self._lock:
+            if self._spare < 1:
+                return False
+            self._spare -= 1
+            return True
 
 
 def _letters(text: str) -> int:
@@ -93,7 +104,21 @@ def _sentences(text: str) -> list[str]:
     return out or [text]
 
 
-def _joined(takes: list[Any], sr: int) -> np.ndarray:
-    gap = np.zeros(int(GAP_S * sr), np.float32)
+def parts_within(text: str, seconds: float, clip: Clip) -> list[str]:
+    """``text`` cut after sentences, else after clauses, so that the voice of ``clip`` needs at most ``seconds`` for
+    each part. A longer clause stays whole."""
+    pace, total = max(USUAL_S, clip.seconds / max(_letters(clip.text), FEWEST)), _letters(text)
+    if total * pace <= seconds:
+        return [text]
+    for cuts in (_SENTENCE, _CLAUSE):
+        before = {m.end(): _letters(text[: m.end()]) for m in cuts.finditer(text)}
+        if fit := [end for end, letters in before.items() if FEWEST <= letters <= total - FEWEST]:
+            at = min(fit, key=lambda end: abs(before[end] - total / 2))
+            return [part for half in (text[:at], text[at:]) for part in parts_within(half.strip(), seconds, clip)]
+    return [text]
+
+
+def joined(takes: list[Any], sr: int, gap_s: float = GAP_S) -> np.ndarray:
+    gap = np.zeros(int(gap_s * sr), np.float32)
     sounds = [np.asarray(x, np.float32).reshape(-1)[_spoken(x, sr)] for x in takes]
     return np.concatenate([part for x in sounds for part in (gap, x)][1:])

@@ -17,7 +17,7 @@ export LDFLAGS="-arch arm64 -mmacosx-version-min=14.0"
 export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
 unset PKG_CONFIG_PATH
 
-# name|address|SHA-256|licence
+# name|address|SHA-256|license
 SOURCES='
 ffmpeg-9.1|https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz|1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433|LGPL-2.1-or-later
 lame-3.100|https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz|ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e|LGPL-2.0-or-later
@@ -34,7 +34,7 @@ libvpx-1.17.0|https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.ta
 # What the engine asks of ffmpeg; rubberband and libx264 are left out on purpose (GPL), the engine has fallbacks.
 ENCODERS="aac alac flac libmp3lame libopus libvorbis libvpx libvpx-vp9 pcm_s16le pcm_s16be pcm_s24le h264_videotoolbox mpeg4 mjpeg png"
 FILTERS="aformat apad aresample asetpts ass atempo atrim color concat format fps gblur loop overlay pan scale setsar split subtitles volume"
-MUXERS="mp4 mov ipod matroska webm mp3 ogg opus flac wav adts f32le null image2 yuv4mpegpipe srt webvtt ass"
+MUXERS="mp4 mov ipod matroska webm mp3 ogg opus flac wav aiff adts f32le s16le null image2 yuv4mpegpipe srt webvtt ass"
 
 source_line() {
     echo "$SOURCES" | grep "^$1|"
@@ -133,7 +133,7 @@ check muxers "$MUXERS"
 [ "$fail" = 0 ] || exit 1
 
 {
-    echo "# Sources of dist/mas-tools: name, address, SHA-256, licence"
+    echo "# Sources of dist/mas-tools: name, address, SHA-256, license"
     echo "$SOURCES" | grep -v '^$'
 } >"$OUT/SOURCES.ffmpeg.txt"
 echo "build-ffmpeg-lgpl: $OUT/ffmpeg and $OUT/ffprobe"
